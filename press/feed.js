@@ -1,90 +1,159 @@
-const feedUrl = "https://raw.githubusercontent.com/foreandr/foreandr.github.io/press-data/feed.json";
+import { articleDate, data, element, link, localDate, number, pager, setOptions, time } from "./ui.js?v=press-directory";
+import { clearTweets, tweet } from "./embeds.js?v=press-directory";
+
 const list = document.querySelector("#posts");
 const status = document.querySelector("#feed-status");
 const summary = document.querySelector("#feed-summary");
 const filters = document.querySelector("#filters");
 const query = document.querySelector("#query");
 const beat = document.querySelector("#beat");
-const number = new Intl.NumberFormat("en-CA");
-const date = new Intl.DateTimeFormat("en-CA", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
-let posts = [];
-let lastUpdate = 0;
+const sort = document.querySelector("#post-sort");
+const age = document.querySelector("#age");
+const archiveControls = document.querySelector("#archive-controls");
+const snapshot = document.querySelector("#snapshot");
+const asOf = document.querySelector("#as-of");
+const dateButton = document.querySelector("#apply-date");
+const updates = document.querySelector("#updates");
+const report = new Map();
+let latest;
+let shown;
+let activeTimestamp = "";
+let available = [];
+let selectionVersion = 0;
 
-function element(tag, content, className) {
-  const node = document.createElement(tag);
-  if (content) node.textContent = content;
-  if (className) node.className = className;
-  return node;
-}
-
-function link(url, label) {
-  const address = new URL(url);
-  if (address.protocol !== "https:") return element("span", label);
-  const anchor = element("a", label);
-  anchor.href = address.href;
-  return anchor;
-}
-
-function postRow(post, rank) {
-  const row = element("li", "", "post");
-  const ordinal = element("span", number.format(rank), "rank");
-  ordinal.setAttribute("aria-label", "Rank " + rank);
+function postRow(post, index) {
+  const row = element("li", null, "post");
+  const ordinal = element("span", number.format(index + 1), "rank");
+  ordinal.setAttribute("aria-label", "Rank " + (index + 1));
   const body = element("div");
-  const head = element("div", "", "post-header");
-  const posted = element("time", date.format(post.posted * 1000) + " UTC");
-  posted.dateTime = new Date(post.posted * 1000).toISOString();
-  head.append(link(post.url, "@" + post.author), element("span", number.format(post.likes) + " likes", "likes"), posted);
-  const citations = element("ul", "", "citations");
+  const head = element("div", null, "post-header");
+  head.append(
+    link(post.url, "@" + post.author),
+    element("span", number.format(post.likes) + " likes", "likes"),
+    time(post.posted, "Posted "),
+  );
+  body.append(head, tweet(post), element("p", post.excerpt, "excerpt"));
+  if (post.checkedAt) body.append(element("span", "Likes checked " + localDate(post.checkedAt), "post-note"));
+  const citations = element("ul", null, "citations");
   citations.setAttribute("aria-label", "Citing articles");
   for (const item of post.citations) {
     const source = element("li");
     source.append(link(item.url, item.title || item.domain), element("span", " · " + item.domain, "citation-domain"));
+    const published = articleDate(item.published ?? "");
+    const dates = element("span", null, "citation-dates");
+    if (published) dates.append(published);
+    if (item.seenAt) dates.append(time(item.seenAt, "Found "));
+    if (dates.childElementCount) source.append(dates);
     citations.append(source);
   }
-  body.append(head, element("p", post.excerpt, "excerpt"), citations);
+  body.append(citations);
   row.append(ordinal, body);
   return row;
 }
 
+const pages = pager({
+  container: list, control: document.querySelector("#post-more"), pageSize: 10, row: postRow,
+  onChange(displayed, total) {
+    status.textContent = total
+      ? number.format(total) + (total === 1 ? " ranked post" : " ranked posts")
+        + (displayed < total ? " · showing " + number.format(displayed) : "")
+      : shown.posts.length ? "No posts match these filters." : "No qualifying posts in this collection.";
+  },
+});
+
 function render() {
+  if (!shown) return;
   const search = query.value.trim().toLowerCase();
-  const visible = posts.flatMap((post, index) => {
-    if (beat.value && !post.citations.some(item => item.beat === beat.value)) return [];
-    const terms = [post.author, post.excerpt, ...post.citations.flatMap(item => [item.title, item.domain])];
-    if (search && !terms.some(term => term.toLowerCase().includes(search))) return [];
-    return [postRow(post, index + 1)];
+  const earliest = shown.updatedAt - Number(age.value) * 3600;
+  const matching = shown.posts.filter(post => {
+    if (post.posted < earliest || beat.value && !post.citations.some(item => item.beat === beat.value)) return false;
+    const terms = [post.author, "@" + post.author, post.excerpt, ...post.citations.flatMap(item => [item.title, item.domain])];
+    return !search || terms.some(term => term.toLowerCase().includes(search));
   });
-  list.replaceChildren(...visible);
-  status.textContent = visible.length
-    ? number.format(visible.length) + (visible.length === 1 ? " ranked post" : " ranked posts")
-    : posts.length ? "No posts match these filters." : "No qualifying posts in the latest collection.";
+  matching.sort(sort.value === "newest"
+    ? (a, b) => b.posted - a.posted || b.likes - a.likes
+    : (a, b) => b.likes - a.likes || b.posted - a.posted);
+  clearTweets();
+  pages.reset(matching);
 }
 
-async function refresh() {
+function setRanking(result, timestamp = "") {
+  shown = result;
+  activeTimestamp = timestamp;
+  snapshot.value = timestamp;
+  const areas = [...new Set(result.posts.flatMap(post => post.citations.map(item => item.beat)))].sort();
+  setOptions(beat, "All coverage areas", areas.map(area => [area, area]));
+  filters.hidden = false;
+  summary.textContent = (timestamp ? "Snapshot " : "Collected ") + localDate(result.updatedAt)
+    + " · " + number.format(result.sampledArticles) + " sampled articles";
+  summary.hidden = false;
+  updates.hidden = Boolean(timestamp) || latest.updatedAt <= result.updatedAt;
+  render();
+}
+
+async function selectRanking(timestamp) {
+  const request = ++selectionVersion;
+  if (!timestamp) {
+    if (latest) setRanking(latest);
+    return;
+  }
+  status.textContent = "Loading the saved ranking…";
   try {
-    const response = await fetch(feedUrl, { cache: "no-cache" });
-    if (!response.ok) throw new Error("Feed unavailable");
-    const data = await response.json();
-    if (!Array.isArray(data.posts) || !Number.isFinite(data.updatedAt)) throw new Error("Invalid feed");
-    if (data.updatedAt <= lastUpdate) return;
-    lastUpdate = data.updatedAt;
-    posts = data.posts;
-    const categories = [...new Set(posts.flatMap(post => post.citations.map(item => item.beat)))].sort();
-    const selected = beat.value;
-    beat.replaceChildren(new Option("All coverage areas", ""), ...categories.map(name => new Option(name, name)));
-    if (categories.includes(selected)) beat.value = selected;
-    filters.hidden = posts.length === 0;
-    summary.textContent = "Collected " + date.format(data.updatedAt * 1000) + " UTC · "
-      + number.format(data.sampledArticles) + " sampled articles · "
-      + number.format(data.configuredSources) + " publisher sites in the rotation";
-    summary.hidden = false;
-    render();
+    if (!report.has(timestamp)) report.set(timestamp, await data("history/" + timestamp + ".json"));
+    if (request === selectionVersion) setRanking(report.get(timestamp), timestamp);
   } catch {
-    if (!lastUpdate) status.textContent = "The rankings are currently unavailable. This page will retry automatically.";
+    if (request !== selectionVersion) return;
+    snapshot.value = activeTimestamp;
+    status.textContent = "That saved ranking is unavailable.";
   }
 }
 
+async function refresh() {
+  const [fresh, saved] = await Promise.allSettled([data("feed.json"), data("history/index.json")]);
+  if (fresh.status === "fulfilled" && (!latest || fresh.value.updatedAt > latest.updatedAt)) {
+    latest = fresh.value;
+    if (!shown) setRanking(latest);
+    else if (!activeTimestamp) updates.hidden = false;
+  } else if (!shown) {
+    status.textContent = "The rankings are currently unavailable. This page will retry automatically.";
+  }
+  if (saved.status === "fulfilled" && latest) {
+    available = saved.value.timestamps.filter(Number.isSafeInteger).sort((a, b) => b - a);
+    const dates = available.filter(timestamp => timestamp < latest.updatedAt || String(timestamp) === activeTimestamp);
+    setOptions(snapshot, "Live ranking", dates.map(timestamp => [String(timestamp), localDate(timestamp)]));
+    archiveControls.hidden = dates.length === 0;
+  }
+}
+
+function findSnapshot() {
+  const target = new Date(asOf.value).getTime() / 1000;
+  if (!Number.isFinite(target) || target > Date.now() / 1000) {
+    status.textContent = "Choose a date and time in the past.";
+    return;
+  }
+  if (latest && target >= latest.updatedAt) {
+    selectRanking("");
+    return;
+  }
+  const match = available.find(timestamp => timestamp <= target);
+  if (match) {
+    selectRanking(String(match));
+  } else if (available.length) {
+    status.textContent = "The first saved ranking is from " + localDate(available.at(-1)) + ".";
+  }
+}
+
+query.value = (new URLSearchParams(location.search).get("q") ?? "").slice(0, 160);
 query.addEventListener("input", render);
-beat.addEventListener("change", render);
+for (const control of [beat, age, sort]) control.addEventListener("change", render);
+snapshot.addEventListener("change", () => {
+  asOf.value = "";
+  selectRanking(snapshot.value);
+});
+dateButton.addEventListener("click", findSnapshot);
+asOf.addEventListener("keydown", event => {
+  if (event.key === "Enter") findSnapshot();
+});
+updates.addEventListener("click", () => selectRanking(""));
 refresh();
 setInterval(refresh, 60_000);

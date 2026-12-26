@@ -3,15 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Recent X posts cited by news publishers, ranked by likes with links to the reporting.">
+  <meta name="description" content="Recent X posts cited by news publishers, with links to the reporting.">
   <title>X Posts in the Press — Andre Foreman</title>
-  <link rel="stylesheet" href="/style.css">
-  <script src="/press/feed.js" type="module"></script>
+  <link rel="stylesheet" href="/style.css?v=press-directory">
+  <script src="/press/feed.js?v=press-directory" type="module"></script>
 </head>
 <body>
   <header class="site-header"><div class="shell header-inner">
     <a class="wordmark" href="/">Andre Foreman</a>
-    <nav aria-label="Main"><a href="/#projects">Projects</a></nav>
+    <nav aria-label="Main"><a href="/#projects">Projects</a><a href="/press/">Rankings</a><a href="/press/publishers/">Publishers</a></nav>
   </div></header>
   <main class="shell">
     <section class="intro press-intro">
@@ -20,18 +20,36 @@
     </section>
     <details class="method">
       <summary>How the tracker works</summary>
-      <p>The collector samples articles from a list of more than 3,400 publisher sites worldwide. It finds X links and embeds, checks public post metadata through FxTwitter, and uses text matching to check the citation against the surrounding article. The ranking is a snapshot of qualifying posts up to 96 hours old, ranked by observed likes. Coverage depends on which pages the collector could sample.</p>
+      <p>The collector samples public articles, identifies cited X posts, and checks post metadata through FxTwitter. The rankings cover qualifying posts from the previous 96 hours. Saved rankings show what was visible at the chosen collection time.</p>
     </details>
     <section class="ranking" aria-labelledby="ranking-title">
-      <h2 id="ranking-title">Trending in the press</h2>
+      <div class="section-heading">
+        <h2 id="ranking-title">Trending in the press</h2>
+        <a href="/press/publishers/">Browse publishers</a>
+      </div>
       <p class="feed-summary" id="feed-summary" hidden></p>
       <div class="filters" id="filters" hidden>
         <label>Search posts or sources <input id="query" type="search" maxlength="160"></label>
         <label>Coverage area <select id="beat"><option value="">All coverage areas</option></select></label>
+        <label>Posted within
+          <select id="age"><option value="96">4 days</option><option value="48">48 hours</option><option value="24">24 hours</option><option value="6">6 hours</option><option value="1">1 hour</option></select>
+        </label>
+        <label>Sort by
+          <select id="post-sort"><option value="likes">Most likes</option><option value="newest">Newest first</option></select>
+        </label>
       </div>
-      <p class="feed-status" id="feed-status" role="status">Loading the latest rankings…</p>
+      <div class="filters" id="archive-controls" hidden>
+        <label>Ranking snapshot <select id="snapshot"><option value="">Live ranking</option></select></label>
+        <label>Find by date and time <input id="as-of" type="datetime-local" step="60"></label>
+        <button type="button" class="secondary-button" id="apply-date">Go to date</button>
+      </div>
+      <div class="feed-notice">
+        <p class="feed-status" id="feed-status" role="status">Loading the latest rankings…</p>
+        <button type="button" class="secondary-button" id="updates" hidden>Show fresh rankings</button>
+      </div>
       <noscript>Enable JavaScript to load and filter rankings.</noscript>
       <ol class="post-list" id="posts"></ol>
+      <div class="load-more" id="post-more" hidden><button type="button" class="secondary-button">Load more posts</button></div>
     </section>
   </main>
 </body>

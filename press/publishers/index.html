@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Search and sort the news publishers tracked by X Posts in the Press.">
+  <title>Publisher Directory — Andre Foreman</title>
+  <link rel="stylesheet" href="/style.css?v=press-directory">
+  <script src="/press/publishers/directory.js?v=press-directory" type="module"></script>
+</head>
+<body>
+  <header class="site-header"><div class="shell header-inner">
+    <a class="wordmark" href="/">Andre Foreman</a>
+    <nav aria-label="Main"><a href="/#projects">Projects</a><a href="/press/">Rankings</a><a href="/press/publishers/">Publishers</a></nav>
+  </div></header>
+  <main class="shell">
+    <section class="intro press-intro">
+      <h1>Publisher directory</h1>
+      <p>Browse the sites in the tracker’s rotation. Article and citation counts reflect the collector’s recent sample.</p>
+    </section>
+    <section class="ranking directory" aria-label="Browse publishers">
+      <div class="filters" id="directory-filters" hidden>
+        <label>Search publishers <input type="search" id="publisher-query" maxlength="160" placeholder="Domain or market"></label>
+        <label>Coverage area <select id="publisher-beat"><option value="">All coverage areas</option></select></label>
+        <label>Market <select id="publisher-market"><option value="">All markets</option></select></label>
+        <label>Sort by
+          <select id="publisher-sort">
+            <option value="az">Publisher A–Z</option><option value="za">Publisher Z–A</option>
+            <option value="beat">Coverage area</option><option value="market">Market</option>
+            <option value="checked">Most recently checked</option>
+            <option value="articles">Most sampled articles</option><option value="citations">Most citing articles</option>
+          </select>
+        </label>
+      </div>
+      <p class="feed-status" id="publisher-status" role="status">Loading publishers…</p>
+      <noscript>Enable JavaScript to load and filter the directory.</noscript>
+      <div class="directory-table" id="publisher-table" hidden>
+        <table>
+          <thead>
+            <tr><th scope="col">Publisher</th><th scope="col">Coverage area</th><th scope="col">Market</th><th scope="col">Sampled articles</th><th scope="col">Citing articles</th><th scope="col">Latest check</th></tr>
+          </thead>
+          <tbody id="publisher-rows"></tbody>
+        </table>
+      </div>
+      <div class="load-more" id="publisher-more" hidden><button type="button" class="secondary-button">Load more publishers</button></div>
+    </section>
+  </main>
+</body>
+</html>
