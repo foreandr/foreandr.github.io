@@ -75,7 +75,8 @@ async function refresh() {
     if (categories.includes(selected)) beat.value = selected;
     filters.hidden = posts.length === 0;
     summary.textContent = "Collected " + date.format(data.updatedAt * 1000) + " UTC · "
-      + number.format(data.sampledArticles) + " sampled articles in the collection window";
+      + number.format(data.sampledArticles) + " sampled articles · "
+      + number.format(data.configuredSources) + " publisher sites in the rotation";
     summary.hidden = false;
     render();
   } catch {
