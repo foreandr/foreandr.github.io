@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Recent X posts cited by news publishers, ranked by likes with links to the reporting.">
+  <title>X Posts in the Press — Andre Foreman</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/press/feed.js" type="module"></script>
+</head>
+<body>
+  <header class="site-header"><div class="shell header-inner">
+    <a class="wordmark" href="/">Andre Foreman</a>
+    <nav aria-label="Main"><a href="/#projects">Projects</a></nav>
+  </div></header>
+  <main class="shell">
+    <section class="intro press-intro">
+      <h1>X Posts in the Press</h1>
+      <p>See which recent X posts news publishers are citing, ranked by likes and linked to the stories that picked them up.</p>
+    </section>
+    <details class="method">
+      <summary>How the tracker works</summary>
+      <p>The collector samples articles from a list of 3,456 publisher sites worldwide. It finds X links and embeds, checks public post metadata through FxTwitter, and uses text matching to check the citation against the surrounding article. The table is a snapshot of qualifying posts up to 96 hours old, ranked by observed likes. Coverage depends on which pages the collector could sample.</p>
+    </details>
+    <section class="ranking" aria-labelledby="ranking-title">
+      <h2 id="ranking-title">Trending in the press</h2>
+      <p class="feed-summary" id="feed-summary" hidden></p>
+      <div class="filters" id="filters" hidden>
+        <label>Search posts or sources <input id="query" type="search" maxlength="160"></label>
+        <label>Coverage area <select id="beat"><option value="">All coverage areas</option></select></label>
+      </div>
+      <p class="feed-status" id="feed-status" role="status">Loading the latest rankings…</p>
+      <noscript>Enable JavaScript to load and filter rankings.</noscript>
+      <ol class="post-list" id="posts"></ol>
+    </section>
+  </main>
+</body>
+</html>

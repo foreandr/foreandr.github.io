@@ -3,9 +3,34 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Hello, world!</title>
+  <meta name="description" content="Data journalism projects by Andre Foreman.">
+  <title>Andre Foreman — Data Journalism</title>
+  <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <h1>Hello, world!</h1>
+  <header class="site-header"><div class="shell header-inner">
+    <a class="wordmark" href="/">Andre Foreman</a>
+    <nav aria-label="Main"><a href="/#projects">Projects</a></nav>
+  </div></header>
+  <main class="shell">
+    <section class="intro">
+      <h1>Data journalism</h1>
+      <p>I build tools to collect public data and trace how stories move across the internet.</p>
+    </section>
+    <section class="projects" id="projects" aria-labelledby="projects-title">
+      <h2 id="projects-title">Projects</h2>
+      <article class="project">
+        <div class="project-copy">
+          <h3><a href="/press/">X Posts in the Press</a></h3>
+          <p>A dashboard that samples reporting from 3,456 publisher sites worldwide, finds the X posts those articles cite, and ranks recent posts by likes. Each result links to the coverage that picked it up.</p>
+          <a class="button" href="/press/">Open the dashboard <span aria-hidden="true">↗</span></a>
+        </div>
+        <dl class="project-facts">
+          <div><dt>Publisher sites in the source list</dt><dd>3,456</dd></div>
+          <div><dt>Coverage areas</dt><dd>15</dd></div>
+        </dl>
+      </article>
+    </section>
+  </main>
 </body>
 </html>
