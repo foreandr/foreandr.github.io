@@ -242,8 +242,10 @@ const orders = {
 
 function passes(story) {
   const term = query.value.trim().toLowerCase();
+  // The short default is for Top posts. Stories take longer to spread, so they start at four days.
+  const hours = age.dataset.picked ? Number(age.value) : 96;
   return (!beat.value || story.pickups.some(item => item.beat === beat.value))
-    && (age.value === "96" || newest(story) >= feed.updatedAt - Number(age.value) * HOUR)
+    && (hours === 96 || newest(story) >= feed.updatedAt - hours * HOUR)
     && (!term || [...story.pickups.flatMap(item => [item.title, item.domain]), ...story.posts.flatMap(post => ["@" + post.author, post.excerpt])]
       .some(text => text.toLowerCase().includes(term)));
 }
