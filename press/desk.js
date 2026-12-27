@@ -1,6 +1,6 @@
 import { data, element, link, localDate, market, number, pager } from "./ui.js?v=press-directory";
 import { clearTweets, tweet } from "./embeds.js?v=app-grid";
-import { allows, areaOf, nothingOn, passesAreas } from "./picker.js?v=1";
+import { allows, areaOf, nothingOn, passesAreas } from "./picker.js?v=2";
 
 const $ = id => document.querySelector("#" + id);
 const [nation, query, sort, age, status, detail] =
@@ -287,10 +287,15 @@ export async function loadDesk() {
     if (!saved.ok) throw new Error("No data");
     feed = await saved.json();
   }
+  // Some sites leave HTML comments in their headlines.
+  for (const story of feed.stories) {
+    for (const item of [story, ...story.pickups]) item.title = item.title.replace(/<!--.*?-->/g, "").trim();
+  }
   $("edition").textContent = live ? "Stories collected " + localDate(feed.updatedAt) + "."
     : "Live stories are still building up, so these tabs show a saved archive that ends " + localDate(feed.updatedAt) + ". Top posts is live.";
   return {
     live,
+    postCount: live ? feed.stats.posts : 0,
     countries: Object.keys(feed.nations),
     beats: [...new Set(feed.stories.flatMap(story => story.pickups.map(areaOf)))],
   };

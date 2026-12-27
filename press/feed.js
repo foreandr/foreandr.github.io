@@ -1,7 +1,7 @@
 import { articleDate, data, element, link, localDate, market, number, pager, setOptions, time } from "./ui.js?v=press-directory";
 import { clearTweets, tweet } from "./embeds.js?v=app-grid";
-import { deskViews, hideDesk, loadDesk, renderDesk } from "./desk.js?v=4";
-import { allows, areaOf, nothingOn, onPick, passesAreas, pickCountry, setChoices } from "./picker.js?v=1";
+import { deskViews, hideDesk, loadDesk, renderDesk } from "./desk.js?v=5";
+import { allows, nothingOn, onPick, passesAreas, pickCountry, setChoices } from "./picker.js?v=2";
 
 const list = document.querySelector("#posts");
 const status = document.querySelector("#feed-status");
@@ -99,7 +99,7 @@ function postRow(post, index) {
   for (const item of post.citations) {
     const source = element("li");
     const publisher = item.domain + (item.market ? " · " + market(item.market) : "");
-    source.append(link(item.url, item.title || item.domain), element("span", " · " + publisher, "citation-domain"));
+    source.append(link(item.url, item.title.replace(/<!--.*?-->/g, "").trim() || item.domain), element("span", " · " + publisher, "citation-domain"));
     const published = articleDate(item.published ?? "");
     const dates = element("span", null, "citation-dates");
     if (published) dates.append(published);
@@ -159,14 +159,25 @@ function render() {
   pages.reset(matching);
 }
 
+// What the collector holds right now. It keeps the last four days.
+function drawSize() {
+  if (!latest) return;
+  const parts = [number.format(latest.sampledArticles) + " articles"];
+  if (desk.postCount) parts.push(number.format(desk.postCount) + " X posts");
+  parts.push(number.format(latest.configuredSources) + " news sites");
+  const box = document.querySelector("#db-size");
+  box.textContent = "In the database: " + parts.join(", ") + ". Covers the last 4 days.";
+  box.hidden = false;
+}
+
 function setRanking(result, timestamp = "") {
   shown = result;
   activeTimestamp = timestamp;
   snapshot.value = timestamp;
   const areas = [...new Set([...desk.beats, ...result.posts.flatMap(post => post.citations.map(item => item.beat))])].sort();
-  setChoices("areas", areas, result.posts.flatMap(post => post.citations.map(areaOf)));
+  setChoices("areas", areas);
   const markets = result.posts.flatMap(post => post.citations.map(item => item.market).filter(Boolean));
-  setChoices("countries", [...desk.countries, ...markets], markets);
+  setChoices("countries", [...desk.countries, ...markets]);
   fillSorts(sort.value || "likes");
   filters.hidden = false;
   summary.textContent = (timestamp ? "Snapshot " : "Collected ") + localDate(result.updatedAt)
@@ -197,6 +208,7 @@ async function refresh() {
   const [fresh, saved] = await Promise.allSettled([data("feed.json"), data("history/index.json")]);
   if (fresh.status === "fulfilled" && (!latest || fresh.value.updatedAt > latest.updatedAt)) {
     latest = fresh.value;
+    drawSize();
     if (!shown) setRanking(latest);
     else if (!activeTimestamp) updates.hidden = false;
   } else if (!shown) {
@@ -253,6 +265,7 @@ const start = new URLSearchParams(location.hash.slice(1));
 refresh();
 loadDesk().then(found => {
   desk = found;
+  drawSize();
   if (shown) setRanking(shown, activeTimestamp);
   const code = start.get("country");
   if (found.countries.includes(code)) pickCountry(code);

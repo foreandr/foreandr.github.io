@@ -6,7 +6,6 @@ const names = { areas: "Coverage areas", countries: "Countries" };
 const everything = { areas: "All areas", countries: "All countries" };
 const filters = { areas: { mode: "all", set: new Set() }, countries: { mode: "all", set: new Set() } };
 const choices = { areas: [], countries: [] };
-const counts = { areas: new Map(), countries: new Map() };
 const allAreas = [
   "Adult industry", "Cars", "Economics", "Fashion", "Feminism & gender",
   "Film & TV", "Finance", "Food", "Gaming", "Logistics & trade",
@@ -126,8 +125,6 @@ function draw() {
         update(next, value);
       });
       tick.append(box, element("span", name));
-      const total = counts[open].get(value);
-      if (total) tick.append(element("small", number.format(total)));
       const only = element("button", "Only");
       only.type = "button";
       only.setAttribute("aria-label", "Show only " + name);
@@ -152,10 +149,8 @@ function show(kind) {
   if (!dialog.open) dialog.showModal();
 }
 
-export function setChoices(kind, values, items) {
+export function setChoices(kind, values) {
   choices[kind] = [...new Set([...(kind === "areas" ? allAreas : []), ...values, ...filters[kind].set])];
-  counts[kind] = new Map();
-  for (const value of items) counts[kind].set(value, (counts[kind].get(value) ?? 0) + 1);
   sync();
   if (dialog.open) draw();
 }
