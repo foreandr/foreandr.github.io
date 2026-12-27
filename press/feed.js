@@ -1,5 +1,5 @@
 import { articleDate, data, element, link, localDate, number, pager, setOptions, time } from "./ui.js?v=press-directory";
-import { clearTweets, tweet } from "./embeds.js?v=press-directory";
+import { clearTweets, tweet } from "./embeds.js?v=app-grid";
 
 const list = document.querySelector("#posts");
 const status = document.querySelector("#feed-status");
@@ -25,15 +25,15 @@ function postRow(post, index) {
   const row = element("li", null, "post");
   const ordinal = element("span", number.format(index + 1), "rank");
   ordinal.setAttribute("aria-label", "Rank " + (index + 1));
-  const body = element("div");
   const head = element("div", null, "post-header");
   head.append(
+    ordinal,
     link(post.url, "@" + post.author),
     element("span", number.format(post.likes) + " likes", "likes"),
     time(post.posted, "Posted "),
   );
-  body.append(head, tweet(post), element("p", post.excerpt, "excerpt"));
-  if (post.checkedAt) body.append(element("span", "Likes checked " + localDate(post.checkedAt), "post-note"));
+  row.append(head, tweet(post), element("p", post.excerpt, "excerpt"));
+  if (post.checkedAt) row.append(element("span", "Likes checked " + localDate(post.checkedAt), "post-note"));
   const citations = element("ul", null, "citations");
   citations.setAttribute("aria-label", "Citing articles");
   for (const item of post.citations) {
@@ -46,8 +46,7 @@ function postRow(post, index) {
     if (dates.childElementCount) source.append(dates);
     citations.append(source);
   }
-  body.append(citations);
-  row.append(ordinal, body);
+  row.append(citations);
   return row;
 }
 
