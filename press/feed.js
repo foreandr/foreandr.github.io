@@ -1,6 +1,6 @@
 import { articleDate, data, element, link, localDate, market, number, pager, setOptions, time } from "./ui.js?v=press-directory";
 import { clearTweets, tweet } from "./embeds.js?v=app-grid";
-import { deskViews, hideDesk, loadDesk, renderDesk } from "./desk.js?v=5";
+import { deskViews, hideDesk, loadDesk, renderDesk } from "./desk.js?v=6";
 import { allows, nothingOn, onPick, passesAreas, pickCountry, setChoices } from "./picker.js?v=2";
 
 const list = document.querySelector("#posts");
@@ -11,17 +11,11 @@ const query = document.querySelector("#query");
 const country = document.querySelector("#country");
 const sort = document.querySelector("#post-sort");
 const age = document.querySelector("#age");
-const archiveControls = document.querySelector("#archive-controls");
-const snapshot = document.querySelector("#snapshot");
-const asOf = document.querySelector("#as-of");
-const dateButton = document.querySelector("#apply-date");
 const updates = document.querySelector("#updates");
-const report = new Map();
 let latest;
 let shown;
-let activeTimestamp = "";
-let available = [];
-let selectionVersion = 0;
+let totals;
+let best = [];
 let tab = "posts";
 let sortPicked = false;
 let desk = { countries: [], beats: [] };
@@ -131,7 +125,9 @@ function render() {
   const search = query.value.trim().toLowerCase();
   const earliest = shown.updatedAt - Number(age.value) * 3600;
   const selectedCountry = country.value;
-  const matching = shown.posts.flatMap(post => {
+  const recent = new Set(shown.posts.map(post => post.id));
+  const pool = Number(age.value) > 96 ? [...shown.posts, ...best.filter(post => !recent.has(post.id))] : shown.posts;
+  const matching = pool.flatMap(post => {
     if (post.posted < earliest) return [];
     const citations = post.citations.filter(item => allows("countries", item.market));
     if (!citations.length || !passesAreas(citations)) return [];
@@ -159,91 +155,69 @@ function render() {
   pages.reset(matching);
 }
 
-// What the collector holds right now. It keeps the last four days.
+function fileSize(bytes) {
+  const units = ["bytes", "KB", "MB", "GB", "TB"];
+  const step = Math.min(units.length - 1, Math.floor(Math.log10(Math.max(bytes, 1)) / 3));
+  const amount = bytes / 1000 ** step;
+  return amount.toLocaleString("en-CA", { maximumFractionDigits: step && amount < 100 ? 1 : 0 }) + " " + units[step];
+}
+
+// Everything ever kept, or what the collector holds now if the archive is unavailable.
 function drawSize() {
   if (!latest) return;
-  const parts = [number.format(latest.sampledArticles) + " articles"];
-  if (desk.postCount) parts.push(number.format(desk.postCount) + " X posts");
+  const articles = totals?.articles ?? latest.sampledArticles;
+  const posts = totals?.posts ?? desk.postCount;
+  const parts = [number.format(articles) + " articles"];
+  if (posts) parts.push(number.format(posts) + " X posts");
   parts.push(number.format(latest.configuredSources) + " news sites");
   const box = document.querySelector("#db-size");
-  box.textContent = "In the database: " + parts.join(", ") + ". Covers the last 4 days.";
+  box.textContent = "In the database: " + parts.join(", ") + (totals?.bytes ? ". Size: " + fileSize(totals.bytes) : "") + ".";
   box.hidden = false;
 }
 
-function setRanking(result, timestamp = "") {
+function setRanking(result) {
   shown = result;
-  activeTimestamp = timestamp;
-  snapshot.value = timestamp;
   const areas = [...new Set([...desk.beats, ...result.posts.flatMap(post => post.citations.map(item => item.beat))])].sort();
   setChoices("areas", areas);
   const markets = result.posts.flatMap(post => post.citations.map(item => item.market).filter(Boolean));
   setChoices("countries", [...desk.countries, ...markets]);
   fillSorts(sort.value || "likes");
   filters.hidden = false;
-  summary.textContent = (timestamp ? "Snapshot " : "Collected ") + localDate(result.updatedAt)
-    + " · " + number.format(result.sampledArticles) + " sampled articles";
+  summary.textContent = "Collected " + localDate(result.updatedAt);
   summary.hidden = false;
-  updates.hidden = Boolean(timestamp) || latest.updatedAt <= result.updatedAt;
+  updates.hidden = true;
   render();
 }
 
-async function selectRanking(timestamp) {
-  const request = ++selectionVersion;
-  if (!timestamp) {
-    if (latest) setRanking(latest);
-    return;
-  }
-  status.textContent = "Loading the saved ranking…";
-  try {
-    if (!report.has(timestamp)) report.set(timestamp, await data("history/" + timestamp + ".json"));
-    if (request === selectionVersion) setRanking(report.get(timestamp), timestamp);
-  } catch {
-    if (request !== selectionVersion) return;
-    snapshot.value = activeTimestamp;
-    status.textContent = "That saved ranking is unavailable.";
-  }
-}
-
 async function refresh() {
-  const [fresh, saved] = await Promise.allSettled([data("feed.json"), data("history/index.json")]);
+  const [fresh, kept] = await Promise.allSettled([data("feed.json"), data("archive/index.json")]);
+  if (kept.status === "fulfilled") totals = kept.value;
   if (fresh.status === "fulfilled" && (!latest || fresh.value.updatedAt > latest.updatedAt)) {
     latest = fresh.value;
-    drawSize();
     if (!shown) setRanking(latest);
-    else if (!activeTimestamp) updates.hidden = false;
+    else updates.hidden = false;
   } else if (!shown) {
     status.textContent = "The rankings are currently unavailable. This page will retry automatically.";
   }
-  if (saved.status === "fulfilled" && latest) {
-    available = saved.value.timestamps.filter(Number.isSafeInteger).sort((a, b) => b - a);
-    const dates = available.filter(timestamp => timestamp < latest.updatedAt || String(timestamp) === activeTimestamp);
-    setOptions(snapshot, "Live ranking", dates.map(timestamp => [String(timestamp), localDate(timestamp)]));
-    archiveControls.hidden = dates.length === 0;
-  }
+  drawSize();
 }
 
-function findSnapshot() {
-  const target = new Date(asOf.value).getTime() / 1000;
-  if (!Number.isFinite(target) || target > Date.now() / 1000) {
-    status.textContent = "Choose a date and time in the past.";
-    return;
-  }
-  if (latest && target >= latest.updatedAt) {
-    selectRanking("");
-    return;
-  }
-  const match = available.find(timestamp => timestamp <= target);
-  if (match) {
-    selectRanking(String(match));
-  } else if (available.length) {
-    status.textContent = "The first saved ranking is from " + localDate(available.at(-1)) + ".";
-  }
+// Anything longer than four days comes from the permanent archive, loaded when first needed.
+async function loadBest() {
+  if (best.length || Number(age.value) <= 96) return;
+  try {
+    best = (await data("archive/top.json")).posts;
+    render();
+  } catch { /* the last four days still show */ }
 }
 
 query.value = (new URLSearchParams(location.search).get("q") ?? "").slice(0, 160);
 query.addEventListener("input", render);
 sort.addEventListener("change", () => { sortPicked = true; });
-age.addEventListener("change", () => { age.dataset.picked = "yes"; });
+age.addEventListener("change", () => {
+  age.dataset.picked = "yes";
+  loadBest();
+});
 for (const control of [age, sort]) control.addEventListener("change", render);
 onPick(kind => {
   // One country on its own has its own story tabs, so open the first one that has something in it.
@@ -251,22 +225,14 @@ onPick(kind => {
   const next = deskViews().find(item => item.count);
   openTab(next?.id ?? "posts", next ? (next.sort === "reports" ? "articles" : next.sort) : "likes");
 });
-snapshot.addEventListener("change", () => {
-  asOf.value = "";
-  selectRanking(snapshot.value);
-});
-dateButton.addEventListener("click", findSnapshot);
-asOf.addEventListener("keydown", event => {
-  if (event.key === "Enter") findSnapshot();
-});
-updates.addEventListener("click", () => selectRanking(""));
+updates.addEventListener("click", () => setRanking(latest));
 
 const start = new URLSearchParams(location.hash.slice(1));
 refresh();
 loadDesk().then(found => {
   desk = found;
   drawSize();
-  if (shown) setRanking(shown, activeTimestamp);
+  if (shown) setRanking(shown);
   const code = start.get("country");
   if (found.countries.includes(code)) pickCountry(code);
   const wanted = deskViews().find(item => item.id === start.get("view"));

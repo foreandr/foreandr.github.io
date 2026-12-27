@@ -248,7 +248,7 @@ function passes(story) {
   // With one country picked, its own tabs decide what belongs. "Not found there" needs the others.
   const inPlace = nation.value ? story.pickups : story.pickups.filter(item => allows("countries", item.market));
   return inPlace.length > 0 && passesAreas(inPlace)
-    && (hours === 96 || newest(story) >= feed.updatedAt - hours * HOUR)
+    && (hours >= 96 || newest(story) >= feed.updatedAt - hours * HOUR)
     && (!term || [...story.pickups.flatMap(item => [item.title, item.domain]), ...story.posts.flatMap(post => ["@" + post.author, post.excerpt])]
       .some(text => text.toLowerCase().includes(term)));
 }

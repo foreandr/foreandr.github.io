@@ -6,8 +6,8 @@
   <meta name="description" content="Recent X posts cited by news publishers, and how each story spread from country to country.">
   <title>X Posts in the Press — Andre Foreman</title>
   <link rel="stylesheet" href="/style.css?v=app-grid">
-  <link rel="stylesheet" href="/press/desk.css?v=3">
-  <script src="/press/feed.js?v=picker2" type="module"></script>
+  <link rel="stylesheet" href="/press/desk.css?v=4">
+  <script src="/press/feed.js?v=size" type="module"></script>
 </head>
 <body>
   <header class="site-header"><div class="shell header-inner">
@@ -26,18 +26,13 @@
       <div class="pick-filter"><span id="countries-label">Publisher countries</span><button type="button" id="open-countries" aria-haspopup="dialog" aria-describedby="countries-label">All countries</button></div>
       <input type="hidden" id="country" value="">
       <label>Posted within
-        <select id="age"><option value="1">1 hour</option><option value="2">2 hours</option><option value="4">4 hours</option><option value="6" selected>6 hours</option><option value="8">8 hours</option><option value="16">16 hours</option><option value="24">24 hours</option><option value="48">2 days</option><option value="96">4 days</option></select>
+        <select id="age"><option value="1">1 hour</option><option value="2">2 hours</option><option value="4">4 hours</option><option value="6" selected>6 hours</option><option value="8">8 hours</option><option value="16">16 hours</option><option value="24">24 hours</option><option value="48">2 days</option><option value="96">4 days</option><option value="192">8 days</option><option value="384">16 days</option><option value="768">32 days</option><option value="1000000">All time</option></select>
       </label>
       <label>Sort by <select id="post-sort"><option value="likes">Most likes</option></select></label>
     </div>
     <div class="views" id="views" role="group" aria-label="View"></div>
     <section class="panel" id="post-panel" aria-label="Top posts">
       <p class="feed-summary" id="feed-summary" hidden></p>
-      <div class="filters" id="archive-controls" hidden>
-        <label>Ranking snapshot <select id="snapshot"><option value="">Live ranking</option></select></label>
-        <label>Find by date and time <input id="as-of" type="datetime-local" step="60"></label>
-        <button type="button" class="secondary-button" id="apply-date">Go to date</button>
-      </div>
       <div class="feed-notice">
         <p class="feed-status" id="feed-status" role="status">Loading the latest rankings…</p>
         <button type="button" class="secondary-button" id="updates" hidden>Show fresh rankings</button>
@@ -60,7 +55,7 @@
     </section>
     <details class="method">
       <summary>How this works</summary>
-      <p>The collector reads public articles from publisher sites, finds the X posts they cite, and checks each post through FxTwitter. Top posts covers the previous 96 hours. Saved rankings show what was visible at the chosen time.</p>
+      <p>The collector reads public articles from publisher sites, finds the X posts they cite, and checks each post through FxTwitter. Every article read and every post cited is kept for good. The story tabs cover the last four days. Windows longer than that in Top posts show the best 100 or so posts from the archive.</p>
       <p>For the story tabs, posts cited by the same articles under similar headlines are grouped into one story. Outlets that ran a near-identical headline count as one article.</p>
       <p>“Not found” means no sampled article there linked the post, not that nobody covered it. Countries with fewer than 20 matched stories do not get that tab.</p>
       <p>Times are when the crawler read each article, which is later than when it was published. They do not prove who was first. Country means where the publisher is based.</p>
