@@ -1,9 +1,10 @@
 import { data, element, link, localDate, market, number, pager } from "./ui.js?v=press-directory";
 import { clearTweets, tweet } from "./embeds.js?v=app-grid";
+import { allows, areaOf, nothingOn, passesAreas } from "./picker.js?v=1";
 
 const $ = id => document.querySelector("#" + id);
-const [nation, query, beat, sort, age, status, detail] =
-  ["country", "query", "beat", "post-sort", "age", "desk-status", "detail"].map($);
+const [nation, query, sort, age, status, detail] =
+  ["country", "query", "post-sort", "age", "desk-status", "detail"].map($);
 const HOUR = 3600;
 const RECENT = 12;
 const ENOUGH = 20; // fewer matched stories than this says nothing about what a country is missing
@@ -225,7 +226,7 @@ const pages = pager({
   onChange(displayed, total) {
     status.textContent = total
       ? plural(total, "story", "stories") + (displayed < total ? ", showing " + number.format(displayed) : "") + ". The big number is how many articles we found."
-      : "No stories match. Try another view or clear the filters.";
+      : (nothingOn() ? "Nothing is turned on. Pick at least one coverage area and country." : "No stories match. Try another view or clear the filters.");
   },
 });
 
@@ -244,7 +245,9 @@ function passes(story) {
   const term = query.value.trim().toLowerCase();
   // The short default is for Top posts. Stories take longer to spread, so they start at four days.
   const hours = age.dataset.picked ? Number(age.value) : 96;
-  return (!beat.value || story.pickups.some(item => item.beat === beat.value))
+  // With one country picked, its own tabs decide what belongs. "Not found there" needs the others.
+  const inPlace = nation.value ? story.pickups : story.pickups.filter(item => allows("countries", item.market));
+  return inPlace.length > 0 && passesAreas(inPlace)
     && (hours === 96 || newest(story) >= feed.updatedAt - hours * HOUR)
     && (!term || [...story.pickups.flatMap(item => [item.title, item.domain]), ...story.posts.flatMap(post => ["@" + post.author, post.excerpt])]
       .some(text => text.toLowerCase().includes(term)));
@@ -289,7 +292,7 @@ export async function loadDesk() {
   return {
     live,
     countries: Object.keys(feed.nations),
-    beats: [...new Set(feed.stories.flatMap(story => story.pickups.map(item => item.beat)))],
+    beats: [...new Set(feed.stories.flatMap(story => story.pickups.map(areaOf)))],
   };
 }
 

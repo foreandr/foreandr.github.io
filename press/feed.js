@@ -1,13 +1,13 @@
 import { articleDate, data, element, link, localDate, market, number, pager, setOptions, time } from "./ui.js?v=press-directory";
 import { clearTweets, tweet } from "./embeds.js?v=app-grid";
-import { deskViews, hideDesk, loadDesk, renderDesk } from "./desk.js?v=3";
+import { deskViews, hideDesk, loadDesk, renderDesk } from "./desk.js?v=4";
+import { allows, areaOf, nothingOn, onPick, passesAreas, pickCountry, setChoices } from "./picker.js?v=1";
 
 const list = document.querySelector("#posts");
 const status = document.querySelector("#feed-status");
 const summary = document.querySelector("#feed-summary");
 const filters = document.querySelector("#filters");
 const query = document.querySelector("#query");
-const beat = document.querySelector("#beat");
 const country = document.querySelector("#country");
 const sort = document.querySelector("#post-sort");
 const age = document.querySelector("#age");
@@ -117,7 +117,7 @@ const pages = pager({
     status.textContent = total
       ? number.format(total) + (total === 1 ? " ranked post" : " ranked posts")
         + (displayed < total ? " · showing " + number.format(displayed) : "")
-      : shown.posts.length ? "No posts match these filters. Try a longer time window." : "No qualifying posts in this collection.";
+      : shown.posts.length ? (nothingOn() ? "Nothing is turned on. Pick at least one coverage area and country." : "No posts match these filters. Try a longer time window.") : "No qualifying posts in this collection.";
   },
 });
 
@@ -131,16 +131,13 @@ function render() {
   const search = query.value.trim().toLowerCase();
   const earliest = shown.updatedAt - Number(age.value) * 3600;
   const selectedCountry = country.value;
-  const selectedArea = beat.value;
   const matching = shown.posts.flatMap(post => {
     if (post.posted < earliest) return [];
-    const scopedCitations = post.citations.filter(item =>
-      (!selectedCountry || item.market === selectedCountry) && (!selectedArea || item.beat === selectedArea));
-    if (!scopedCitations.length) return [];
-    const citations = selectedCountry ? scopedCitations : post.citations;
+    const citations = post.citations.filter(item => allows("countries", item.market));
+    if (!citations.length || !passesAreas(citations)) return [];
     const terms = [post.author, "@" + post.author, post.excerpt, ...citations.flatMap(item => [item.title, item.domain])];
     if (search && !terms.some(term => term.toLowerCase().includes(search))) return [];
-    return [selectedCountry ? { ...post, citations } : post];
+    return [{ ...post, citations }];
   });
   clearTweets();
   drawTabs(matching.length);
@@ -167,12 +164,9 @@ function setRanking(result, timestamp = "") {
   activeTimestamp = timestamp;
   snapshot.value = timestamp;
   const areas = [...new Set([...desk.beats, ...result.posts.flatMap(post => post.citations.map(item => item.beat))])].sort();
-  setOptions(beat, "All coverage areas", areas.map(area => [area, area]));
-  const countries = new Set([...desk.countries, ...result.posts.flatMap(post => post.citations.map(item => item.market).filter(Boolean))]);
-  if (country.value) countries.add(country.value);
-  const countryOptions = [...countries].map(code => [code, market(code)]);
-  countryOptions.sort((a, b) => a[1].localeCompare(b[1]));
-  setOptions(country, "Worldwide", countryOptions);
+  setChoices("areas", areas, result.posts.flatMap(post => post.citations.map(areaOf)));
+  const markets = result.posts.flatMap(post => post.citations.map(item => item.market).filter(Boolean));
+  setChoices("countries", [...desk.countries, ...markets], markets);
   fillSorts(sort.value || "likes");
   filters.hidden = false;
   summary.textContent = (timestamp ? "Snapshot " : "Collected ") + localDate(result.updatedAt)
@@ -238,10 +232,10 @@ query.value = (new URLSearchParams(location.search).get("q") ?? "").slice(0, 160
 query.addEventListener("input", render);
 sort.addEventListener("change", () => { sortPicked = true; });
 age.addEventListener("change", () => { age.dataset.picked = "yes"; });
-for (const control of [beat, age, sort]) control.addEventListener("change", render);
-country.addEventListener("change", () => {
-  // Each country has its own story tabs, so open the first one that has something in it.
-  if (tab === "posts") return render();
+for (const control of [age, sort]) control.addEventListener("change", render);
+onPick(kind => {
+  // One country on its own has its own story tabs, so open the first one that has something in it.
+  if (kind !== "countries" || tab === "posts" || deskViews().some(item => item.id === tab)) return render();
   const next = deskViews().find(item => item.count);
   openTab(next?.id ?? "posts", next ? (next.sort === "reports" ? "articles" : next.sort) : "likes");
 });
@@ -261,9 +255,9 @@ loadDesk().then(found => {
   desk = found;
   if (shown) setRanking(shown, activeTimestamp);
   const code = start.get("country");
-  if (found.countries.includes(code)) country.value = code;
+  if (found.countries.includes(code)) pickCountry(code);
   const wanted = deskViews().find(item => item.id === start.get("view"));
   if (wanted) openTab(wanted.id, wanted.sort === "reports" ? "articles" : wanted.sort);
-  else if (country.value) render();
+  else render();
 }).catch(() => { /* Top posts still works without the story tabs */ });
 setInterval(refresh, 60_000);

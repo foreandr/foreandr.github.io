@@ -6,8 +6,8 @@
   <meta name="description" content="Recent X posts cited by news publishers, and how each story spread from country to country.">
   <title>X Posts in the Press — Andre Foreman</title>
   <link rel="stylesheet" href="/style.css?v=app-grid">
-  <link rel="stylesheet" href="/press/desk.css?v=1">
-  <script src="/press/feed.js?v=desk3" type="module"></script>
+  <link rel="stylesheet" href="/press/desk.css?v=2">
+  <script src="/press/feed.js?v=picker" type="module"></script>
 </head>
 <body>
   <header class="site-header"><div class="shell header-inner">
@@ -22,8 +22,9 @@
     <p class="view-note">Which X posts the news is citing, how far each story spread, and what one country’s press is missing.</p>
     <div class="filters" id="filters" hidden>
       <label>Search posts or sources <input id="query" type="search" maxlength="160"></label>
-      <label>Publisher country <select id="country"><option value="">Worldwide</option></select></label>
-      <label>Coverage area <select id="beat"><option value="">All coverage areas</option></select></label>
+      <div class="pick-filter"><span id="areas-label">Coverage areas</span><button type="button" id="open-areas" aria-haspopup="dialog" aria-describedby="areas-label">All areas</button></div>
+      <div class="pick-filter"><span id="countries-label">Publisher countries</span><button type="button" id="open-countries" aria-haspopup="dialog" aria-describedby="countries-label">All countries</button></div>
+      <input type="hidden" id="country" value="">
       <label>Posted within
         <select id="age"><option value="1">1 hour</option><option value="2">2 hours</option><option value="4">4 hours</option><option value="6" selected>6 hours</option><option value="8">8 hours</option><option value="16">16 hours</option><option value="24">24 hours</option><option value="48">2 days</option><option value="96">4 days</option></select>
       </label>
@@ -63,8 +64,30 @@
       <p>For the story tabs, posts cited by the same articles under similar headlines are grouped into one story. Outlets that ran a near-identical headline count as one article.</p>
       <p>“Not found” means no sampled article there linked the post, not that nobody covered it. Countries with fewer than 20 matched stories do not get that tab.</p>
       <p>Times are when the crawler read each article, which is later than when it was published. They do not prove who was first. Country means where the publisher is based.</p>
+      <p>Coverage area is the publisher’s beat, or the section in the link when a general news site has one. When most areas are on, a story is hidden if its main area is off. When only a few are on, it shows if any outlet from those areas covered it. Numbers in the filter list are articles behind the current top posts.</p>
       <p>Comments are the replies X shows on the post. Comments per like is replies for every 100 likes on the most replied-to post, and needs at least 100 replies.</p>
     </details>
   </main>
+  <dialog class="coverage-modal" id="picker" aria-labelledby="picker-title">
+    <div class="modal-panel">
+      <header class="modal-heading">
+        <h2 id="picker-title">Coverage areas</h2>
+        <form method="dialog"><button class="secondary-button">Done</button></form>
+      </header>
+      <div class="picker-tools">
+        <div class="views" role="group" aria-label="Filter">
+          <button type="button" id="show-areas" aria-pressed="true">Coverage areas</button>
+          <button type="button" id="show-countries" aria-pressed="false">Countries</button>
+        </div>
+        <div class="picker-row">
+          <button type="button" class="secondary-button" id="picker-all">All</button>
+          <button type="button" class="secondary-button" id="picker-none">None</button>
+          <input id="picker-search" type="search" maxlength="60" placeholder="Find" aria-label="Find in this list">
+          <span class="muted" id="picker-count" role="status"></span>
+        </div>
+      </div>
+      <ul class="picker-list" id="picker-list"></ul>
+    </div>
+  </dialog>
 </body>
 </html>
