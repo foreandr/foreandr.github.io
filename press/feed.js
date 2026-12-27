@@ -1,4 +1,4 @@
-import { articleDate, data, element, link, localDate, number, pager, setOptions, time } from "./ui.js?v=press-directory";
+import { articleDate, data, element, link, localDate, market, number, pager, setOptions, time } from "./ui.js?v=press-directory";
 import { clearTweets, tweet } from "./embeds.js?v=app-grid";
 
 const list = document.querySelector("#posts");
@@ -7,6 +7,7 @@ const summary = document.querySelector("#feed-summary");
 const filters = document.querySelector("#filters");
 const query = document.querySelector("#query");
 const beat = document.querySelector("#beat");
+const country = document.querySelector("#country");
 const sort = document.querySelector("#post-sort");
 const age = document.querySelector("#age");
 const archiveControls = document.querySelector("#archive-controls");
@@ -38,7 +39,8 @@ function postRow(post, index) {
   citations.setAttribute("aria-label", "Citing articles");
   for (const item of post.citations) {
     const source = element("li");
-    source.append(link(item.url, item.title || item.domain), element("span", " · " + item.domain, "citation-domain"));
+    const publisher = item.domain + (item.market ? " · " + market(item.market) : "");
+    source.append(link(item.url, item.title || item.domain), element("span", " · " + publisher, "citation-domain"));
     const published = articleDate(item.published ?? "");
     const dates = element("span", null, "citation-dates");
     if (published) dates.append(published);
@@ -64,10 +66,17 @@ function render() {
   if (!shown) return;
   const search = query.value.trim().toLowerCase();
   const earliest = shown.updatedAt - Number(age.value) * 3600;
-  const matching = shown.posts.filter(post => {
-    if (post.posted < earliest || beat.value && !post.citations.some(item => item.beat === beat.value)) return false;
-    const terms = [post.author, "@" + post.author, post.excerpt, ...post.citations.flatMap(item => [item.title, item.domain])];
-    return !search || terms.some(term => term.toLowerCase().includes(search));
+  const selectedCountry = country.value;
+  const selectedArea = beat.value;
+  const matching = shown.posts.flatMap(post => {
+    if (post.posted < earliest) return [];
+    const scopedCitations = post.citations.filter(item =>
+      (!selectedCountry || item.market === selectedCountry) && (!selectedArea || item.beat === selectedArea));
+    if (!scopedCitations.length) return [];
+    const citations = selectedCountry ? scopedCitations : post.citations;
+    const terms = [post.author, "@" + post.author, post.excerpt, ...citations.flatMap(item => [item.title, item.domain])];
+    if (search && !terms.some(term => term.toLowerCase().includes(search))) return [];
+    return [selectedCountry ? { ...post, citations } : post];
   });
   matching.sort(sort.value === "newest"
     ? (a, b) => b.posted - a.posted || b.likes - a.likes
@@ -82,6 +91,11 @@ function setRanking(result, timestamp = "") {
   snapshot.value = timestamp;
   const areas = [...new Set(result.posts.flatMap(post => post.citations.map(item => item.beat)))].sort();
   setOptions(beat, "All coverage areas", areas.map(area => [area, area]));
+  const countries = new Set(result.posts.flatMap(post => post.citations.map(item => item.market).filter(Boolean)));
+  if (country.value) countries.add(country.value);
+  const countryOptions = [...countries].map(code => [code, market(code)]);
+  countryOptions.sort((a, b) => a[1].localeCompare(b[1]));
+  setOptions(country, "Worldwide", countryOptions);
   filters.hidden = false;
   summary.textContent = (timestamp ? "Snapshot " : "Collected ") + localDate(result.updatedAt)
     + " · " + number.format(result.sampledArticles) + " sampled articles";
@@ -144,7 +158,7 @@ function findSnapshot() {
 
 query.value = (new URLSearchParams(location.search).get("q") ?? "").slice(0, 160);
 query.addEventListener("input", render);
-for (const control of [beat, age, sort]) control.addEventListener("change", render);
+for (const control of [beat, country, age, sort]) control.addEventListener("change", render);
 snapshot.addEventListener("change", () => {
   asOf.value = "";
   selectRanking(snapshot.value);

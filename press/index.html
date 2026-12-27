@@ -6,7 +6,7 @@
   <meta name="description" content="Recent X posts cited by news publishers, with links to the reporting.">
   <title>X Posts in the Press — Andre Foreman</title>
   <link rel="stylesheet" href="/style.css?v=app-grid">
-  <script src="/press/feed.js?v=app-grid" type="module"></script>
+  <script src="/press/feed.js?v=publisher-country" type="module"></script>
 </head>
 <body>
   <header class="site-header"><div class="shell header-inner">
@@ -31,6 +31,7 @@
       <div class="filters" id="filters" hidden>
         <label>Search posts or sources <input id="query" type="search" maxlength="160"></label>
         <label>Coverage area <select id="beat"><option value="">All coverage areas</option></select></label>
+        <label>Publisher country <select id="country"><option value="">Worldwide</option></select></label>
         <label>Posted within
           <select id="age"><option value="96">4 days</option><option value="48">48 hours</option><option value="24">24 hours</option><option value="6">6 hours</option><option value="1">1 hour</option></select>
         </label>
