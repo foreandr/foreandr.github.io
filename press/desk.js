@@ -274,7 +274,8 @@ export async function loadDesk() {
   let live = true;
   try {
     feed = await data("spread.json");
-    if (feed.version !== 2) throw new Error("Older format");
+    // A new collector needs a few crawls before it has enough stories to be useful.
+    if (feed.version !== 2 || feed.stories.length < 30) throw new Error("Not enough live stories yet");
   } catch {
     live = false;
     const saved = await fetch("/press/archive.json");
@@ -282,8 +283,9 @@ export async function loadDesk() {
     feed = await saved.json();
   }
   $("edition").textContent = live ? "Stories collected " + localDate(feed.updatedAt) + "."
-    : "These story tabs use a saved archive that ends " + localDate(feed.updatedAt) + ". Top posts is live.";
+    : "Live stories are still building up, so these tabs show a saved archive that ends " + localDate(feed.updatedAt) + ". Top posts is live.";
   return {
+    live,
     countries: Object.keys(feed.nations),
     beats: [...new Set(feed.stories.flatMap(story => story.pickups.map(item => item.beat)))],
   };

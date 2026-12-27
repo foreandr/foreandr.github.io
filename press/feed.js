@@ -1,6 +1,6 @@
 import { articleDate, data, element, link, localDate, market, number, pager, setOptions, time } from "./ui.js?v=press-directory";
 import { clearTweets, tweet } from "./embeds.js?v=app-grid";
-import { deskViews, hideDesk, loadDesk, renderDesk } from "./desk.js?v=1";
+import { deskViews, hideDesk, loadDesk, renderDesk } from "./desk.js?v=2";
 
 const list = document.querySelector("#posts");
 const status = document.querySelector("#feed-status");
@@ -24,6 +24,7 @@ let available = [];
 let selectionVersion = 0;
 let tab = "posts";
 let sortPicked = false;
+let moved = false; // the reader already clicked something
 let desk = { countries: [], beats: [] };
 
 const tabs = document.querySelector("#views");
@@ -57,15 +58,19 @@ function openTab(name, preferred) {
 
 function drawTabs(postCount) {
   const stories = deskViews().filter(item => item.count || item.id === tab);
-  const items = [{ id: "posts", name: "Top posts", sort: "likes", count: postCount },
-    ...stories.map(item => ({ ...item, sort: item.sort === "reports" ? "articles" : item.sort }))];
+  const items = [...stories.map(item => ({ ...item, sort: item.sort === "reports" ? "articles" : item.sort })),
+    { id: "posts", name: "Top posts", sort: "likes", count: postCount }];
+  if (!desk.live) items.unshift(items.pop());
   const refocus = tabs.contains(document.activeElement);
   tabs.replaceChildren(...items.map(item => {
     const button = element("button", item.name);
     button.type = "button";
     button.append(element("span", number.format(item.count)));
     button.setAttribute("aria-pressed", String(item.id === tab));
-    button.addEventListener("click", () => openTab(item.id, item.sort));
+    button.addEventListener("click", () => {
+      moved = true;
+      openTab(item.id, item.sort);
+    });
     return button;
   }));
   if (refocus) tabs.querySelector("[aria-pressed=true]")?.focus();
@@ -141,7 +146,7 @@ function render() {
   document.querySelector("#desk-panel").hidden = onPosts;
   try {
     history.replaceState(null, "", location.pathname + location.search
-      + (onPosts && !selectedCountry ? "" : "#" + new URLSearchParams({ country: selectedCountry || "all", view: tab })));
+      + (onPosts && !selectedCountry && !desk.live ? "" : "#" + new URLSearchParams({ country: selectedCountry || "all", view: tab })));
   } catch { /* some previews block this */ }
   if (!onPosts) {
     updates.hidden = true;
@@ -254,7 +259,9 @@ loadDesk().then(found => {
   const code = start.get("country");
   if (found.countries.includes(code)) country.value = code;
   const wanted = deskViews().find(item => item.id === start.get("view"));
-  if (wanted) openTab(wanted.id, wanted.sort === "reports" ? "articles" : wanted.sort);
+  const fresh = found.live && !start.has("view") && !new URLSearchParams(location.search).has("q") && !moved;
+  const opening = wanted ?? (fresh ? deskViews().find(item => item.count) : null);
+  if (opening) openTab(opening.id, opening.sort === "reports" ? "articles" : opening.sort);
   else if (country.value) render();
 }).catch(() => { /* Top posts still works without the story tabs */ });
 setInterval(refresh, 60_000);
