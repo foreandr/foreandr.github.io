@@ -1,0 +1,53 @@
+.desk-top { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 1rem 2rem; padding: 2rem 0 1.4rem; }
+.desk-top h1 { font-size: clamp(2.4rem, 5vw, 3.4rem); letter-spacing: -.03em; }
+.nation { display: grid; gap: .35rem; font-size: .85rem; font-weight: 650; }
+.nation select { font: 500 1.25rem Georgia, serif; padding: .5rem .7rem; min-width: 15rem; border: 1px solid var(--accent); background: #fffdf7; color: var(--ink); }
+.views { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--line); gap: 0 1.6rem; }
+.views button { appearance: none; border: 0; border-bottom: 3px solid transparent; background: none; padding: .6rem 0; font: 650 1rem system-ui, sans-serif; color: var(--muted); cursor: pointer; margin-bottom: -1px; }
+.views button:hover { color: var(--ink); }
+.views button[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
+.views span { font-weight: 500; font-variant-numeric: tabular-nums; margin-left: .3rem; }
+.view-note { max-width: 46rem; color: var(--muted); line-height: 1.55; margin: 1rem 0 1.2rem; }
+.desk { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(1.2rem, 3vw, 2.8rem); align-items: start; padding-bottom: 2.5rem; }
+.stories { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.stories > li { border-bottom: 1px solid var(--line); }
+.pick { appearance: none; width: 100%; display: grid; grid-template-columns: 2.6rem minmax(0, 1fr); gap: .8rem; text-align: left; border: 0; background: none; color: inherit; font: inherit; padding: .85rem .6rem; cursor: pointer; }
+.pick:hover { background: var(--surface); }
+.pick[aria-expanded="true"] { background: #e3e9dc; }
+.pick b { font: 500 1.7rem/1.05 Georgia, serif; font-variant-numeric: lining-nums; text-align: right; }
+.pick strong { display: block; font: 600 1.05rem/1.35 Georgia, serif; overflow-wrap: anywhere; }
+.pick small { display: block; color: var(--muted); font-size: .84rem; line-height: 1.45; margin-top: .25rem; }
+.detail { background: #fffdf7; border: 1px solid var(--line); padding: clamp(1rem, 2vw, 1.7rem); min-width: 0; }
+.desk > .detail { position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow-y: auto; }
+.detail h2 { font-size: clamp(1.4rem, 2.4vw, 1.9rem); line-height: 1.2; margin: 0; overflow-wrap: anywhere; }
+.detail h3 { font: 650 1rem system-ui, sans-serif; margin: 1.6rem 0 .6rem; }
+.detail p { line-height: 1.55; margin: .5rem 0 0; }
+.muted { color: var(--muted); font-size: .88rem; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; margin-top: 1rem; }
+.lane { display: grid; grid-template-columns: 8.2rem minmax(0, 1fr); gap: .7rem; align-items: center; font-size: .88rem; }
+.lane.home { font-weight: 750; }
+.track { position: relative; height: 1.55rem; }
+.track::before { content: ""; position: absolute; inset: 50% 0 auto; border-top: 1px solid var(--line); }
+.dot { position: absolute; top: 50%; width: .7rem; height: .7rem; margin: -.35rem 0 0 -.35rem; border-radius: 50%; background: var(--accent); border: 1.5px solid #fffdf7; }
+.dot.copy { background: #fffdf7; border-color: var(--accent); }
+.ticks { display: flex; justify-content: space-between; color: var(--muted); font-size: .78rem; }
+.framing { margin: 0; }
+.framing dt { font-weight: 650; font-size: .9rem; margin-top: .9rem; }
+.framing dd { margin: .3rem 0 0; font-size: .93rem; line-height: 1.45; overflow-wrap: anywhere; }
+.framing dd span { color: var(--muted); font-size: .84rem; }
+.source { border-left: 2px solid var(--line); padding-left: .8rem; margin-top: .8rem; overflow-wrap: anywhere; }
+.source a { font-weight: 700; }
+.stories .detail { margin: 0 0 1rem; }
+@media (max-width: 860px) {
+  .desk { grid-template-columns: minmax(0, 1fr); }
+  .nation, .nation select { width: 100%; }
+  .views { gap: 0 1.1rem; }
+  .views button { font-size: .93rem; }
+  .lane { grid-template-columns: 6.4rem minmax(0, 1fr); }
+}
+.edition { margin: .7rem 0 0; color: var(--muted); font-size: .92rem; }
+.desk-top { padding-bottom: .4rem; }
+.desk-top > a { font-size: .93rem; font-weight: 650; }
+.panel { padding: 1.1rem 0 2rem; }
+.panel .edition { margin: 0; }
+.panel > .view-note { margin: .4rem 0 .8rem; }

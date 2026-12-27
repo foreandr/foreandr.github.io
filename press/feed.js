@@ -1,5 +1,6 @@
 import { articleDate, data, element, link, localDate, market, number, pager, setOptions, time } from "./ui.js?v=press-directory";
 import { clearTweets, tweet } from "./embeds.js?v=app-grid";
+import { deskViews, hideDesk, loadDesk, renderDesk } from "./desk.js?v=1";
 
 const list = document.querySelector("#posts");
 const status = document.querySelector("#feed-status");
@@ -21,6 +22,54 @@ let shown;
 let activeTimestamp = "";
 let available = [];
 let selectionVersion = 0;
+let tab = "posts";
+let sortPicked = false;
+let desk = { countries: [], beats: [] };
+
+const tabs = document.querySelector("#views");
+const sorts = {
+  likes: "Most likes", comments: "Most comments", articles: "Most articles", countries: "Most countries",
+  newest: "Newest first", moving: "Most new articles", heat: "Most comments per like", fewest: "Fewest likes",
+};
+const places = post => new Set(post.citations.map(item => item.market).filter(Boolean)).size;
+const orders = {
+  likes: (a, b) => b.likes - a.likes || b.posted - a.posted,
+  newest: (a, b) => b.posted - a.posted || b.likes - a.likes,
+  comments: (a, b) => (b.replies ?? -1) - (a.replies ?? -1) || b.likes - a.likes,
+  articles: (a, b) => b.citations.length - a.citations.length || b.likes - a.likes,
+  countries: (a, b) => places(b) - places(a) || b.citations.length - a.citations.length || b.likes - a.likes,
+};
+
+// Offer only the sorts the open tab can do. Keep the reader's choice when it still applies.
+function fillSorts(preferred) {
+  const counted = shown?.posts.some(post => post.replies != null);
+  const names = Object.keys(sorts).filter(name => tab !== "posts" || (orders[name] && (name !== "comments" || counted)));
+  const wanted = sortPicked && names.includes(sort.value) ? sort.value : preferred;
+  sort.replaceChildren(...names.map(name => new Option(sorts[name], name)));
+  sort.value = names.includes(wanted) ? wanted : names[0];
+}
+
+function openTab(name, preferred) {
+  tab = name;
+  fillSorts(preferred);
+  render();
+}
+
+function drawTabs(postCount) {
+  const stories = deskViews().filter(item => item.count || item.id === tab);
+  const items = [{ id: "posts", name: "Top posts", sort: "likes", count: postCount },
+    ...stories.map(item => ({ ...item, sort: item.sort === "reports" ? "articles" : item.sort }))];
+  const refocus = tabs.contains(document.activeElement);
+  tabs.replaceChildren(...items.map(item => {
+    const button = element("button", item.name);
+    button.type = "button";
+    button.append(element("span", number.format(item.count)));
+    button.setAttribute("aria-pressed", String(item.id === tab));
+    button.addEventListener("click", () => openTab(item.id, item.sort));
+    return button;
+  }));
+  if (refocus) tabs.querySelector("[aria-pressed=true]")?.focus();
+}
 
 function postRow(post, index) {
   const row = element("li", null, "post");
@@ -31,8 +80,11 @@ function postRow(post, index) {
     ordinal,
     link(post.url, "@" + post.author),
     element("span", number.format(post.likes) + " likes", "likes"),
+    ...(post.replies != null ? [element("span", number.format(post.replies) + " comments", "likes")] : []),
     time(post.posted, "Posted "),
   );
+  const reach = places(post);
+  if (post.citations.length > 1) head.append(element("span", post.citations.length + " articles" + (reach > 1 ? " in " + reach + " countries" : ""), "likes"));
   row.append(head, tweet(post), element("p", post.excerpt, "excerpt"));
   if (post.checkedAt) row.append(element("span", "Likes checked " + localDate(post.checkedAt), "post-note"));
   const citations = element("ul", null, "citations");
@@ -64,6 +116,10 @@ const pages = pager({
 
 function render() {
   if (!shown) return;
+  if (tab !== "posts" && !deskViews().some(item => item.id === tab)) {
+    tab = "posts";
+    fillSorts("likes");
+  }
   const search = query.value.trim().toLowerCase();
   const earliest = shown.updatedAt - Number(age.value) * 3600;
   const selectedCountry = country.value;
@@ -78,10 +134,23 @@ function render() {
     if (search && !terms.some(term => term.toLowerCase().includes(search))) return [];
     return [selectedCountry ? { ...post, citations } : post];
   });
-  matching.sort(sort.value === "newest"
-    ? (a, b) => b.posted - a.posted || b.likes - a.likes
-    : (a, b) => b.likes - a.likes || b.posted - a.posted);
   clearTweets();
+  drawTabs(matching.length);
+  const onPosts = tab === "posts";
+  document.querySelector("#post-panel").hidden = !onPosts;
+  document.querySelector("#desk-panel").hidden = onPosts;
+  try {
+    history.replaceState(null, "", location.pathname + location.search
+      + (onPosts && !selectedCountry ? "" : "#" + new URLSearchParams({ country: selectedCountry || "all", view: tab })));
+  } catch { /* some previews block this */ }
+  if (!onPosts) {
+    updates.hidden = true;
+    list.replaceChildren();
+    renderDesk(tab);
+    return;
+  }
+  hideDesk();
+  matching.sort(orders[sort.value] ?? orders.likes);
   pages.reset(matching);
 }
 
@@ -89,13 +158,14 @@ function setRanking(result, timestamp = "") {
   shown = result;
   activeTimestamp = timestamp;
   snapshot.value = timestamp;
-  const areas = [...new Set(result.posts.flatMap(post => post.citations.map(item => item.beat)))].sort();
+  const areas = [...new Set([...desk.beats, ...result.posts.flatMap(post => post.citations.map(item => item.beat))])].sort();
   setOptions(beat, "All coverage areas", areas.map(area => [area, area]));
-  const countries = new Set(result.posts.flatMap(post => post.citations.map(item => item.market).filter(Boolean)));
+  const countries = new Set([...desk.countries, ...result.posts.flatMap(post => post.citations.map(item => item.market).filter(Boolean))]);
   if (country.value) countries.add(country.value);
   const countryOptions = [...countries].map(code => [code, market(code)]);
   countryOptions.sort((a, b) => a[1].localeCompare(b[1]));
   setOptions(country, "Worldwide", countryOptions);
+  fillSorts(sort.value || "likes");
   filters.hidden = false;
   summary.textContent = (timestamp ? "Snapshot " : "Collected ") + localDate(result.updatedAt)
     + " · " + number.format(result.sampledArticles) + " sampled articles";
@@ -158,7 +228,14 @@ function findSnapshot() {
 
 query.value = (new URLSearchParams(location.search).get("q") ?? "").slice(0, 160);
 query.addEventListener("input", render);
-for (const control of [beat, country, age, sort]) control.addEventListener("change", render);
+sort.addEventListener("change", () => { sortPicked = true; });
+for (const control of [beat, age, sort]) control.addEventListener("change", render);
+country.addEventListener("change", () => {
+  // Each country has its own story tabs, so open the first one that has something in it.
+  if (tab === "posts") return render();
+  const next = deskViews().find(item => item.count);
+  openTab(next?.id ?? "posts", next ? (next.sort === "reports" ? "articles" : next.sort) : "likes");
+});
 snapshot.addEventListener("change", () => {
   asOf.value = "";
   selectRanking(snapshot.value);
@@ -168,5 +245,16 @@ asOf.addEventListener("keydown", event => {
   if (event.key === "Enter") findSnapshot();
 });
 updates.addEventListener("click", () => selectRanking(""));
+
+const start = new URLSearchParams(location.hash.slice(1));
 refresh();
+loadDesk().then(found => {
+  desk = found;
+  if (shown) setRanking(shown, activeTimestamp);
+  const code = start.get("country");
+  if (found.countries.includes(code)) country.value = code;
+  const wanted = deskViews().find(item => item.id === start.get("view"));
+  if (wanted) openTab(wanted.id, wanted.sort === "reports" ? "articles" : wanted.sort);
+  else if (country.value) render();
+}).catch(() => { /* Top posts still works without the story tabs */ });
 setInterval(refresh, 60_000);

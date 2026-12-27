@@ -3,10 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Recent X posts cited by news publishers, with links to the reporting.">
+  <meta name="description" content="Recent X posts cited by news publishers, and how each story spread from country to country.">
   <title>X Posts in the Press — Andre Foreman</title>
   <link rel="stylesheet" href="/style.css?v=app-grid">
-  <script src="/press/feed.js?v=publisher-country" type="module"></script>
+  <link rel="stylesheet" href="/press/desk.css?v=1">
+  <script src="/press/feed.js?v=desk" type="module"></script>
 </head>
 <body>
   <header class="site-header"><div class="shell header-inner">
@@ -14,31 +15,23 @@
     <nav aria-label="Main"><a href="/">Home</a></nav>
   </div></header>
   <main class="shell">
-    <section class="intro press-intro">
+    <div class="desk-top">
       <h1>X Posts in the Press</h1>
-      <p>See which recent X posts news publishers are citing, ranked by likes and linked to the stories that picked them up.</p>
-    </section>
-    <details class="method">
-      <summary>How the tracker works</summary>
-      <p>The collector samples public articles, identifies cited X posts, and checks post metadata through FxTwitter. The rankings cover qualifying posts from the previous 96 hours. Saved rankings show what was visible at the chosen collection time.</p>
-    </details>
-    <section class="ranking" aria-labelledby="ranking-title">
-      <div class="section-heading">
-        <h2 id="ranking-title">Trending in the press</h2>
-        <a href="/press/publishers/">Browse publishers</a>
-      </div>
+      <a href="/press/publishers/">Browse publishers</a>
+    </div>
+    <p class="view-note">Which X posts the news is citing, how far each story spread, and what one country’s press is missing.</p>
+    <div class="filters" id="filters" hidden>
+      <label>Search posts or sources <input id="query" type="search" maxlength="160"></label>
+      <label>Publisher country <select id="country"><option value="">Worldwide</option></select></label>
+      <label>Coverage area <select id="beat"><option value="">All coverage areas</option></select></label>
+      <label>Posted within
+        <select id="age"><option value="96">4 days</option><option value="48">48 hours</option><option value="24">24 hours</option><option value="6">6 hours</option><option value="1">1 hour</option></select>
+      </label>
+      <label>Sort by <select id="post-sort"><option value="likes">Most likes</option></select></label>
+    </div>
+    <div class="views" id="views" role="group" aria-label="View"></div>
+    <section class="panel" id="post-panel" aria-label="Top posts">
       <p class="feed-summary" id="feed-summary" hidden></p>
-      <div class="filters" id="filters" hidden>
-        <label>Search posts or sources <input id="query" type="search" maxlength="160"></label>
-        <label>Coverage area <select id="beat"><option value="">All coverage areas</option></select></label>
-        <label>Publisher country <select id="country"><option value="">Worldwide</option></select></label>
-        <label>Posted within
-          <select id="age"><option value="96">4 days</option><option value="48">48 hours</option><option value="24">24 hours</option><option value="6">6 hours</option><option value="1">1 hour</option></select>
-        </label>
-        <label>Sort by
-          <select id="post-sort"><option value="likes">Most likes</option><option value="newest">Newest first</option></select>
-        </label>
-      </div>
       <div class="filters" id="archive-controls" hidden>
         <label>Ranking snapshot <select id="snapshot"><option value="">Live ranking</option></select></label>
         <label>Find by date and time <input id="as-of" type="datetime-local" step="60"></label>
@@ -52,6 +45,26 @@
       <ol class="post-list" id="posts"></ol>
       <div class="load-more" id="post-more" hidden><button type="button" class="secondary-button">Load more posts</button></div>
     </section>
+    <section class="panel" id="desk-panel" aria-label="Stories" hidden>
+      <p class="edition" id="edition"></p>
+      <p class="view-note" id="desk-note"></p>
+      <p class="feed-status" id="desk-status" role="status"></p>
+      <div class="desk">
+        <div>
+          <ol class="stories" id="stories"></ol>
+          <div class="load-more" id="story-more" hidden><button type="button" class="secondary-button">Load more stories</button></div>
+        </div>
+        <article class="detail" id="detail" aria-label="Selected story" hidden></article>
+      </div>
+    </section>
+    <details class="method">
+      <summary>How this works</summary>
+      <p>The collector reads public articles from publisher sites, finds the X posts they cite, and checks each post through FxTwitter. Top posts covers the previous 96 hours. Saved rankings show what was visible at the chosen time.</p>
+      <p>For the story tabs, posts cited by the same articles under similar headlines are grouped into one story. Outlets that ran a near-identical headline count as one article.</p>
+      <p>“Not found” means no sampled article there linked the post, not that nobody covered it. Countries with fewer than 20 matched stories do not get that tab.</p>
+      <p>Times are when the crawler read each article, which is later than when it was published. They do not prove who was first. Country means where the publisher is based.</p>
+      <p>Comments are the replies X shows on the post. Comments per like is replies for every 100 likes on the most replied-to post, and needs at least 100 replies.</p>
+    </details>
   </main>
 </body>
 </html>
