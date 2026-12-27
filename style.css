@@ -18,7 +18,7 @@ a:focus-visible, select:focus-visible, input:focus-visible, button:focus-visible
   outline: 3px solid #576119;
   outline-offset: 4px;
 }
-.shell { width: min(1060px, calc(100% - 2.5rem)); margin-inline: auto; }
+.shell { margin-inline: clamp(.9rem, 2.4vw, 2.5rem); }
 .site-header { border-bottom: 1px solid var(--line); }
 .header-inner { min-height: 4rem; display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
 .wordmark { font-family: Georgia, serif; font-size: 1.3rem; font-weight: bold; text-decoration: none; color: var(--ink); }
@@ -75,7 +75,6 @@ h1 { font-size: clamp(2.9rem, 8.5vw, 6rem); line-height: .99; letter-spacing: -.
 [hidden] { display: none !important; }
 nav { display: flex; gap: .9rem; flex-wrap: wrap; justify-content: end; }
 .project-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .7rem 1.1rem; }
-.coverage { margin-top: clamp(2rem, 5vw, 3.5rem); }
 .section-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .35rem 1rem; }
 .section-heading > a { font-size: .93rem; font-weight: 650; margin-bottom: .5rem; }
 .coverage-list { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .45rem; }
@@ -119,7 +118,7 @@ nav { display: flex; gap: .9rem; flex-wrap: wrap; justify-content: end; }
 .project-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-top: 1rem; }
 .project-placeholder { display: block; padding: clamp(1.3rem, 3.5vw, 2rem); min-height: 10.5rem; }
 .project-placeholder h3 { font-size: clamp(1.45rem, 3vw, 1.85rem); }
-.coverage-modal { width: min(42rem, calc(100% - 2rem)); max-height: min(85dvh, 43rem); padding: 0; border: 1px solid var(--line); background: var(--paper); color: var(--ink); box-shadow: 0 16px 48px #142c2540; }
+.coverage-modal { width: min(48rem, calc(100% - 2rem)); max-height: min(85dvh, 43rem); padding: 0; border: 1px solid var(--line); background: var(--paper); color: var(--ink); box-shadow: 0 16px 48px #142c2540; }
 .coverage-modal::backdrop { background: #172a24a8; }
 html:has(.coverage-modal[open]) { overflow: hidden; }
 .modal-panel { display: flex; flex-direction: column; max-height: min(85dvh, 43rem); }
@@ -127,6 +126,7 @@ html:has(.coverage-modal[open]) { overflow: hidden; }
 .modal-heading h2 { margin: 0; font-size: clamp(1.35rem, 4vw, 1.85rem); }
 .modal-heading form { flex: 0 0 auto; }
 .modal-content { overflow-y: auto; padding: 1.1rem 1.4rem 1.4rem; }
+.modal-back { margin: 0 0 1rem; padding: 0; border: 0; background: transparent; color: var(--accent); font: inherit; font-size: .9rem; font-weight: 650; cursor: pointer; text-decoration: underline; text-underline-offset: .2em; }
 .modal-controls { display: flex; align-items: end; justify-content: space-between; gap: .75rem 1rem; flex-wrap: wrap; margin-bottom: .9rem; }
 .modal-controls label { display: grid; gap: .35rem; font-size: .85rem; font-weight: 650; }
 .modal-controls input { border: 1px solid #859489; padding: .55rem .65rem; min-height: 2.55rem; width: min(100%, 15rem); font: inherit; color: var(--ink); background: #fffdf7; }

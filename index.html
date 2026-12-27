@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Data journalism projects by Andre Foreman.">
   <title>Andre Foreman — Data Journalism</title>
-  <link rel="stylesheet" href="/style.css?v=portfolio-cards">
-  <script src="/press/coverage.js?v=portfolio-cards" type="module"></script>
+  <link rel="stylesheet" href="/style.css?v=coverage-picker">
+  <script src="/press/coverage.js?v=coverage-picker" type="module"></script>
 </head>
 <body>
   <header class="site-header"><div class="shell header-inner">
     <a class="wordmark" href="/">Andre Foreman</a>
-    <nav aria-label="Main"><a href="/#projects">Projects</a><a href="/press/">Rankings</a><a href="/press/publishers/">Publishers</a></nav>
+    <nav aria-label="Main"><a href="/" aria-current="page">Home</a></nav>
   </div></header>
   <main class="shell">
     <section class="intro">
@@ -30,17 +30,22 @@
         </div>
         <dl class="project-facts">
           <div><dt>Publisher sites in the source list</dt><dd><a href="/press/publishers/" aria-label="Browse all 3,400+ publishers">3,400+</a></dd></div>
-          <div><dt>Coverage areas</dt><dd>18</dd></div>
+          <div><dt>Coverage areas</dt><dd><a href="/press/publishers/" id="coverage-trigger" aria-label="Browse all 18 coverage areas">18</a></dd></div>
         </dl>
       </article>
       <div class="project-grid">
         <article class="project project-placeholder"><h3>Project 2</h3></article>
         <article class="project project-placeholder"><h3>Project 3</h3></article>
       </div>
-      <section class="coverage" aria-labelledby="coverage-title">
-        <div class="section-heading">
-          <h2 id="coverage-title">Coverage areas</h2>
-        </div>
+    </section>
+  </main>
+  <dialog class="coverage-modal" id="coverage-modal" aria-labelledby="modal-title">
+    <div class="modal-panel">
+      <header class="modal-heading">
+        <h2 id="modal-title">Coverage areas</h2>
+        <form method="dialog"><button class="secondary-button" autofocus>Close</button></form>
+      </header>
+      <div class="modal-content" id="coverage-choices">
         <ul class="coverage-list">
           <li><a href="/press/publishers/?beat=Adult%20industry"><span>Adult industry</span><span class="coverage-count" aria-label="2 publishers">2</span></a></li>
           <li><a href="/press/publishers/?beat=Cars"><span>Cars</span><span class="coverage-count" aria-label="1 publisher">1</span></a></li>
@@ -61,16 +66,9 @@
           <li><a href="/press/publishers/?beat=War%20%26%20conflict"><span>War &amp; conflict</span><span class="coverage-count" aria-label="1 publisher">1</span></a></li>
           <li><a href="/press/publishers/?beat=World%20news"><span>World news</span><span class="coverage-count" aria-label="1283 publishers">1,283</span></a></li>
         </ul>
-      </section>
-    </section>
-  </main>
-  <dialog class="coverage-modal" id="coverage-modal" aria-labelledby="modal-title">
-    <div class="modal-panel">
-      <header class="modal-heading">
-        <h2 id="modal-title">Coverage area</h2>
-        <form method="dialog"><button class="secondary-button" autofocus>Close</button></form>
-      </header>
-      <div class="modal-content">
+      </div>
+      <div class="modal-content" id="coverage-publishers" hidden>
+        <button class="modal-back" id="coverage-back" type="button">← All coverage areas</button>
         <div class="modal-controls">
           <label>Search publishers <input id="modal-search" type="search" maxlength="160"></label>
           <a id="modal-directory" href="/press/publishers/">Open filtered directory</a>
