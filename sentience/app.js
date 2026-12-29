@@ -284,7 +284,7 @@ const Reel=(()=>{
  X.off=()=>{X.on=false;box.hidden=true};
  X.step=t=>{const d=Math.min(1200,t-last);last=t;if(!X.play||document.hidden)return;X.t+=d/1000*+sp.value;if(X.t>=len())X.t=0;if(t-said>250){said=t;show();if(['sky'].includes(S.b.id)&&!S.pick||S.pick?.kind==='plane'){if(t-(X.r||0)>2500){X.r=t;refresh()}}}};
  const find=(T,t)=>{let a=0,b=T.length-1;if(t<T[0]||t>T[b])return-1;while(b-a>1){const m=a+b>>1;T[m]<=t?a=m:b=m}return a};
- X.where=(k,t)=>{const i=find(k.T,t);if(i<0||k.T[i+1]-k.T[i]>240)return null;const f=(t-k.T[i])/(k.T[i+1]-k.T[i]),mix=A=>A[i]+(A[i+1]-A[i])*f,lat=mix(k.LA),lon=mix(k.LO),dt=k.T[i+1]-k.T[i],dx=(k.LO[i+1]-k.LO[i])*Math.cos(lat*D2R),dy=k.LA[i+1]-k.LA[i];
+ X.where=(k,t)=>{const i=find(k.T,t);if(i<0||k.T[i+1]-k.T[i]>400)return null;const f=(t-k.T[i])/(k.T[i+1]-k.T[i]),mix=A=>A[i]+(A[i+1]-A[i])*f,lat=mix(k.LA),lon=mix(k.LO),dt=k.T[i+1]-k.T[i],dx=(k.LO[i+1]-k.LO[i])*Math.cos(lat*D2R),dy=k.LA[i+1]-k.LA[i];
   return{tr:k,id:k.id,flight:k.flight,type:k.type,lat,lon,alt:mix(k.AL),kmh:Math.hypot(dx,dy)*111.2/dt*3600,trk:(Math.atan2(dx,dy)/D2R+360)%360,next:[lon+(k.LO[i+1]-k.LO[i]),lat+dy]}};
  X.now=()=>LIVE.planes=X.area.tracks.map(k=>X.where(k,X.t)).filter(Boolean);
  X.trail=(k,s)=>{const r=[];for(let i=0;i<k.T.length&&k.T[i]<=X.t;i++)if(k.T[i]>=X.t-s)r.push([k.LO[i],k.LA[i],k.AL[i]]);const w=X.where(k,X.t);if(w)r.push([w.lon,w.lat,w.alt]);return r};

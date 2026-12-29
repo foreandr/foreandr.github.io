@@ -3,7 +3,7 @@
 const Feeds=(()=>{
  const log={};
  const src={
-  sats:['CelesTrak, orbital elements','https://celestrak.org/','Orbits are saved twice a day. Your browser works out where each satellite is at the time on the clock. Expect errors of a few km, more as you move away from now. Not every object in orbit is published.'],
+  sats:['CelesTrak, orbital elements','https://celestrak.org/','Orbits are saved once a day. Your browser works out where each satellite is at the time on the clock. Expect errors of a few km, more as you move away from now. Not every object in orbit is published.'],
   kp:['NOAA Space Weather Prediction Center','https://www.swpc.noaa.gov/products/planetary-k-index','Kp runs 0 to 9. Storm conditions start at 5.'],
   launches:['The Space Devs, Launch Library 2','https://thespacedevs.com/llapi','Launch times slip often.'],
   wdi:['World Bank, World Development Indicators','https://data.worldbank.org/','Yearly figures saved with this page. Blank means no figure was reported. Boundaries are current ones.'],
@@ -16,7 +16,7 @@ const Feeds=(()=>{
   qcew:['US Bureau of Labor Statistics, QCEW 2024','https://www.bls.gov/cew/','Private jobs only. Hidden values stay blank. Saved with this page.'],
   alertsCA:['Environment and Climate Change Canada','https://weather.gc.ca/','Alerts marked as ended are left out.'],
   alertsUS:['US National Weather Service','https://www.weather.gov/documentation/services-web-api','Only alerts that come with a drawn area appear on the map.'],
-  planes:['adsb.lol volunteers','https://www.adsb.lol/','Only aircraft that broadcast and are heard by a volunteer receiver. Recorded once a minute, then replayed. Between two reports the plane is drawn in a straight line. Data under the Open Database License.'],
+  planes:['adsb.lol volunteers','https://www.adsb.lol/','Only aircraft that broadcast and are heard by a volunteer receiver. Recorded every minute or two, then replayed. Between two reports the plane is drawn in a straight line. Data under the Open Database License.'],
   radar:['RainViewer','https://www.rainviewer.com/','No colour can mean dry, or no radar there.'],
   weather:['Open-Meteo','https://open-meteo.com/','Modelled for the nearest grid cell, not read at a station.'],
   air:['Open-Meteo air quality, from Copernicus','https://open-meteo.com/en/docs/air-quality-api','Modelled at coarse resolution. It will miss one bad street.'],
@@ -41,7 +41,7 @@ const Feeds=(()=>{
  const once=(id,ms,fn)=>{const m=memo.get(id);if(m&&Date.now()-m.t<ms)return m.p;const p=fn();memo.set(id,{t:Date.now(),p});p.catch(()=>{const e=memo.get(id);if(e&&e.p===p)e.t=Date.now()-ms+Math.min(ms,9e4)});return p}  /* a failure is remembered for 90 s, so a refusal never turns into a retry loop */;
  const data=u=>once(u,1e12,()=>fetch('data/'+u).then(r=>{if(!r.ok)throw Error(u);return r.json()}));
 
- /* Orbits are saved twice a day by the job in the repository. CelesTrak refuses a second download
+ /* Orbits are saved once a day by the job in the repository. CelesTrak refuses a second download
     from one network inside two hours, so visitors only ask it when the saved copy is missing. */
  async function sats(group){
   try{const r=await fetch('https://raw.githubusercontent.com/foreandr/foreandr.github.io/sky-data/sats-'+group+'.json');if(!r.ok)throw 0;const j=await r.json();
@@ -58,7 +58,7 @@ const Feeds=(()=>{
    return body.map(b=>by[b.productId+'|'+b.coordinate]||[]);
   });
  }
- /* Planes are recorded a few times a day by a job in the repository, then replayed. */
+ /* Planes are recorded once a day by a job in the repository, then replayed. */
  const SKY='https://raw.githubusercontent.com/foreandr/foreandr.github.io/sky-data/';
  const planeAreas=()=>once('pa',6e5,()=>get('planes',SKY+'index.json').then(j=>j.areas));
  const planeReel=a=>once('pr'+a.key+a.start,1e12,()=>get('planes',SKY+a.key+'.json?s='+a.start,{},40000).then(j=>({...a,start:j.start,end:j.end,tracks:j.ac.map(([id,flight,type,d])=>{

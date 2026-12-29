@@ -1,7 +1,7 @@
 """Record real aircraft positions around a set of cities, and save satellite orbits, for Sentience.
 
-Asks adsb.lol for each area once a minute, keeps every position with the time it
-was heard, and writes one small file per area. Nothing is estimated here.
+Keeps every position with the time it was heard, and writes one small file per area.
+Nothing is estimated here. adsb.lol allows 500 requests a day; an hour uses about 460.
 Usage: python collector/planes.py OUT_FOLDER MINUTES
 """
 import json, sys, time, urllib.request
@@ -85,32 +85,37 @@ def satellites(out):
 def main(folder, minutes):
     out = Path(folder); out.mkdir(parents=True, exist_ok=True)
     satellites(out)
-    start = time.time(); state = {a[0]: [{}, 0] for a in AREAS}
-    n = max(2, int(minutes * 60 / STEP) + 1)
-    for i in range(n):
-        wait = start + i * STEP - time.time()
-        if wait > 0: time.sleep(wait)
-        for key, _, lat, lon, _ in AREAS:
+    start = time.time(); state = {a[0]: [{}, 0, 0, start] for a in AREAS}  # planes, asked, answered, last answer
+    n = max(4, int(minutes)); refused = 0
+    for i in range(n + 1):
+        # The first area every minute, the rest every second minute, spread across the minute.
+        turn = [a for k, a in enumerate(AREAS) if k == 0 or k % 2 == i % 2]
+        for k, (key, _, lat, lon, _) in enumerate(turn):
+            wait = start + i * STEP + k * STEP / len(turn) - time.time()
+            if wait > 0: time.sleep(wait)
+            st = state[key]; st[1] += 1
             try:
-                add(state[key][0], ask(lat, lon), start); state[key][1] += 1
+                add(st[0], ask(lat, lon), start); st[2] += 1; st[3] = time.time(); refused = 0
             except Exception as e:
                 print(i, key, type(e).__name__, e, flush=True)
-            time.sleep(1.5)
-        print("pass", i + 1, "of", n, flush=True)
-    end = time.time(); index = {}
+                if getattr(e, "code", 0) == 429: refused += 1
+        if refused >= 6:
+            print("adsb.lol says that is enough for today, stopping at minute", i, flush=True); break
+    index = {}
     old = out / "index.json"
     if old.exists(): index = {a["key"]: a for a in json.loads(old.read_text())["areas"]}
     good = 0
     for key, name, lat, lon, tz in AREAS:
-        planes, hits = state[key]; ac = pack(planes)
-        if hits < n * 0.7 or not ac:
-            print("kept the old recording for", key, hits, len(ac)); continue
+        planes, asked, got, last = state[key]; ac = pack(planes)
+        if got < 4 or got < asked * 0.6 or last - start < minutes * 60 * 0.3 or not ac:
+            print("kept the old recording for", key, got, "of", asked, len(ac)); continue
         good += 1
-        meta = dict(key=key, name=name, lat=lat, lon=lon, tz=tz, start=round(start), end=round(end), planes=len(ac))
+        # The recording ends at the last answer, not when the job stopped.
+        meta = dict(key=key, name=name, lat=lat, lon=lon, tz=tz, start=round(start), end=round(last), planes=len(ac))
         (out / f"{key}.json").write_text(json.dumps({**meta, "ac": ac}, separators=(",", ":")))
         index[key] = meta
     old.write_text(json.dumps({"areas": list(index.values())}, separators=(",", ":"), ensure_ascii=False))
-    print("areas recorded:", good)
+    print("areas recorded:", good, "requests:", sum(s[1] for s in state.values()))
     if not good: sys.exit("nothing recorded, leaving the last recording in place")
 
 if __name__ == "__main__":
