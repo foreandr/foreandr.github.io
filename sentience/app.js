@@ -547,12 +547,28 @@ async function cityFile(g,at){
 }
 /* Map tiles bundle buildings of one height into one shape, so find the one under the pointer: slide each
    outline from the ground up to its roof on screen and see which passes under it. */
-function pickBuilding(n,at,pt){
+/* The map library matches clicks against footprints on the ground and ignores height, so clicking a tower's wall
+   would open whatever stands behind it. This follows the line of sight down instead: the first building it meets wins. */
+function sight(pt,at){
+ const Z=300;let q=[...at],e=1e-5;
+ for(let i=0;i<8;i++){const a=Sky.at(q[0],q[1],Z/1000),b=Sky.at(q[0]+e,q[1],Z/1000),c=Sky.at(q[0],q[1]+e,Z/1000);if(!a||!b||!c)return null;
+  const A=(b[0]-a[0])/e,B=(c[0]-a[0])/e,C=(b[1]-a[1])/e,D=(c[1]-a[1])/e,det=A*D-B*C,dx=pt[0]-a[0],dy=pt[1]-a[1];if(!det)return null;q[0]+=(D*dx-B*dy)/det;q[1]+=(A*dy-C*dx)/det;if(Math.hypot(dx,dy)<.05)break}
+ const vx=(q[0]-at[0])/Z,vy=(q[1]-at[1])/Z,P=z=>[at[0]+vx*z,at[1]+vy*z];if(!Number.isFinite(vx+vy))return null;
+ let best=null;
+ for(const f of map.querySourceFeatures('osm',{sourceLayer:'building'})){const h=+f.properties.render_height||5,lo=+f.properties.render_min_height||0,end=P(h);if(best&&h<=best.z)continue;
+  for(const poly of f.geometry.type==='Polygon'?[f.geometry.coordinates]:f.geometry.coordinates){
+   let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(const[x,y]of poly[0]){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
+   if(Math.max(at[0],end[0])<x0||Math.min(at[0],end[0])>x1||Math.max(at[1],end[1])<y0||Math.min(at[1],end[1])>y1)continue;
+   let z=-1;if(inside(end,{type:'Polygon',coordinates:poly}))z=h;
+   else for(const r of poly)for(let i=0;i<r.length-1;i++){const[ax,ay]=r[i],ex=r[i+1][0]-ax,ey=r[i+1][1]-ay,d=vx*ey-vy*ex;if(!d)continue;const wx=ax-at[0],wy=ay-at[1],t=(wx*ey-wy*ex)/d,u=(wx*vy-wy*vx)/d;if(u>=0&&u<=1&&t>=lo&&t<=h&&t>z)z=t}
+   if(z>=0&&(!best||z>best.z))best={z,n:{geometry:{type:'Polygon',coordinates:poly},properties:f.properties}}}}
+ return best&&best.n;
+}
+function pickBuilding(n,at){
  const h=+n.properties.render_height||0,all=n.geometry.type==='Polygon'?[n.geometry.coordinates]:n.geometry.coordinates;let g=null;
  const mean=r=>{let A=0,x=0,y=0;const[ox,oy]=r[0];for(let k=0;k<r.length-1;k++){const[x0,y0]=[r[k][0]-ox,r[k][1]-oy],[x1,y1]=[r[k+1][0]-ox,r[k+1][1]-oy],c=x0*y1-x1*y0;A+=c;x+=(x0+x1)*c;y+=(y0+y1)*c}return A?[ox+x/(3*A),oy+y/(3*A)]:r[0]};
- if(pt)for(let k=8;k>=0&&!g;k--)for(const p of all){const r=p[0].map(q=>Sky.at(q[0],q[1],h*k/8000));if(r.every(Boolean)&&inside(pt,{type:'Polygon',coordinates:[r.map(q=>[q[0],q[1]])]})){g=p;break}}
  g||=all.find(p=>inside(at,{type:'Polygon',coordinates:p}))||all.map(p=>{const m=mean(p[0]);return[Math.hypot((m[0]-at[0])*.72,m[1]-at[1]),p]}).sort((x,y)=>x[0]-y[0])[0][1];
- const G={type:'Polygon',coordinates:g},c=mean(g[0]);S.lit=1;map.getSource('picked').setData({type:'Feature',properties:{h:h||5,b:+n.properties.render_min_height||0},geometry:G});
+ const G={type:'Polygon',coordinates:g},c=mean(g[0]);S.lit=1;map.getSource('picked').setData({type:'Feature',properties:{h:(h||5)+1,b:+n.properties.render_min_height||0},geometry:{type:'Polygon',coordinates:g.map(r=>r.map(q=>[c[0]+(q[0]-c[0])*1.03,c[1]+(q[1]-c[1])*1.03]))}});
  /* a tower on a podium is mapped as separate pieces: report the tallest one standing on this outline */
  let top=h;try{for(const f of map.querySourceFeatures('osm',{sourceLayer:'building'})){const r=+f.properties.render_height||0;if(r<=top)continue;for(const p of f.geometry.type==='Polygon'?[f.geometry.coordinates]:f.geometry.coordinates)if(inside(mean(p[0]),G)){top=r;break}}}catch{}
  pick({kind:'bldg',g:G,h:top,at:inside(c,G)?c:g[0][0],key:c.map(v=>v.toFixed(5)).join()});
@@ -659,7 +675,7 @@ map.on('click',e=>{
  if(o){if(o.kind==='town'){S.pick=null;fly([o.c[0],o.c[1]],42)}else pick(o,false);return}
  const q=l=>map.getLayer(l)&&map.queryRenderedFeatures(e.point,{layers:[l]})[0]?.properties;
  const b=S.b.id;
- if(b==='street'){const n=map.queryRenderedFeatures(e.point,{layers:['build','build-flat']})[0];const at=[e.lngLat.lng,e.lngLat.lat];if(n)pickBuilding(n,at,[e.point.x,e.point.y]);else if(inToronto())cityFile(square(at,14),at).then(c=>{if(c.addr.length)pickSpot(at,14)}).catch(()=>{});return}
+ if(b==='street'){const at=[e.lngLat.lng,e.lngLat.lat],n=sight([e.point.x,e.point.y],at);if(n)pickBuilding(n,at);else if(inToronto())cityFile(square(at,14),at).then(c=>{if(c.addr.length)pickSpot(at,14)}).catch(()=>{});return}
  if(b==='city'){const h=ON.hoods&&q('hood-fill');if(h)pick({kind:'hood',p:h})}
  else if(b==='country'||b==='sky'){const f=q('state-hit');if(f)pick({kind:'state',name:f.name,country:f.country})}
  else if(b==='world'||b==='orbit'){const c=q(map.getZoom()<3.3?'land-far':'land');if(c)pick({kind:'country',name:c.name},b==='orbit')}
