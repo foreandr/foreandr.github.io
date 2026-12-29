@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="What is trending across thousands of YouTube channels, grouped into stories.">
+  <title>YouTube Trends — Andre Foreman</title>
+  <link rel="stylesheet" href="/style.css?v=yt1">
+  <link rel="stylesheet" href="/press/desk.css?v=tags1">
+  <link rel="stylesheet" href="/youtube/youtube.css?v=1">
+  <script src="/youtube/youtube.js?v=1" type="module"></script>
+</head>
+<body>
+  <header class="site-header"><div class="shell header-inner">
+    <a class="wordmark" href="/">Andre Foreman</a>
+    <nav aria-label="Main"><a href="/">Home</a></nav>
+  </div></header>
+  <main class="shell">
+    <div class="desk-top"><div><h1>YouTube Trends</h1><p class="db-size" id="size" hidden></p></div></div>
+    <p class="view-note">What thousands of YouTube channels just posted, what is growing fastest, and which stories several channels picked up at once.</p>
+    <div class="filters" id="filters" hidden>
+      <label>Search titles and channels <input id="query" type="search" maxlength="120"></label>
+      <label>Theme <select id="theme"></select></label>
+      <label>Channel country <select id="country"></select></label>
+      <label>Posted within <select id="age"><option value="6">6 hours</option><option value="24">24 hours</option><option value="48" selected>2 days</option><option value="168">7 days</option></select></label>
+      <label>Length <select id="length"><option value="">Any length</option><option value="short">3 minutes or less</option><option value="long">Over 3 minutes</option></select></label>
+      <label>Sort by <select id="sort"></select></label>
+    </div>
+    <div class="watch" id="watch" hidden>
+      <form id="watch-form"><label for="watch-word">Keywords to watch</label><input id="watch-word" maxlength="60" placeholder="Add a keyword"><button class="secondary-button">Add</button></form>
+      <ul id="watch-list"></ul>
+    </div>
+    <div class="views" id="views" role="group" aria-label="View"></div>
+    <section class="panel">
+      <p class="feed-status" id="status" role="status">Loading the latest videos…</p>
+      <p class="hidden-themes" id="hidden-themes" hidden></p>
+      <noscript>Enable JavaScript to load the videos.</noscript>
+      <ol class="videos" id="videos"></ol>
+      <div class="load-more" id="more" hidden><button type="button" class="secondary-button">Load more</button></div>
+    </section>
+    <details class="method">
+      <summary>How this works</summary>
+      <p>A Python script checks the full channel list every four hours through YouTube’s official API, reads new uploads from channels that posted, and rechecks recent videos. There is no AI in it. Channels come from Wikidata and from YouTube’s own popular charts.</p>
+      <p>“Views an hour” is how fast a video grew between its last two checks. A story is three or more channels posting videos whose titles share telling words within three days. Themes are the category the uploader picked.</p>
+      <p>It does not see all of YouTube. Smaller channels can wait longer to be read, and counts were right when checked, so YouTube may show more.</p>
+    </details>
+  </main>
+</body>
+</html>

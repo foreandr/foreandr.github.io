@@ -1,0 +1,26 @@
+.videos { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); gap: 1.6rem 1.2rem; align-items: start; }
+.videos.stories-view { grid-template-columns: minmax(0, 1fr); gap: 0; border-top: 1px solid var(--line); }
+.video { min-width: 0; }
+.video .thumb { position: relative; display: block; aspect-ratio: 16 / 9; background: var(--line); overflow: hidden; }
+.video img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.length { position: absolute; right: .4rem; bottom: .4rem; background: #14201be6; color: #fff; font-size: .8rem; font-weight: 650; padding: .15rem .4rem; }
+.video h3 { font: 600 1.05rem/1.35 Georgia, serif; margin: .6rem 0 .3rem; overflow-wrap: anywhere; }
+.video h3 a { color: var(--ink); text-decoration: none; }
+.video h3 a:hover { text-decoration: underline; }
+.video p, .story p { margin: .2rem 0; font-size: .88rem; line-height: 1.5; color: var(--muted); }
+.video p b, .story p b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.video .area-tag { margin-top: .45rem; }
+.story { border-bottom: 1px solid var(--line); padding: 1.1rem 0; }
+.story > h3 { font: 600 1.35rem/1.3 Georgia, serif; margin: 0 0 .3rem; max-width: 52rem; overflow-wrap: anywhere; }
+.story-foot { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1rem; margin-top: .5rem; }
+.story .videos { margin-top: 1.1rem; }
+.watch { margin-bottom: 1rem; }
+.watch form { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; font-size: .85rem; font-weight: 650; }
+.watch input { border: 1px solid #859489; background: #fffdf7; color: var(--ink); padding: .55rem .65rem; min-height: 2.55rem; font: inherit; font-weight: 400; width: 12rem; }
+.watch ul { list-style: none; display: flex; flex-wrap: wrap; gap: .5rem; margin: .7rem 0 0; padding: 0; }
+.watch ul:empty { display: none; }
+.watch li { display: inline-flex; border: 1px solid var(--line); background: #fffdf7; }
+.watch li button { border: 0; background: none; color: var(--accent); font: 650 .88rem system-ui, sans-serif; padding: .45rem .65rem; cursor: pointer; }
+.watch li button + button { border-left: 1px solid var(--line); }
+.watch li button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+.hidden-themes { color: var(--muted); font-size: .9rem; margin: -.4rem 0 1rem; }

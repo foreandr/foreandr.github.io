@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Data journalism projects by Andre Foreman.">
   <title>Andre Foreman — Data Journalism</title>
-  <link rel="stylesheet" href="/style.css?v=tags1">
+  <link rel="stylesheet" href="/style.css?v=yt1">
   <script src="/press/coverage.js?v=tags1" type="module"></script>
 </head>
 <body>
@@ -40,6 +40,12 @@
         <article class="project">
           <img class="app-icon" src="/assets/graph-icon.png" width="56" height="56" alt="">
           <h3>Social Graph</h3>
+        </article>
+        <article class="project" id="youtube-app" hidden>
+          <img class="app-icon" src="/assets/youtube-icon.png" width="56" height="56" alt="">
+          <h3><a href="/youtube/">YouTube Trends</a></h3>
+          <p>Checks thousands of YouTube channels all day, finds the videos growing fastest, and groups them into stories when several channels cover the same thing.</p>
+          <a class="button" href="/youtube/">Open app <span aria-hidden="true">↗</span></a>
         </article>
       </div>
     </section>
@@ -84,5 +90,10 @@
       </div>
     </div>
   </dialog>
+  <script type="module">
+    // The card appears by itself once the first collection has been published.
+    const data = "https://raw.githubusercontent.com/foreandr/foreandr.github.io/youtube-data/trends.json";
+    try { if ((await fetch(data, { method: "HEAD" })).ok) document.querySelector("#youtube-app").hidden = false; } catch { /* stays hidden */ }
+  </script>
 </body>
 </html>
