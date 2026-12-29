@@ -15,7 +15,7 @@ const Feeds=(()=>{
   launches:['The Space Devs, Launch Library 2','https://thespacedevs.com/llapi','Launch times slip often.'],
   wdi:['World Bank, World Development Indicators','https://data.worldbank.org/','Yearly figures saved with this page. Blank means no figure was reported. Boundaries are current ones.'],
   fx:['ExchangeRate-API','https://www.exchangerate-api.com','Updated daily.'],
-  press:['X Posts in the Press, this site','/press/','Counts only articles that cite a post on X, from the publishers this site reads.'],
+  press:['Provenance, this site','/press/','Counts only articles that cite a post on X, from the publishers this site reads.'],
   quakes:['US Geological Survey','https://earthquake.usgs.gov/earthquakes/feed/','Magnitude 2.5 and up, past 24 hours. Small quakes outside the US are under-reported.'],
   events:['NASA EONET','https://eonet.gsfc.nasa.gov/','Open natural events that NASA tracks. Wildfire coverage is mostly North American.'],
   statcan:['Statistics Canada, Web Data Service','https://www.statcan.gc.ca/en/developers/wds','Tables 14-10-0287, 14-10-0459, 17-10-0009, 18-10-0004, 34-10-0133 and 36-10-0222.'],
