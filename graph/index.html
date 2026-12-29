@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Colloquy: who talks to whom on the big podcasts</title>
+<meta name="description" content="A zoomable map of who has appeared with whom on big interview podcasts, in 2D and 3D, and which pairings pull more views than usual.">
+<link rel="stylesheet" href="/charts.css?v=1">
+<link rel="stylesheet" href="graph.css?v=1">
+</head>
+<body>
+<canvas id="gl" tabindex="0" aria-label="Map of people. Drag or use W A S D to move, scroll to zoom. The search box and side panel give the same information as text."></canvas>
+<canvas id="names" aria-hidden="true"></canvas>
+
+<header id="bar">
+  <div id="brand"><a href="/" title="Andre Foreman, home">Andre Foreman</a><h1>Colloquy</h1></div>
+  <form id="search" role="search">
+    <input id="q" type="search" placeholder="Find a person" aria-label="Find a person" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="hits">
+    <ul id="hits" role="listbox" aria-label="People found" hidden></ul>
+  </form>
+  <div id="flat" class="switch" role="group" aria-label="View"><button data-v="2" aria-pressed="true">2D</button><button data-v="3" aria-pressed="false">3D</button></div>
+</header>
+
+<aside id="panel" aria-label="Details"><button id="fold" aria-expanded="true" aria-controls="body">Hide</button><div id="body" tabindex="-1"></div></aside>
+
+<div id="dock">
+  <div class="tool"><span id="paint-label">Colour by</span><div id="paint" class="switch" role="group" aria-labelledby="paint-label"><button data-v="0" aria-pressed="true">Show</button><button data-v="1" aria-pressed="false">Views</button></div><span id="scale" hidden><i></i><span>fewer than usual</span><span>more</span></span></div>
+  <div class="tool"><button id="play" aria-label="Play through the years">Play</button><input id="year" type="range" step="1" aria-label="Show links up to this year"><output id="year-out" for="year"></output></div>
+  <label class="tool" id="detail-tool">Detail <input id="detail" type="range" min="0" max="1" step=".05" value=".5"></label>
+</div>
+<p id="status" aria-live="off"></p>
+<p id="keys"></p>
+<div id="tip" hidden></div>
+<noscript>This map needs JavaScript.</noscript>
+<script type="module" src="app.js?v=1"></script>
+</body>
+</html>

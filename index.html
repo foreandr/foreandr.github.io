@@ -42,8 +42,10 @@
         </article>
         <article class="project">
           <img class="app-icon" src="/assets/graph-icon.png" width="56" height="56" alt="">
-          <h3>Colloquy</h3>
-          <p>In progress. Python pulls every video from long-running podcast channels, starting with Lex Fridman, to map who actually appears and talks with whom.</p>
+          <h3><a href="/graph/">Colloquy</a></h3>
+          <p>A map of who has talked to whom on 30 big podcasts. Zoom into a show to see its guests, turn it in 3D, and click any two people to see their videos together and whether they beat the show’s usual views.</p>
+          <a class="button" href="/graph/">Open app <span aria-hidden="true">↗</span></a>
+          <p class="card-storage" data-stores="graph" hidden></p>
         </article>
         <article class="project">
           <img class="app-icon" src="/assets/youtube-icon.png" width="56" height="56" alt="">
@@ -96,7 +98,7 @@
     </div>
   </dialog>
   <script type="module">
-    import { fileSize, stored } from "/charts.js?v=1";
+    import { fileSize, stored } from "/charts.js?v=2";
     for (const line of document.querySelectorAll("[data-stores]")) {
       stored(line.dataset.stores).then(found => { line.textContent = "Stores " + fileSize(found.bytes) + " of data"; line.hidden = false; }).catch(() => { /* the line stays hidden */ });
     }

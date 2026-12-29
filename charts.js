@@ -92,6 +92,7 @@ export const STORES = {
   press: [["press-data", { "archive/articles/": "Every article read", "archive/posts/": "Every X post cited", "archive/": "Best posts and totals", "history/": "Past rankings", "spread-history/": "Past stories", "": "Latest data" }]],
   youtube: [["youtube-data", { state: "Channels and videos followed", "": "What this page shows" }]],
   sentience: [["sky-data", { sats: "Satellite orbits", "": "Recorded flights" }], ["main", { "sentience/data/": "Saved maps and figures", "sentience/": "The app itself" }]],
+  graph: [["main", { "graph/data/t/": "The map, in squares", "graph/data/p/": "People and their videos", "graph/data/s/": "Search", "graph/data/": "Totals", "graph/": "The app itself" }]],
 };
 
 async function tree(branch) {
