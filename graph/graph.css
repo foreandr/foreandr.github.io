@@ -98,3 +98,13 @@ details.about { margin-top: 1.6rem; border-top: 1px solid var(--line); padding-t
   .tool { flex: none; } #keys, #detail-tool, #status { display: none; }
 }
 @media (prefers-reduced-transparency: reduce) { :root { --card: #11141b; } }
+
+.chooser { margin: .7rem 0 0; } .chooser label { display: block; font-size: .8rem; color: var(--muted); margin-bottom: .25rem; }
+.chooser input { width: 100%; height: 2.5rem; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); padding: 0 .85rem; font-size: .95rem; }
+.found { margin: .2rem 0 0; } .found .none { color: var(--muted); font-size: .85rem; padding: .4rem .6rem; }
+.pair { display: flex; gap: .5rem; margin-top: .2rem; }
+.chain { list-style: none; margin: 1rem 0 1.4rem; padding: 0; }
+.chain .stop { display: flex; align-items: center; gap: .65rem; font-size: 1.05rem; } .chain .stop i { flex: none; width: .8rem; height: .8rem; border-radius: 50%; }
+.chain .around { margin-left: auto; border: 0; border-radius: 99px; background: var(--surface); color: var(--muted); font-size: .76rem; padding: .25rem .65rem; white-space: nowrap; } .chain .around:hover { background: var(--lift); color: var(--ink); }
+.chain .leg { margin: .3rem 0 .3rem .35rem; padding: .1rem 0 .1rem .75rem; border-left: 2px solid var(--line); } .chain .leg .back { margin: 0 0 .4rem .6rem; }
+@media (max-width: 860px) { .chooser input { font-size: 16px; } }

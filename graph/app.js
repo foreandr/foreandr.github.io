@@ -1,7 +1,7 @@
 // Colloquy. The map is cut into squares, and each depth splits a square in four. Only the squares
 // on screen and big enough to read are fetched, drawn and kept, so the size of the whole graph doesn't matter.
-import { view } from "./view.js?v=3";
-import { panels } from "./panel.js?v=2";
+import { view } from "./view.js?v=4";
+import { panels } from "./panel.js?v=3";
 
 const $ = id => document.getElementById(id);
 const DATA = new URLSearchParams(location.search).get("data") === "test" ? "test/" : "data/";
@@ -42,7 +42,7 @@ async function person(id) {
 async function start() {
   meta = await load("meta.json");
   const map = view({ meta, load, gl: $("gl"), names: $("names"), tip: $("tip"), status: $("status") });
-  const panel = panels({ meta, person, map, body: $("body") });
+  const panel = panels({ meta, person, find, load, map, body: $("body") });
   map.onPick = hit => {
     unfold();
     if (!hit) panel.home();
@@ -89,6 +89,7 @@ async function start() {
   };
   $("year-out").textContent = last;
   $("orbit").onclick = () => { const on = $("orbit").getAttribute("aria-pressed") !== "true"; $("orbit").setAttribute("aria-pressed", on); $("orbit").textContent = on ? "Stop turning" : "Turn slowly"; map.orbit(on); };
+  $("six").onclick = () => { unfold(); panel.six(); };
   $("whole").onclick = () => map.home();
   $("in").onclick = () => map.zoom(.6);
   $("out").onclick = () => map.zoom(1.6);
@@ -132,10 +133,11 @@ async function start() {
 
   // links to a person or a pair
   const asked = new URLSearchParams(location.search), exact = async name => (await find(name)).find(row => key(row[1]) === key(name));
-  const who = asked.get("who") && await exact(asked.get("who")), other = asked.get("with") && await exact(asked.get("with"));
+  const who = asked.get("who") && await exact(asked.get("who")), other = asked.get("with") && await exact(asked.get("with")), end = asked.get("to") && await exact(asked.get("to"));
   document.fonts.load("600 14px Geist").then(() => map.room());
   map.open("Joe Rogan");
-  if (who && other) panel.pair(who[0], other[0], true);
+  if (who && end) panel.six(who[0], end[0]);
+  else if (who && other) panel.pair(who[0], other[0], true);
   else if (who) panel.person(who[0], true);
   else panel.home();
   window.graph = map;                                  // for tests

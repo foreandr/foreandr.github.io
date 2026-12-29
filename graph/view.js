@@ -694,7 +694,8 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
       if (frameIt) {
         const box = made.slice(0, frameIt === "pair" ? 2 : 40), xs = box.map(m => m.p[0]), ys = box.map(m => m.p[1]);
         let r, x, y, z = made[0].p[2];
-        if (made[0].host && frameIt !== "pair") { x = made[0].p[0]; y = made[0].p[1]; r = made[0].host.r; }
+        if (frameIt === "path") { x = (Math.min(...xs) + Math.max(...xs)) / 2; y = (Math.min(...ys) + Math.max(...ys)) / 2; z = made.reduce((sum, m) => sum + m.p[2], 0) / made.length; r = Math.max(30, (Math.max(...xs) - Math.min(...xs)) * .55, (Math.max(...ys) - Math.min(...ys)) * .55); }
+        else if (made[0].host && frameIt !== "pair") { x = made[0].p[0]; y = made[0].p[1]; r = made[0].host.r; }
         else if (frameIt === "pair") { x = (Math.min(...xs) + Math.max(...xs)) / 2; y = (Math.min(...ys) + Math.max(...ys)) / 2; z = (box[0].p[2] + box[1].p[2]) / 2; r = Math.max(22, Math.hypot(xs[1] - xs[0], ys[1] - ys[0]) * .6); }
         else { x = made[0].p[0]; y = made[0].p[1]; r = clamp(Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) * .5, 26, 170); }
         fly({ x, y, z, dist: clamp(reach(r), ...range()) });

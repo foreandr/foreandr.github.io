@@ -24,14 +24,16 @@ function el(name, attrs, ...kids) {
   return node;
 }
 
-export function panels({ meta, person, map, body }) {
+import { network, reach, chain } from "./degrees.js?v=1";
+
+export function panels({ meta, person, find, load, map, body }) {
   meta_ = meta;                                             // for when()
   let turn = 0;
   const shows = meta.shows, showOf = id => shows.findIndex(show => show.p === id);
   const wait = () => { const mine = ++turn; return () => mine === turn; };
   const put = (...kids) => { body.replaceChildren(...kids.flat().filter(Boolean)); body.scrollTop = 0; };
   const back = () => el("button", { class: "back", onclick: home }, "← What stands out");
-  const link = names => { const q = new URLSearchParams(location.search), data = q.get("data"), next = new URLSearchParams(); if (data) next.set("data", data); if (names) { next.set("who", names[0]); if (names[1]) next.set("with", names[1]); } history.replaceState(null, "", location.pathname + (next.size ? "?" + next : "")); document.title = (names ? names.join(" and ") + " | " : "") + "Colloquy"; };
+  const link = (names, join = "with") => { const q = new URLSearchParams(location.search), data = q.get("data"), next = new URLSearchParams(); if (data) next.set("data", data); if (names) { next.set("who", names[0]); if (names[1]) next.set(join, names[1]); } history.replaceState(null, "", location.pathname + (next.size ? "?" + next : "")); document.title = (names ? names.join(" and ") + " | " : "") + "Colloquy"; };
   const failed = () => put(back(), el("p", {}, "That didn't load. Check your connection and try again."));
 
   function verdict(boost, rated, who, both, all = rated) {
@@ -98,6 +100,7 @@ export function panels({ meta, person, map, body }) {
     const charts = el("div");
     put(el("h2", {}, "Who talks to whom"),
       el("p", {}, `${num(meta.people)} people and ${num(meta.links)} links between them, from ${num(meta.videos)} videos on ${meta.shows.length} podcast channels with ${short(meta.views)} views. Click a person or a line.`),
+      el("button", { class: "more", onclick: () => six() }, "Six degrees: connect any two people"),
       tabs([
         ["Top pairs", () => [el("p", {}, "Pairs whose long videos beat what the same show usually got around that time. At least three videos each."), ...some(meta.best, pairRow, 12)]],
         ["Top guests", () => [el("p", {}, "Guests on four or more shows, by how their episodes do against each show's usual."), ...some(meta.draw, manRow, 12)]],
@@ -112,6 +115,71 @@ export function panels({ meta, person, map, body }) {
         el("p", {}, "Apart from Lex Fridman's channel, only videos over 20 minutes count. YouTube gives rough upload dates in these lists, so older videos can be a year off."),
         el("p", {}, "Data collected " + new Date(meta.made).toLocaleString("en-CA", { dateStyle: "long", timeStyle: "short" }) + ".")));
     storageChart("graph").then(chart => charts.append(chart), () => charts.append(el("p", {}, "Map data: " + (meta.bytes / 1e6).toFixed(1) + " MB.")));
+  }
+
+  // ---- six degrees
+  const STEPS = ["", "one step", "two steps", "three steps", "four steps", "five steps", "six steps"];
+  /** A box to pick a person in, with the matches listed under it. */
+  function chooser(label, chosen, done) {
+    const id = "six-" + label.toLowerCase(), list = el("ul", { class: "rows found" }), box = el("input", { id, type: "search", placeholder: "Type a name", autocomplete: "off", value: chosen });
+    let turn = 0, hits = [];
+    const show = async () => {
+      const mine = ++turn, text = box.value.trim(), found = text === chosen ? [] : await find(text);
+      if (mine !== turn) return;
+      hits = found.slice(0, 6);
+      list.replaceChildren(...hits.map(row => el("li", {}, el("button", { type: "button", class: "row", onclick: () => done(row[0]) }, el("strong", {}, row[1]), el("small", {}, plural(row[6], "video"))))),
+        ...(!hits.length && text.length > 1 && text !== chosen ? [el("li", { class: "none" }, "Nobody by that name")] : []));
+    };
+    box.addEventListener("input", show);
+    box.addEventListener("focus", () => box.select());
+    box.addEventListener("keydown", event => { if (event.key === "Enter" && hits[0]) { event.preventDefault(); done(hits[0][0]); } });
+    return el("div", { class: "chooser" }, el("label", { for: id }, label), box, list);
+  }
+  async function six(a = null, b = null, avoid = []) {
+    const mine = wait(), title = el("h2", {}, "Six degrees");
+    let all, ends;
+    try { [all, ...ends] = await Promise.all([network(load), a == null ? null : person(a), b == null ? null : person(b)]); } catch { return mine() && failed(); }
+    if (!mine()) return;
+    const [from, to] = ends;
+    const random = () => {                                  // two people worth guessing about: known enough, and not next to each other
+      const pool = Math.min(all.length, 900);
+      for (let tries = 0; ; tries++) {
+        const x = Math.floor(Math.random() * pool), steps = reach(all, x), far = [];
+        for (let i = 0; i < pool; i++) if (steps[i] >= 3) far.push(i);
+        if (far.length || tries > 20) return six(x, far.length ? far[Math.floor(Math.random() * far.length)] : (x + 1) % pool);
+      }
+    };
+    const form = [chooser("From", from?.n ?? "", id => six(id, b === id ? null : b)), chooser("To", to?.n ?? "", id => six(a === id ? null : a, id)),
+      el("div", { class: "pair" }, el("button", { class: "more", onclick: random }, "Random pair"), from && to ? el("button", { class: "more", onclick: () => six(b, a, avoid) }, "Swap") : null)];
+    if (!from || !to) {
+      map.clear();
+      put(back(), title, el("p", {}, "Pick two people and see how few conversations it takes to get from one to the other."), form);
+      return body.querySelector(from ? "#six-to" : "#six-from")?.focus({ preventScroll: true });
+    }
+    const { steps, path } = chain(all, a, b, new Set(avoid));
+    let people;
+    try { people = await Promise.all([...(path ?? [])].map(person)); } catch { return mine() && failed(); }
+    const skipped = await Promise.all(avoid.map(async id => [id, (await person(id)).n]));
+    if (!mine()) return;
+    link([from.n, to.n], "to");
+    const around = skipped.length ? el("p", {}, "Going around ", ...skipped.flatMap(([id, name], i) => [i ? ", " : "", el("button", { class: "text", title: "Allow " + name + " again", onclick: () => six(a, b, avoid.filter(x => x !== id)) }, name)]), ". Click a name to allow it again.") : null;
+    if (!path) { map.clear(); return put(back(), title, form, el("p", { class: "verdict" }, `There's no way from ${from.n} to ${to.n} without going through someone you've ruled out.`), around); }
+    const shared = people.slice(1).map((who, i) => {
+      const other = people[i], [small, id] = who.v.length < other.v.length ? [who, path[i]] : [other, path[i + 1]];
+      return small.v.filter(row => row[7].includes(id));
+    });
+    map.light(people.map((who, i) => [path[i], who.n, who.at, who.h, who.v.length]), shared.map((rows, i) => [i, i + 1, rows.length + 3, mean(rows.map(row => row[5]))]), "path");
+    const n = path.length - 1, rows = people.flatMap((who, i) => [
+      el("li", { class: "stop" }, el("i", { style: `background:rgb(${map.shows[who.h].rgb})` }), el("button", { class: "text", onclick: () => one(path[i], true) }, who.n),
+        i && i < n ? el("button", { class: "around", onclick: () => six(a, b, [...avoid, path[i]]) }, "Go around") : null),
+      i < n ? el("li", { class: "leg" }, video(shared[i][0]), shared[i].length > 1 ? el("button", { class: "back", onclick: () => pair(path[i], path[i + 1], true) }, `All ${num(shared[i].length)} videos together`) : null) : null]);
+    const count = [];
+    for (const d of steps) if (d > 0) count[d] = (count[d] ?? 0) + 1;
+    put(back(), title, form,
+      el("p", { class: "verdict" }, n === 1 ? `${from.n} and ${to.n} have been in a video together.` : `${from.n} is ${STEPS[n] ?? n + " steps"} from ${to.n}.`), around,
+      el("ol", { class: "chain" }, rows),
+      columns(count.slice(1).map((value, i) => ({ label: plural(i + 1, "step"), value: value ?? 0, text: plural(value ?? 0, "person", "people") })), { title: `How far everyone is from ${from.n}`, ends: ["1 step", plural(count.length - 1, "step")] }),
+      el("p", {}, `${num((count[1] ?? 0) + (count[2] ?? 0) + (count[3] ?? 0))} of ${num(all.length - 1)} people are within three steps. The furthest is ${count.length - 1}.`));
   }
 
   // ---- one person
@@ -131,6 +199,7 @@ export function panels({ meta, person, map, body }) {
       guest.length ? verdict(boost, rated.length, show ? "As a guest elsewhere, " + who.n : "An episode with " + who.n, false, guest.length) : null,
       facts(show ? [["guests", num(ties.length)], ["shows visited", num(on.size)], ["videos", num(show.videos + guest.length)]] : [["videos", num(who.v.length)], ["shows", num(on.size)], ["total views", short(who.v.reduce((sum, row) => sum + row[2], 0))]]),
       years(who.v, show ? "Videos found by year" : "Appearances by year"),
+      el("button", { class: "more", onclick: () => six(id) }, "How far from someone else?"),
       el("h3", {}, show ? "Guests" : "Appeared with"),
       better.length > 2 ? tabs([["Most together", () => some(ties, tie, 8)], ["Best for views", () => [el("p", {}, "Two or more videos together."), ...some(better, tie, 8)]], ["Most views", () => some([...ties].sort((a, b) => b[4] - a[4]), tie, 8)]]) : some(ties, tie, 8),
       el("h3", {}, "Videos"), videos(who.v));
@@ -156,5 +225,5 @@ export function panels({ meta, person, map, body }) {
       common.length ? [el("h3", {}, showOf(a) >= 0 && showOf(b) >= 0 ? `${plural(common.length, "guest")} in common` : `${plural(common.length, "person", "people")} in common`),
         ...some(common, ({ t, n, sum }) => el("button", { class: "row", onclick: () => one(t[0], true) }, el("strong", {}, t[1]), el("em", {}, short(sum)), el("small", {}, `${plural(n, "video")} between the two, by total views`)), 10)] : null);
   }
-  return { home, person: one, pair };
+  return { home, person: one, pair, six };
 }
