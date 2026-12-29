@@ -1,5 +1,7 @@
 import json
+import tempfile
 import unittest
+from pathlib import Path
 
 import youtube as yt
 
@@ -67,6 +69,14 @@ class Collect(unittest.TestCase):
                            "contextualInfo": {"runs": [{"text": "5.6K"}]}, "browseId": "UC" + "a" * 22})
         self.assertEqual(yt.read_details(page), {"views": 1472765, "likes": 72345, "comments": 5600, "subscribers": None, "channels": {"UC" + "a" * 22}})
         self.assertIsNone(yt.read_details("{}")["comments"])
+
+    def test_saving_loses_nothing(self):
+        state = {"channels": {}, "videos": {}, "gone": []}
+        run(Fake(), state)
+        state["videos"]["v0"].update(l=None, g=0)
+        folder = Path(tempfile.mkdtemp())
+        yt.save(state, folder / "state.json.xz")
+        self.assertEqual(yt.load(folder), state)
 
     def test_themes(self):
         self.assertEqual(yt.owner_theme(["human", "singer", "songwriter", "actor"]), "Music")

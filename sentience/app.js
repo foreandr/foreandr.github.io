@@ -314,7 +314,7 @@ async function feeds(){
 /* ---- the panel ---- */
 const body=$('#body');
 const spark=(a,c='#1d4a40')=>{const v=a.filter(x=>x!=null);if(v.length<2)return '';const lo=Math.min(...v),hi=Math.max(...v),pts=a.map((x,i)=>x==null?null:[i/(a.length-1)*72+1,24-(x-lo)/((hi-lo)||1)*21]).filter(Boolean);const e=pts.at(-1);return `<svg viewBox="0 0 76 27" aria-hidden="true"><polyline points="${pts.map(p=>p.map(n=>n.toFixed(1)).join()).join(' ')}" fill="none" stroke="${c}" stroke-width="1.6"/><circle cx="${e[0]}" cy="${e[1]}" r="2.4" fill="${c}"/></svg>`};
-const row=(n,v,o={})=>{const r=el(o.on?'button':'div',{class:'row','aria-pressed':o.pressed==null?null:String(!!o.pressed),...(o.on?{on:o.on}:{})});if(o.img){const im=el('img',{src:o.img,alt:'',loading:'lazy'});im.onerror=()=>im.remove();r.append(im)};const nm=el('span',{class:'n'},n);if(o.sub)nm.append(el('small',{},o.sub));r.append(nm);if(o.spark)r.insertAdjacentHTML('beforeend',spark(o.spark));const b=el('b',{},v??'');if(o.vsub)b.append(el('small',{},o.vsub));r.append(b);return el('li',{},r)};
+const row=(n,v,o={})=>{const r=el(o.on?'button':'div',{class:'row','aria-pressed':o.pressed==null?null:String(!!o.pressed),...(o.on?{on:o.on}:{})});if(o.img){const im=el('img',{src:o.img,alt:'',loading:'lazy'});im.onerror=()=>im.remove();r.append(im)};const nm=el('span',{class:'n'},n);if(o.sub)nm.append(el('small',{},o.sub));r.append(nm);if(o.spark)r.insertAdjacentHTML('beforeend',spark(o.spark));const b=el('b',{},v??'');if(o.vsub)b.append(el('small',{},o.vsub));r.append(b);const li=el('li',{},r);if(o.bar!=null)li.append(el('i',{class:'bar-line',style:`width:${Math.max(.5,100*o.bar)}%`,'aria-hidden':'true'}));return li};
 const rows=(...l)=>el('ul',{class:'rows'},l.flat().filter(Boolean));
 const H=t=>el('h3',{},t),P=(t,c)=>el('p',{class:c},t);
 const link=(t,u)=>el('a',{href:u,target:'_blank',rel:'noopener'},t);
@@ -345,6 +345,14 @@ function outline(){const p=S.pick,c=p?.kind==='country'&&p.name,s=p?.kind==='sta
  if(Hoods&&S.hoodOn!==(p?.p?.HOOD_ID||0)){if(S.hoodOn)map.setFeatureState({source:'hoods',id:S.hoodOn},{on:false});S.hoodOn=p?.p?.HOOD_ID||0;if(S.hoodOn)map.setFeatureState({source:'hoods',id:S.hoodOn},{on:true})}}
 const down=k=>Feeds.log[k]&&!Feeds.log[k].ok;
 
+/* How high each satellite flies, from the length of its orbit. Some are in two groups, so count each once. */
+function heights(){
+ const all=new Map();for(const k in Sats.sets)for(const s of Sats.sets[k].list)all.set(s.id,s);
+ if(all.size<50)return[];
+ const steps=[[500,'Under 500 km'],[600,'500 to 600 km'],[1000,'600 to 1,000 km'],[3e4,'1,000 to 30,000 km'],[1/0,'Above 30,000 km']],n=steps.map(()=>0);
+ for(const s of all.values()){const km=Math.cbrt(398600.4418/(s.rec.no/60)**2)-R;n[steps.findIndex(x=>km<x[0])]++}
+ const most=Math.max(...n);return[H('How high they fly'),rows(steps.map((x,i)=>row(x[1],nf(n[i]),{bar:n[i]/most}))),P(`${nf(all.size)} satellites from the groups shown below, by average height.`,'note')];
+}
 const VIEW={
  async orbit(){
   const n=k=>Sats.sets[k]?.list.length||0,[kp,ll]=await Promise.all([Feeds.kp().catch(()=>null),Feeds.launches().catch(()=>null)]);
@@ -353,6 +361,7 @@ const VIEW={
    el('button',{class:'go',on:descend},'Fall to Toronto',el('small',{},'One ride from orbit to street level, about 40 seconds')),
    el('p',{},'The shadow is the real one, worked out from where the Sun is. Speed up the clock and the Earth turns through it.'),
    el('button',{class:'back','data-k':'spin',on:()=>{Orbit.spin=!Orbit.spin;S.force=1;refresh()}},Orbit.spin?'Keep the same place in view instead':'Let the Earth turn instead'),
+   ...heights(),
    H('In orbit'),rows(Sats.GROUPS.map(g=>n(g[0])?row(g[1],nf(n(g[0]))):row(g[1],'',{sub:down('sats')?'Source not answering':'Loading'}))),
    i&&P(`At ${new Date(Clock.now()).toLocaleTimeString('en-CA',{hour:'numeric',minute:'2-digit'})} the space station is ${nf(i.km)} km up, over ${over(i.lon,i.lat)}, moving at ${nf(i.v*3600)} km/h.`),
    iss&&el('button',{class:'back',on:()=>pick({kind:'sat',s:iss})},'Show its path'),
@@ -372,7 +381,7 @@ const VIEW={
   const q=[...LIVE.quakes].sort((a,b)=>b.m-a.m)[0],st=LIVE.events.filter(e=>e.cat==='severeStorms');
   return[el('h2',{},'Countries'),P('Click one for its economy.','sub'),sel,el('div',{class:'time'},btn,rg,out),
    legend(d.cuts,RAMP,v=>fmt(v,t)),P(`Colours are set by ${d.base} and held for every year. ${list.length} of 215 places reported in ${S.year}.`,'note'),
-   rows(list.slice(0,12).map(([c,v],n)=>row(`${n+1}. ${C[c].name}`,fmt(v,t),{on:()=>pick({kind:'country',name:C[c].name})}))),
+   rows(list.slice(0,12).map(([c,v],n)=>row(`${n+1}. ${C[c].name}`,fmt(v,t),{bar:v>0&&list[0][1]>0?v/list[0][1]:null,on:()=>pick({kind:'country',name:C[c].name})}))),
    (q||st.length)&&H('Happening now'),q&&rows(row(q.place,'M '+q.m.toFixed(1),{sub:'Strongest quake in 24 hours, '+ago(q.t),on:()=>pick({kind:'quake',q})}),...st.map(e=>row(e.title,e.mag?e.mag+' '+e.unit:'',{sub:'Storm, last fix '+ago(e.t),on:()=>pick({kind:'event',e})}))),
    sources(['wdi','quakes','events','geo'])];
  },
@@ -382,7 +391,7 @@ const VIEW={
    const sel=el('select',{'aria-label':'Map shows','data-k':'pm'},Object.entries(PM).map(([k,v])=>el('option',{value:k},v[0])));sel.value=S.pm;sel.onchange=()=>{S.pm=sel.value;S.force=1;paintStates();refresh()};
    await paintStates();const when={jobless:d.Canada.jd,gdp:d.Canada.gd,cpi:d.Canada.cd,grow:d.Canada.pd}[S.pm];
    return[el('h2',{},'Canada, by province'),P('Click a province to go deeper.','sub'),sel,legend(S.provCuts,LIGHT,f),P(`Canada: ${f(d.Canada[S.pm])}. ${S.pm==='gdp'?when+', current dollars':month(when)}.`,'note'),
-    rows(ls.map(([n,x])=>row(n,f(x[S.pm]),{spark:S.pm==='jobless'?x.js:null,on:()=>pick({kind:'state',name:n,country:h})}))),
+    rows(ls.map(([n,x])=>row(n,f(x[S.pm]),{spark:S.pm==='jobless'?x.js:null,bar:x[S.pm]>0?x[S.pm]/ls[0][1][S.pm]:null,on:()=>pick({kind:'state',name:n,country:h})}))),
     S.pm==='jobless'&&P('Lines show the past two years. Small provinces come from small samples, so one-month jumps there mean little.','note'),
     el('button',{class:'back',on:()=>pick({kind:'country',name:h})},'Canada against the world'),sources(['statcan','alertsCA','alertsUS','geo'])];
   }

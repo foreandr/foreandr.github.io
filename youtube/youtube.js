@@ -1,6 +1,8 @@
+import { bars, columns, storageChart } from "/charts.js?v=1";
 import { ago, element, link, market, number, pager, setOptions } from "/press/ui.js?v=tags1";
 
 const source = "https://raw.githubusercontent.com/foreandr/foreandr.github.io/youtube-data/trends.json";
+const day = new Intl.DateTimeFormat("en-CA", { weekday: "short", hour: "numeric" });
 const $ = id => document.querySelector("#" + id);
 const [query, theme, country, age, length, sort, status, list] =
   ["query", "theme", "country", "age", "length", "sort", "status", "videos"].map($);
@@ -99,25 +101,98 @@ function facts(pairs) {
   return line;
 }
 
-function videoCard(video) {
-  const card = element("li", null, "video");
-  const address = "https://www.youtube.com/watch?v=" + video.id;
-  const thumb = link(address, "");
-  thumb.className = "thumb";
-  thumb.tabIndex = -1;
-  thumb.setAttribute("aria-hidden", "true");
+// ---- players. Each one costs tens of megabytes, so only a few near the middle of the screen exist at once.
+const LIMIT = matchMedia("(max-width: 700px)").matches ? 2 : 6;
+const byTap = Boolean(navigator.connection?.saveData);
+const near = new Set();
+const loaded = new Set();
+let playing;
+let settling;
+
+function mount(box, autoplay) {
+  if (loaded.has(box)) return;
+  const frame = element("iframe");
+  frame.src = "https://www.youtube-nocookie.com/embed/" + box.dataset.video + "?rel=0" + (autoplay ? "&autoplay=1" : "");
+  frame.title = box.dataset.title;
+  frame.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
+  frame.allowFullscreen = true;
+  frame.referrerPolicy = "strict-origin-when-cross-origin";
+  box.append(frame);
+  box.classList.add("on");
+  loaded.add(box);
+}
+
+function unmount(box) {
+  box.querySelector("iframe")?.remove();
+  box.classList.remove("on");
+  loaded.delete(box);
+  if (playing === box) playing = null;
+}
+
+function settle() {
+  for (const box of [...near, ...loaded]) {
+    if (box.isConnected) continue;
+    near.delete(box);
+    unmount(box);
+    watcher.unobserve(box);
+  }
+  const middle = innerHeight / 2;
+  const distance = box => { const { top, bottom } = box.getBoundingClientRect(); return Math.abs((top + bottom) / 2 - middle); };
+  const room = LIMIT - (playing ? 1 : 0);
+  const wanted = byTap ? [] : [...near].filter(box => box !== playing).sort((a, b) => distance(a) - distance(b)).slice(0, room);
+  for (const box of [...loaded]) if (box !== playing && !wanted.includes(box)) unmount(box);
+  wanted.forEach(box => mount(box, false));
+}
+
+// Waits for the scroll to stop, so flying past a hundred videos loads none of them.
+function soon() {
+  clearTimeout(settling);
+  settling = setTimeout(settle, 350);
+}
+const watcher = new IntersectionObserver(entries => {
+  for (const entry of entries) entry.isIntersecting ? near.add(entry.target) : near.delete(entry.target);
+  soon();
+});
+addEventListener("scroll", soon, { passive: true });
+// Clicking into a player moves focus to it, which is how the page knows which one to keep.
+addEventListener("blur", () => setTimeout(() => {
+  const box = document.activeElement?.closest?.(".player");
+  if (box) playing = box;
+}));
+
+function player(video) {
+  const box = element("div", null, "player");
+  box.dataset.video = video.id;
+  box.dataset.title = video.title;
+  const press = element("button", null, "thumb");
+  press.type = "button";
+  press.setAttribute("aria-label", "Play " + video.title);
   const image = element("img");
   image.src = "https://i.ytimg.com/vi/" + video.id + "/mqdefault.jpg";
   image.alt = "";
   image.loading = "lazy";
-  thumb.append(image, element("span", video.live ? "LIVE" : clock(video.seconds), "length"));
+  press.append(image, element("span", video.live ? "LIVE" : clock(video.seconds), "length"));
+  press.addEventListener("click", () => {
+    if (playing && playing !== box) unmount(playing);
+    playing = box;
+    mount(box, true);
+    soon();
+  });
+  box.append(press);
+  watcher.observe(box);
+  return box;
+}
+
+function videoCard(video) {
+  const card = element("li", null, "video");
+  const address = "https://www.youtube.com/watch?v=" + video.id;
   const title = element("h3");
   title.dir = "auto";
   title.append(link(address, video.title));
   const channel = element("p");
   channel.append(link("https://www.youtube.com/channel/" + video.channelId, video.channel),
     (video.subs ? " · " + short.format(video.subs) + " subscribers" : "") + (video.country ? " · " + market(video.country) : ""));
-  card.append(thumb, title, channel,
+  card.append(player(video), title, channel,
     facts([[short.format(video.views), "views"], video.comments != null && [short.format(video.comments), "comments"], video.likes != null && [short.format(video.likes), "likes"]]),
     facts([video.gain > 0 && ["+" + short.format(video.gain), "views an hour"], ["", "posted " + ago(video.posted)]]), themeTag(video.theme));
   return card;
@@ -125,6 +200,8 @@ function videoCard(video) {
 
 function storyRow(story) {
   const row = element("li", null, "story");
+  const body = element("div", null, "story-body");
+  const lead = byId.get(story.videos.find(id => byId.has(id)));
   const title = element("h3", story.title);
   title.dir = "auto";
   const foot = element("div", null, "story-foot");
@@ -140,8 +217,28 @@ function storyRow(story) {
     open.setAttribute("aria-expanded", String(!videos.hidden));
   });
   foot.append(themeTag(story.theme), element("span", "Shared words: " + story.words.join(", "), "muted"), open);
-  row.append(title, facts([[number.format(story.channels), "channels"], [number.format(story.count), "videos"], [short.format(story.views), "views"],
-    [short.format(story.comments), "comments"], story.gain > 0 && ["+" + short.format(story.gain), "views an hour"]]), foot, videos);
+  body.append(title, facts([[number.format(story.channels), "channels"], [number.format(story.count), "videos"], [short.format(story.views), "views"],
+    [short.format(story.comments), "comments"], story.gain > 0 && ["+" + short.format(story.gain), "views an hour"]]));
+  if (story.timeline) {
+    const step = 72 / story.timeline.length;
+    body.append(columns(story.timeline.map((value, index) => ({
+      value, text: plural(value, "video"), label: "6 hours from " + day.format((feed.updatedAt - (story.timeline.length - index) * step * HOUR) * 1000),
+    })), { ends: ["3 days ago", "Last check"], label: "Videos posted every six hours" }));
+  }
+  if (story.angles?.length) {
+    const angles = element("ul", null, "angles");
+    for (const angle of story.angles) {
+      const item = element("li");
+      const go = link("https://www.youtube.com/watch?v=" + angle.videos[0], angle.title);
+      go.dir = "auto";
+      item.append(go, " " + plural(angle.channels, "channel"));
+      angles.append(item);
+    }
+    body.append(element("p", "Angles", "angles-title"), angles);
+  }
+  body.append(foot);
+  if (lead) row.append(player(lead));
+  row.append(body, videos);
   return row;
 }
 
@@ -212,9 +309,32 @@ function open(name) {
   render();
 }
 
+// The bars are for everything collected, not just what the filters leave.
+function drawCharts() {
+  const grid = $("charts").querySelector("div");
+  const made = [];
+  if (feed.rising?.length) made.push(bars("Names taking off this week", "Channels using the name in the last three days. The dark tick is the four days before that. Click one to see its videos.",
+    feed.rising.map(item => ({ label: item.word.replace(/(^|\s)\p{L}/gu, letter => letter.toUpperCase()), value: item.now, before: item.before, text: number.format(item.now) + ", was " + number.format(item.before), word: item.word })),
+    row => { query.value = row.word.split(" ").at(-1); open("top"); $("views").scrollIntoView({ block: "start" }); }));
+  if (feed.themes?.length) made.push(bars("Views by theme", "All videos posted in the last two days. Click a theme to filter.",
+    feed.themes.slice(0, 12).map(item => ({ label: item.theme, value: item.views, text: short.format(item.views) + " views, " + short.format(item.videos) + " videos" })),
+    row => { theme.value = row.label; if (theme.value !== row.label) theme.value = ""; render(); }));
+  grid.replaceChildren(...made);
+  if ($("charts").hidden && matchMedia("(max-width: 700px)").matches) $("charts").open = false;
+  $("charts").hidden = false;
+  storageChart("youtube").then(chart => grid.append(chart)).catch(() => grid.append(element("p", "Storage size is unavailable right now.", "muted")));
+}
+
+async function read() {
+  const options = { cache: "no-cache", signal: AbortSignal.timeout(20000) };
+  const packed = await fetch(source + ".gz", options);
+  if (packed.ok) return new Response(packed.body.pipeThrough(new DecompressionStream("gzip")));
+  return fetch(source, options); // how it was published before
+}
+
 async function load() {
   try {
-    const reply = await fetch(source, { cache: "no-cache", signal: AbortSignal.timeout(20000) });
+    const reply = await read();
     if (reply.status === 404) {
       status.textContent = "The first collection has not run yet.";
       return;
@@ -229,6 +349,7 @@ async function load() {
     setOptions(country, "All countries", [...new Set(feed.videos.map(video => video.country).filter(Boolean))].map(code => [code, market(code)]).sort((a, b) => a[1].localeCompare(b[1])));
     $("size").textContent = "Watching " + number.format(feed.read ?? feed.channels) + " channels and following " + number.format(feed.tracked) + " videos from the last week.";
     for (const id of ["size", "filters", "watch"]) $(id).hidden = false;
+    drawCharts();
     if (first) open(views[location.hash.slice(1)] ? location.hash.slice(1) : feed.stories.length ? "stories" : "top");
     else render();
   } catch {

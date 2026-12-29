@@ -7,8 +7,9 @@
   <title>YouTube Trends — Andre Foreman</title>
   <link rel="stylesheet" href="/style.css?v=yt1">
   <link rel="stylesheet" href="/press/desk.css?v=tags1">
-  <link rel="stylesheet" href="/youtube/youtube.css?v=1">
-  <script src="/youtube/youtube.js?v=2" type="module"></script>
+  <link rel="stylesheet" href="/charts.css?v=1">
+  <link rel="stylesheet" href="/youtube/youtube.css?v=3">
+  <script src="/youtube/youtube.js?v=3" type="module"></script>
 </head>
 <body>
   <header class="site-header"><div class="shell header-inner">
@@ -30,6 +31,7 @@
       <form id="watch-form"><label for="watch-word">Keywords to watch</label><input id="watch-word" maxlength="60" placeholder="Add a keyword"><button class="secondary-button">Add</button></form>
       <ul id="watch-list"></ul>
     </div>
+    <details class="charts" id="charts" open hidden><summary>Charts and storage</summary><div class="chart-grid"></div></details>
     <div class="views" id="views" role="group" aria-label="View"></div>
     <section class="panel">
       <p class="feed-status" id="status" role="status">Loading the latest videos…</p>
@@ -40,8 +42,9 @@
     </section>
     <details class="method">
       <summary>How this works</summary>
-      <p>A Python script runs every four hours and reads the newest uploads of each channel with yt-dlp. Channels that posted in the last three days are read every run, quiet ones less often. There is no AI in it. Channels come from Wikidata, plus the ones YouTube recommends beside trending videos.</p>
-      <p>“Views an hour” is how fast a video grew between its last two checks. A story is three or more channels posting videos whose titles share telling words within three days. Themes come from clear words in the title, then from what Wikidata says about the channel, so some are wrong or marked Other.</p>
+      <p>A Python script runs about every four hours and reads the newest uploads of each channel with yt-dlp. Channels that posted in the last three days are read every run, quiet ones less often. There is no AI in it. Channels come from Wikidata, plus the ones YouTube recommends beside trending videos.</p>
+      <p>“Views an hour” is how fast a video grew between its last two checks. A story is three or more channels posting videos whose titles share telling words within three days. At least one of those words has to be more common now than earlier in the week, so weekly formats do not count. When a name suddenly appears everywhere, the pieces are joined into one story and listed as its angles. Themes come from clear words in the title, then from what Wikidata says about the channel, so some are wrong or marked Other.</p>
+      <p>Players load as you scroll to them and unload once you move on, so the page stays light. The one you pressed play on is kept.</p>
       <p>It does not see all of YouTube, and it skips Shorts and finished live streams. Only the most promising videos get exact views, likes and comments. The rest show YouTube’s rounded view count. Upload times are to the nearest hour or day.</p>
     </details>
   </main>

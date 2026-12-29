@@ -1,7 +1,8 @@
 import { ago, articleDate, data, element, link, localDate, market, number, pager, time, whole } from "./ui.js?v=tags1";
 import { clearTweets, tweet } from "./embeds.js?v=tags1";
 import { deskViews, hideDesk, loadDesk, renderDesk } from "./desk.js?v=tags1";
-import { allows, areaTag, nothingOn, onPick, passesAreas, pickCountry, setChoices } from "./picker.js?v=tags1";
+import { bars, storageChart } from "/charts.js?v=1";
+import { allows, areaTag, mainArea, nothingOn, onPick, passesAreas, pickCountry, setChoices } from "./picker.js?v=tags1";
 
 const list = document.querySelector("#posts");
 const status = document.querySelector("#feed-status");
@@ -177,6 +178,7 @@ function render() {
   const hours = postHours(found);
   if (tab === "posts") age.value = String(hours);
   const matching = found.filter(post => post.posted >= cutoff(hours));
+  drawCharts(age.dataset.picked ? matching : found.filter(post => post.posted >= cutoff(96)));
   clearTweets();
   drawTabs(matching.length);
   const onPosts = tab === "posts";
@@ -197,14 +199,31 @@ function render() {
   pages.reset(matching, keepOpen);
 }
 
-function fileSize(bytes) {
-  const units = ["bytes", "KB", "MB", "GB", "TB"];
-  const step = Math.min(units.length - 1, Math.floor(Math.log10(Math.max(bytes, 1)) / 3));
-  const amount = bytes / 1000 ** step;
-  return amount.toLocaleString("en-CA", { maximumFractionDigits: step && amount < 100 ? 1 : 0 }) + " " + units[step];
-}
-
 // Everything ever kept, or what the collector holds now if the archive is unavailable.
+// These follow the filters. Without a chosen window they cover the last four days.
+function drawCharts(posts) {
+  const window = age.dataset.picked ? age.selectedOptions[0].text : "4 days";
+  const span = window === "All time" ? "all time" : "the last " + window;
+  const add = (map, key, amount) => map.set(key, (map.get(key) ?? 0) + amount);
+  const [accounts, areas, countries] = [new Map(), new Map(), new Map()];
+  for (const post of posts) {
+    add(accounts, post.author, reports(post));
+    add(areas, mainArea(post.citations), 1);
+    for (const code of new Set(post.citations.map(item => item.market).filter(Boolean))) add(countries, code, 1);
+  }
+  const top = (map, limit) => [...map].sort((a, b) => b[1] - a[1]).slice(0, limit);
+  const draw = (id, title, note, rows, pick) => document.querySelector(id).replaceChildren(...(rows.length ? [bars(title, note, rows, pick)] : []));
+  draw("#chart-accounts", "Most cited accounts", "Articles linking their X posts, " + span + ". Click one to see the posts.",
+    top(accounts, 10).map(([name, value]) => ({ label: "@" + name, name, value })), row => { query.value = row.name; openTab("posts", "articles"); });
+  draw("#chart-areas", "Where the posts get covered", "Posts by main coverage area, " + span + ".", top(areas, 10).map(([label, value]) => ({ label, value })));
+  draw("#chart-countries", "Countries citing the most posts", "Posts cited by at least one outlet there, " + span + ". Click one to filter.",
+    top(countries, 10).map(([code, value]) => ({ label: market(code), code, value })), row => pickCountry(row.code));
+  document.querySelector("#charts").hidden = false;
+}
+if (matchMedia("(max-width: 700px)").matches) document.querySelector("#charts").open = false;
+storageChart("press").then(chart => document.querySelector("#chart-storage").replaceChildren(chart))
+  .catch(() => { document.querySelector("#chart-storage").textContent = "Storage size is unavailable right now."; });
+
 function drawSize() {
   if (!latest) return;
   const articles = totals?.articles ?? latest.sampledArticles;
@@ -213,7 +232,7 @@ function drawSize() {
   if (posts) parts.push(number.format(posts) + " X posts");
   parts.push(number.format(latest.configuredSources) + " news sites" + (latest.readableSources ? " (" + number.format(latest.readableSources) + " readable now)" : ""));
   const box = document.querySelector("#db-size");
-  box.textContent = "In the database: " + parts.join(", ") + (totals?.bytes ? ". Size: " + fileSize(totals.bytes) : "") + ".";
+  box.textContent = "In the database: " + parts.join(", ") + ".";
   box.hidden = false;
 }
 

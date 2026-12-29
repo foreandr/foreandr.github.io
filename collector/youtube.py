@@ -14,6 +14,7 @@ import gzip
 import http.client
 import itertools
 import json
+import lzma
 import math
 import re
 import sys
@@ -346,7 +347,7 @@ def open_videos(site, state, now, seconds):
 STOP = set("""the and for with you your this that from are was were has have had not but how why what when who will can all out new now
 its his her they them their our more most just about into over after before than then here there get got one two day video official live full
 shorts short episode part vs ft feat best top first last ever ive dont cant part2 trailer teaser highlights update news today breaking watch
-latest reaction review vlog music song audio lyrics lyric clip hd 4k 2025 2026 2027 que los las del por con para una como mas pero sin sobre
+latest reaction review vlog music song audio lyrics lyric clip hd 4k forecast 2025 2026 2027 que los las del por con para una como mas pero sin sobre
 este esta hoy der die das und ist mit von ein eine les des une est pour dans sur avec qui pas dos uma com não nao mais por video vídeo oficial
 yang dan ini itu dengan untuk viral know need needs far too details way collection special report says said good songs song kids cartoon lyrical
 nonstop jukebox hits party episodes season season1 clips compilation make makes made see really ever never every some back take again still
@@ -362,6 +363,14 @@ def words(title):
     text = re.sub(r"https?://\S+|[#@]\w+", " ", title.lower()).replace("’", "'")
     found = [re.sub(r"'s$|'", "", w) for w in WORD.findall(text)]
     return {w for w in found if len(w) > (2 if w[0].isascii() else 1) and w not in STOP and not w.isdigit()}
+
+
+def timeline(rows, now, hours, step=6):
+    """Videos posted in each six hours, oldest first."""
+    bins = [0] * (hours // step)
+    for r in rows:
+        bins[-1 - min(len(bins) - 1, int(max(0, now - r["p"]) / HOUR / step))] += 1
+    return bins
 
 
 def join(groups, bags, worth):
@@ -392,6 +401,98 @@ def join(groups, bags, worth):
             vectors[lead] = vector, size
             for w in vector:
                 by_word[w].append(lead)
+
+
+def surges(videos, now, hours=72):
+    """How many times more channels use each word now than earlier in the week.
+
+    Only channels with videos from both periods count, or busy channels, whose older uploads
+    we never saw, would make every news word look new.
+    """
+    cut = now - hours * HOUR
+    sides = [collections.defaultdict(set), collections.defaultdict(set)]
+    seen = [set(), set()]
+    for v in videos.values():
+        seen[v["p"] > cut].add(v["ch"])
+    both = seen[0] & seen[1]
+    for v in videos.values():
+        if v["ch"] in both:
+            for word in words(v["t"]):
+                sides[v["p"] > cut][word].add(v["ch"])
+    # With little history there is nothing to compare, so nothing is ruled out.
+    if len(both) < 200:
+        return None
+    return {word: len(now_using) / (len(sides[0].get(word, ())) + 2) for word, now_using in sides[1].items()}
+
+
+def names(videos):
+    """Words written with a capital even in sentence-case titles: people, places, brands."""
+    upper, seen = collections.Counter(), collections.Counter()
+    for v in videos.values():
+        title = [w.strip("'") for w in re.findall(r"[^\W\d_][\w']*", v["t"].replace("’", "'"))]
+        if sum(w[0].islower() for w in title if len(w) > 3) < 3:
+            continue  # Title Case and ALL CAPS say nothing
+        for word in title[1:]:
+            low = re.sub(r"'s$|'", "", word.lower())
+            seen[low] += 1
+            upper[low] += word[0].isupper()
+    return {w for w, n in seen.items() if n >= 5 and upper[w] / n > .85}
+
+
+def gather(groups, recent, bags, surge, proper):
+    """Third pass: a name that suddenly appears everywhere is one big event, so its pieces go together.
+
+    Returns the pieces of each gathered story, as (lead, size), so the page can list its angles.
+    """
+    users = collections.defaultdict(set)
+    for i, bag in bags.items():
+        for word in bag & proper:
+            users[word].add(i)
+    channels = {w: len({recent[i]["ch"] for i in ids}) for w, ids in users.items()}
+    anchors = sorted((w for w in users if channels[w] >= 30 and surge.get(w, 0) >= 4), key=lambda w: -channels[w])
+    parent = {}
+    for n, word in enumerate(anchors):  # "havana" mostly appears with "cuba", so it is the same event
+        parent[word] = word
+        for bigger in anchors[:n]:
+            if parent[bigger] == bigger and (len(users[word] & users[bigger]) >= .4 * len(users[word])
+                                             or len(bigger) > 3 and word.startswith(bigger)):
+                parent[word] = bigger
+                break
+    pieces = collections.defaultdict(list)
+    for lead, group in groups.items():
+        votes = collections.Counter(w for i in group["ids"] for w in {parent[a] for a in bags[i] if a in parent})
+        if votes and votes.most_common(1)[0][1] >= .5 * len(group["ids"]):
+            pieces[votes.most_common(1)[0][0]].append(lead)
+    angles = {}
+    for leads in pieces.values():
+        leads.sort(key=lambda g: -len({recent[i]["ch"] for i in groups[g]["ids"]}))
+        main = leads[0]
+        angles[main] = [list(groups[g]["ids"]) for g in leads]
+        for other in leads[1:]:
+            groups[main]["ids"] += groups[other]["ids"]
+            del groups[other]
+    return angles
+
+
+def rising(videos, now, surge, proper, hours=72):
+    """Names more channels are using now than earlier in the week, for the chart."""
+    cut, sides = now - hours * HOUR, [collections.defaultdict(set), collections.defaultdict(set)]
+    titles = collections.defaultdict(set)
+    for i, v in videos.items():
+        for word in words(v["t"]) & proper:
+            sides[v["p"] > cut][word].add(v["ch"])
+            if v["p"] > cut:
+                titles[word].add(i)
+    found = sorted((w for w, c in sides[1].items() if len(c) >= 25 and (len(w) > 3 or not w.isascii()) and surge.get(w, 0) >= 1.5 and len(c) >= 2 * len(sides[0][w])),
+                   key=lambda w: -len(sides[1][w]))
+    kept = {}
+    for word in found:  # a word that rides along with a bigger one is the same news
+        partner = next((k for k in kept if len(titles[word] & titles[k]) >= .4 * len(titles[word]) or word.startswith(k)), None)
+        if not partner:
+            kept[word] = word
+        elif len(titles[word] & titles[partner]) >= .6 * len(titles[partner]) and kept[partner] == partner:
+            kept[partner] = f"{partner} {word}"  # "sheikh" and "hasina"
+    return [{"word": label, "now": len(sides[1][w]), "before": len(sides[0][w])} for w, label in list(kept.items())[:12]]
 
 
 def find_stories(videos, now, hours=72):
@@ -430,6 +531,14 @@ def find_stories(videos, now, hours=72):
             for w in bag:
                 leads[w].append(i)
     join(groups, bags, worth)
+    surge, angles = surges(videos, now, hours), {}
+    if surge:
+        angles = gather(groups, recent, bags, surge, names(recent))
+
+    def typical(ids, top=8):
+        """The most ordinary headline in a group, not the loudest."""
+        shared = {w for w, _ in collections.Counter(w for i in ids for w in bags[i] if w in worth).most_common(top)}
+        return max(ids, key=lambda i: (len(shared & bags[i]) / (len(bags[i]) + 3), recent[i]["v"]))
     stories = []
     for lead, group in groups.items():
         rows = [recent[i] for i in group["ids"]]
@@ -437,20 +546,43 @@ def find_stories(videos, now, hours=72):
         if len(channels) < 3:
             continue
         tally = collections.Counter(w for i in group["ids"] for w in bags[i] if w in worth)
-        shared = {w for w, _ in tally.most_common(8)}
-        typical = max(group["ids"], key=lambda i: (len(shared & bags[i]) / (len(bags[i]) + 3), recent[i]["v"]))
-        stories.append({"id": lead, "title": recent[typical]["t"], "words": sorted(tally, key=lambda w: (-tally[w], -worth[w], w))[:4],
+        # Weekly formats and evergreen topics share words too. A story needs one that is new this week.
+        common = [w for w, n in tally.items() if n >= .4 * len(rows)]
+        if surge and max((surge.get(w, 0) for w in common), default=0) < 1.5:
+            continue
+        parts = [ids for ids in angles.get(lead, []) if len({recent[i]["ch"] for i in ids}) >= 3][:8]
+        stories.append({"id": lead, "title": recent[typical(group["ids"], 4 if parts else 8)]["t"], "words": sorted(tally, key=lambda w: (-tally[w], -worth[w], w))[:4],
                         "theme": (collections.Counter(r["th"] for r in rows if r["th"] != "Other") or collections.Counter(["Other"])).most_common(1)[0][0],
                         "channels": len(channels), "count": len(rows), "views": sum(r["v"] for r in rows),
                         "comments": sum(r["c"] or 0 for r in rows), "gain": sum(r.get("g", 0) for r in rows),
-                        "newest": max(r["p"] for r in rows), "videos": sorted(group["ids"], key=lambda i: -recent[i]["v"])[:12]})
+                        "newest": max(r["p"] for r in rows), "timeline": timeline(rows, now, hours), "videos": sorted(group["ids"], key=lambda i: -recent[i]["v"])[:12],
+                        "angles": [{"title": recent[typical(ids)]["t"], "channels": len({recent[i]["ch"] for i in ids}),
+                                    "videos": sorted(ids, key=lambda i: -recent[i]["v"])[:6]} for ids in parts[1:]]})
     return sorted(stories, key=lambda s: (-s["channels"], -s["views"]))[:300]
 
 
 # ---------- output
 
 def published(state, now):
-    videos = {i: {**v, "th": theme(v["t"], state["channels"].get(v["ch"], {}).get("th"))} for i, v in state["videos"].items()}
+    # A channel Wikidata says nothing about takes the theme its own titles point to most.
+    votes = collections.defaultdict(collections.Counter)
+    for v in state["videos"].values():
+        votes[v["ch"]][theme(v["t"], "")] += 1
+
+    def of(channel):
+        known = state["channels"].get(channel, {})
+        if known.get("th"):
+            return known["th"]
+        named = theme(known.get("t", ""), "") if re.search(r"\w", known.get("t", "")) else "Other"
+        if named != "Other":
+            return named
+        if re.search(r"\b(?:news|noticias|khobor|samachar|haber|berita|tv)\b", known.get("t", ""), re.I):
+            return "News & politics"
+        counts = votes[channel]
+        best = max((c for c in counts if c != "Other"), key=counts.get, default="")
+        return best if best and counts[best] >= max(2, .2 * sum(counts.values())) else ""
+    themes = {channel: of(channel) for channel in votes}
+    videos = {i: {**v, "th": theme(v["t"], themes[v["ch"]])} for i, v in state["videos"].items()}
     keep = set()
     def best(pool, limit):
         for field in ("v", "c", "l", "g"):
@@ -470,6 +602,8 @@ def published(state, now):
     stories = find_stories(videos, now)
     for story in stories:
         keep.update(story["videos"])
+        for angle in story["angles"]:
+            keep.update(angle["videos"])
     rows = []
     for i in keep:
         v = videos[i]
@@ -478,7 +612,56 @@ def published(state, now):
                      "country": channel.get("c", ""), "posted": v["p"], "views": v["v"], "likes": v["l"], "comments": v["c"],
                      "gain": v.get("g"), "checked": v["k"], "theme": v["th"], "seconds": v["d"], "live": v["live"]})
     return {"updatedAt": now, "channels": len(state["channels"]), "read": sum(c["k"] > 0 for c in state["channels"].values()),
-            "tracked": len(videos), "videos": sorted(rows, key=lambda r: -r["views"]), "stories": stories}
+            "tracked": len(videos), "rising": rising(videos, now, surges(videos, now) or {}, names(videos)),
+            "themes": theme_totals(videos, now), "videos": sorted(rows, key=lambda r: -r["views"]), "stories": stories}
+
+
+def theme_totals(videos, now):
+    """Videos and views per theme over two days, for the chart."""
+    totals = collections.defaultdict(lambda: [0, 0])
+    for v in videos.values():
+        if v["p"] > now - 2 * DAY:
+            totals[v["th"]][0] += 1
+            totals[v["th"]][1] += v["v"]
+    return [{"theme": name, "videos": n, "views": views} for name, (n, views) in sorted(totals.items(), key=lambda x: -x[1][1])]
+
+
+# ---------- saving
+
+def columns(table):
+    """{id: {field: value}} as one list per field. Alike values sit together, so it compresses far better."""
+    fields = sorted({name for row in table.values() for name in row})
+    return {"ids": list(table), "fields": {name: [row.get(name) for row in table.values()] for name in fields}}
+
+
+def rebuild(saved, required=()):
+    fields = saved["fields"]
+    # A missing field was saved as null. Likes and comments really can be null.
+    return {i: {name: values[n] for name, values in fields.items() if values[n] is not None or name in required}
+            for n, i in enumerate(saved["ids"])}
+
+
+def save(state, path):
+    videos = dict(sorted(state["videos"].items(), key=lambda x: (x[1]["ch"], -x[1]["p"])))
+    order = {channel: n for n, channel in enumerate(state["channels"])}
+    packed = {**state, "channels": columns(state["channels"]),
+              "videos": columns({i: {**v, "ch": order[v["ch"]]} for i, v in videos.items()})}
+    path.write_bytes(lzma.compress(json.dumps(packed, ensure_ascii=False, separators=(",", ":")).encode(), preset=9))
+
+
+def load(folder):
+    path, old = folder / "state.json.xz", folder / "state.json.gz"
+    if path.exists():
+        state = json.loads(lzma.decompress(path.read_bytes()))
+        channels = state["channels"]["ids"]
+        state["channels"] = rebuild(state["channels"])
+        state["videos"] = rebuild(state["videos"], ("l", "c"))
+        for v in state["videos"].values():
+            v["ch"] = channels[v["ch"]]
+        return state
+    if old.exists():
+        return json.loads(gzip.decompress(old.read_bytes()))
+    return {"channels": {}, "videos": {}, "gone": []}
 
 
 def collect(state, site, now, find=wikidata_channels, sweep_seconds=SWEEP_SECONDS, detail_seconds=DETAIL_SECONDS):
@@ -501,13 +684,15 @@ def collect(state, site, now, find=wikidata_channels, sweep_seconds=SWEEP_SECOND
 def main(folder, *limits):
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
-    saved = folder / "state.json.gz"
-    state = json.loads(gzip.decompress(saved.read_bytes())) if saved.exists() else {"channels": {}, "videos": {}, "gone": []}
+    state = load(folder)
     result = collect(state, YouTube(), int(time.time()), **dict(zip(("sweep_seconds", "detail_seconds"), map(int, limits))))
     if not result["videos"]:
         raise SystemExit("No videos were collected.")
-    saved.write_bytes(gzip.compress(json.dumps(state, ensure_ascii=False, separators=(",", ":")).encode(), 9, mtime=0))
-    (folder / "trends.json").write_text(json.dumps(result, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+    save(state, folder / "state.json.xz")
+    for old in ("state.json.gz", "trends.json"):
+        (folder / old).unlink(missing_ok=True)
+    # The page unpacks this itself.
+    (folder / "trends.json.gz").write_bytes(gzip.compress(json.dumps(result, ensure_ascii=False, separators=(",", ":")).encode(), 9, mtime=0))
     print(f"Published {len(result['videos'])} videos and {len(result['stories'])} stories from {len(state['videos'])} recent videos.")
 
 

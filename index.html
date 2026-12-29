@@ -6,6 +6,7 @@
   <meta name="description" content="Data journalism projects by Andre Foreman.">
   <title>Andre Foreman — Data Journalism</title>
   <link rel="stylesheet" href="/style.css?v=yt1">
+  <link rel="stylesheet" href="/charts.css?v=1">
   <script src="/press/coverage.js?v=tags1" type="module"></script>
 </head>
 <body>
@@ -30,22 +31,26 @@
             <div><dt>Publisher sites in the source list</dt><dd><a href="/press/publishers/" aria-label="Browse all 3,400+ publishers">3,400+</a></dd></div>
             <div><dt>Coverage areas</dt><dd><a href="/press/publishers/" id="coverage-trigger" aria-label="Browse all 18 coverage areas">18</a></dd></div>
           </dl>
+          <p class="card-storage" data-stores="press" hidden></p>
         </article>
         <article class="project">
           <img class="app-icon" src="/assets/sentience-icon.png?v=earth" width="56" height="56" alt="">
           <h3><a href="/sentience/">Sentience</a></h3>
           <p>A globe where every height shows different data. Start with the satellites in orbit, then drop down through countries, provinces and cities until you're on a street in Toronto.</p>
           <a class="button" href="/sentience/">Open app <span aria-hidden="true">↗</span></a>
+          <p class="card-storage" data-stores="sentience" hidden></p>
         </article>
         <article class="project">
           <img class="app-icon" src="/assets/graph-icon.png" width="56" height="56" alt="">
           <h3>Social Graph</h3>
+          <p>In progress. Python pulls every video from long-running podcast channels, starting with Lex Fridman, to map who actually appears and talks with whom.</p>
         </article>
-        <article class="project" id="youtube-app" hidden>
+        <article class="project">
           <img class="app-icon" src="/assets/youtube-icon.png" width="56" height="56" alt="">
           <h3><a href="/youtube/">YouTube Trends</a></h3>
           <p>Checks thousands of YouTube channels all day, finds the videos growing fastest, and groups them into stories when several channels cover the same thing.</p>
           <a class="button" href="/youtube/">Open app <span aria-hidden="true">↗</span></a>
+          <p class="card-storage" data-stores="youtube" hidden></p>
         </article>
       </div>
     </section>
@@ -91,9 +96,10 @@
     </div>
   </dialog>
   <script type="module">
-    // The card appears by itself once the first collection has been published.
-    const data = "https://raw.githubusercontent.com/foreandr/foreandr.github.io/youtube-data/trends.json";
-    try { if ((await fetch(data, { method: "HEAD" })).ok) document.querySelector("#youtube-app").hidden = false; } catch { /* stays hidden */ }
+    import { fileSize, stored } from "/charts.js?v=1";
+    for (const line of document.querySelectorAll("[data-stores]")) {
+      stored(line.dataset.stores).then(found => { line.textContent = "Stores " + fileSize(found.bytes) + " of data"; line.hidden = false; }).catch(() => { /* the line stays hidden */ });
+    }
   </script>
 </body>
 </html>

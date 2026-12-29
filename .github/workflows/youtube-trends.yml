@@ -10,15 +10,35 @@ on:
         description: Time limit for opening videos
         default: '1200'
   schedule:
-    - cron: '37 */4 * * *'
+    # GitHub drops many scheduled starts, so there is one every hour. Most stop at the first step,
+    # which lets a real run through three hours after the last one finished.
+    - cron: '23 * * * *'
 permissions:
   contents: write
 concurrency:
   group: youtube-trends
 jobs:
+  due:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - id: check
+        env:
+          EVENT: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The data branch gets one new commit per finished run.
+          last=$(gh api "repos/$GITHUB_REPOSITORY/commits/youtube-data" --jq .commit.committer.date) || last=2000-01-01
+          age=$(( $(date +%s) - $(date -d "$last" +%s) ))
+          echo "Last finished $(( age / 60 )) minutes ago."
+          if [ "$EVENT" != schedule ] || [ "$age" -gt 10800 ]; then echo run=true; else echo run=false; fi >> "$GITHUB_OUTPUT"
   collect:
     runs-on: ubuntu-latest
     timeout-minutes: 130
+    needs: due
+    if: needs.due.outputs.run == 'true'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -45,7 +65,7 @@ jobs:
           git init -q -b youtube-data
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add state.json.gz trends.json
+          git add state.json.xz trends.json.gz
           git commit -qm 'Refresh YouTube trends'
           # One commit, replaced each time, so the data never bloats the repo.
           git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)" push -qf "https://github.com/$GITHUB_REPOSITORY" youtube-data
