@@ -60,8 +60,8 @@ function openTab(name, preferred) {
 
 function drawTabs(postCount) {
   const stories = deskViews().filter(item => item.count || item.id === tab);
-  const items = [...stories.map(item => ({ ...item, unit: item.count === 1 ? " story" : " stories", sort: item.sort === "reports" ? "articles" : item.sort })),
-    { id: "posts", name: "Top posts", sort: "likes", count: postCount, unit: postCount === 1 ? " post" : " posts" }];
+  const items = [{ id: "posts", name: "Top posts", sort: "likes", count: postCount, unit: postCount === 1 ? " post" : " posts" },
+    ...stories.map(item => ({ ...item, unit: item.count === 1 ? " story" : " stories", sort: item.sort === "reports" ? "articles" : item.sort }))];
   const refocus = tabs.contains(document.activeElement);
   tabs.replaceChildren(...items.map(item => {
     const button = element("button", item.name);
@@ -309,9 +309,9 @@ const deskReady = loadDesk().then(found => {
   desk = found;
   const code = start.get("country");
   if (found.countries.includes(code)) pickCountry(code);
-  // Links from the directory search posts. Everyone else starts with the widest stories.
-  if (start.get("view") === "posts" || query.value) return;
-  const wanted = deskViews().find(item => item.id === start.get("view")) ?? deskViews().find(item => item.count);
+  // The page always opens on Top posts, as Andre wants. Only a link that names a story tab opens that tab.
+  if (query.value) return;
+  const wanted = deskViews().find(item => item.id === start.get("view"));
   if (!wanted) return;
   tab = wanted.id;
   fillSorts(wanted.sort === "reports" ? "articles" : wanted.sort);
