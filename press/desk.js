@@ -7,7 +7,7 @@ const [nation, query, sort, age, status, detail] =
   ["country", "query", "post-sort", "age", "desk-status", "detail"].map($);
 const HOUR = 3600;
 const RECENT = 12;
-const ENOUGH = 20; // fewer matched stories than this says nothing about what a country is missing
+const ENOUGH = 20; // fewer matched articles than this, or under half as many stories, says nothing about what a country is missing
 const narrow = matchMedia("(max-width: 860px)");
 let feed;
 let view = "";
@@ -59,6 +59,7 @@ function viewList() {
       note: "Three or more articles, but the X post behind it has under 1,000 likes. You would miss these if you only watched what trends." },
   ];
   const { gap, read, stories: matched } = feed.nations[code] ?? { gap: null, read: 0, stories: 0 };
+  const few = matched < ENOUGH / 2 || feed.stories.reduce((sum, story) => sum + story.pickups.filter(item => item.market === code).length, 0) < ENOUGH;
   const name = place(code);
   const list = [
     { id: "missing", name: "Big elsewhere, not found in " + name, sort: "countries",
@@ -68,11 +69,11 @@ function viewList() {
         + (gap ? " Over this archive, " + gap.followed + " of " + gap.opened + " gaps like this were picked up there within 48 hours." : "") },
     { id: "home", name: "Running in " + name, sort: "reports", test: story => runs(story, code),
       note: "Stories with at least one article from " + name + ". Open one to compare the local angle with everyone else’s."
-        + (matched < ENOUGH ? " We only matched " + plural(matched, "story", "stories") + " here, too few to say what " + name + " is missing." : "") },
+        + (few ? " We only matched " + plural(matched, "story", "stories") + " here, too few to say what " + name + " is missing." : "") },
     { id: "about", name: "About " + name + ", from abroad", sort: "reports", test: story => abroad(story, code).length > 0,
       note: "Foreign outlets naming " + name + " in the headline." },
   ];
-  return matched < ENOUGH ? list.slice(1) : list;
+  return few ? list.slice(1) : list;
 }
 
 function titleFor(story) {
@@ -174,7 +175,14 @@ function fillDetail(story) {
   if (story.postCount > story.posts.length) {
     sources.append(element("p", "Plus " + plural(story.postCount - story.posts.length, "other post") + " cited in this coverage.", "muted"));
   }
+  const angles = element("ul", null, "angles");
+  for (const angle of story.angles ?? []) {
+    const item = element("li");
+    item.append(link(angle.url, angle.title), element("span", " " + angle.domain + ", " + plural(angle.outlets, "outlet"), "muted"));
+    angles.append(item);
+  }
   detail.replaceChildren(element("h2", heading.title), facts, actions,
+    ...(story.angles ? [element("h3", "Angles inside this story"), angles] : []),
     element("h3", story.posts.length > 1 ? "The posts behind it" : "The post behind it"), sources,
     element("h3", "When each country picked it up"), lanes(story),
     element("h3", "How each country headlined it"), framing(story));

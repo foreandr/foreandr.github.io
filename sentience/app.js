@@ -19,6 +19,7 @@ const BANDS=[
 const band=km=>BANDS.find(b=>km>=b.lo)||BANDS.at(-1);
 const kmText=k=>k>=100?nf(+k.toPrecision(3))+' km':k>=1?k.toFixed(1)+' km':nf(k*1000)+' m';
 
+if(!document.createElement('canvas').getContext('webgl2')){$('#panel').append(el('h2',{},'This browser cannot draw the globe'),el('p',{},'Sentience needs WebGL 2, which is turned off or missing here. Try another browser, or turn on hardware acceleration in the settings.'));throw Error('No WebGL 2')}
 const map=new maplibregl.Map({container:'map',attributionControl:false,minZoom:-2,maxZoom:18,maxPitch:70,renderWorldCopies:false,
  center:[-60,28],zoom:.3,fadeDuration:0,pixelRatio:Math.min(devicePixelRatio||1,1.5),
  style:{version:8,projection:{type:'globe'},glyphs:'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',

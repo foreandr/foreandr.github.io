@@ -78,3 +78,4 @@
 .undo button { border: 0; background: none; color: #fff; font: 700 .95rem system-ui, sans-serif; padding: .5rem .6rem; cursor: pointer; }
 #undo-hide { text-decoration: underline; text-underline-offset: .2em; }
 .undo button:focus-visible { outline-color: #d7e27a; outline-offset: 0; }
+.detail .angles { margin: 0; padding-left: 1.1rem; font-size: .93rem; line-height: 1.55; }
