@@ -121,7 +121,7 @@ def read_one(site, kind, item):
     except Gone:
         return item, "gone", None
     except Exception as problem:
-        return item, type(problem).__name__, None
+        return item, "failed", str(problem)[:200]
 
 
 def read_batch(kind, items):
@@ -134,17 +134,23 @@ def read_batch(kind, items):
 
 def spread_out(site, kind, items, seconds, use):
     """Read items in parallel and hand each page to use(). Stops at the time limit or when YouTube refuses."""
-    stop, tally = time.monotonic() + seconds, collections.Counter()
+    stop, tally, reasons = time.monotonic() + seconds, collections.Counter(), collections.Counter()
 
     def take(rows):
         for item, outcome, page in rows:
             tally[outcome] += 1
             if outcome in ("read", "gone"):
                 use(item, page)
+            elif outcome == "failed":
+                reasons[re.sub(r"\S*" + re.escape(item) + r"\S*", "ITEM", page)] += 1
+
+    def refused():
+        # Failing at nearly everything is a refusal too, whatever YouTube calls it.
+        return tally["refused"] >= 20 or tally["failed"] > 40 + tally["read"]
 
     if not isinstance(site, YouTube):  # tests
         for item in items:
-            if tally["refused"] < 20:
+            if not refused():
                 take([read_one(site, kind, item)])
         return dict(tally)
     size = THREADS * 4
@@ -155,9 +161,11 @@ def spread_out(site, kind, items, seconds, use):
             done, waiting = concurrent.futures.wait(waiting, return_when=concurrent.futures.FIRST_COMPLETED)
             for job in done:
                 take(job.result())
-                if time.monotonic() < stop and tally["refused"] < 20 and (batch := next(batches, None)):
+                if time.monotonic() < stop and not refused() and (batch := next(batches, None)):
                     waiting.add(pool.submit(read_batch, kind, batch))
-    if tally["refused"] >= 20:
+    if reasons:
+        print("Failures:", reasons.most_common(3))
+    if refused():
         print("::warning::YouTube started refusing requests, so this part stopped early.")
     return dict(tally, skipped=len(items) - sum(tally.values()))
 
@@ -343,7 +351,7 @@ yang dan ini itu dengan untuk viral know need needs far too details way collecti
 nonstop jukebox hits party episodes season season1 clips compilation make makes made see really ever never every some back take again still
 think want going did does doing during while year years week month minutes hours days time end start look world people man woman life things
 december dec january jan monday tuesday wednesday thursday friday saturday sunday diciembre dezembro décembre aralık bölüm fragmanı
-hai hain mein aur kya film movie teaser scene bts explained interview podcast night morning evening tonight في من على""".split())
+hai hain mein aur kya film movie teaser scene scenes behind bts funniest moments explained interview podcast night morning evening tonight في من على""".split())
 # Letters, plus the vowel signs that Hindi, Bengali, Thai, Arabic and Hebrew write as separate marks.
 MARKS = "\u0300-\u036f\u0591-\u05c7\u0610-\u061a\u064b-\u065f\u0900-\u0903\u093a-\u094f\u0951-\u0957\u0962\u0963\u0981-\u0983\u09bc-\u09cd\u09d7\u0a01-\u0dff\u0e31-\u0e4e\u200c\u200d"
 WORD = re.compile(rf"[^\W_][\w'{MARKS}]*")
@@ -473,7 +481,7 @@ def published(state, now):
 
 
 def collect(state, site, now, find=wikidata_channels, sweep_seconds=SWEEP_SECONDS, detail_seconds=DETAIL_SECONDS):
-    known = sum(bool(c["th"]) for c in state["channels"].values())
+    known = min(sum(bool(c[field]) for c in state["channels"].values()) for field in ("th", "c"))
     if now - state.get("discovered", 0) > DISCOVER_EVERY or known < len(state["channels"]) / 5:
         found = find()
         for channel, known in found.items():
