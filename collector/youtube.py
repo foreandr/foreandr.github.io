@@ -473,7 +473,8 @@ def published(state, now):
 
 
 def collect(state, site, now, find=wikidata_channels, sweep_seconds=SWEEP_SECONDS, detail_seconds=DETAIL_SECONDS):
-    if now - state.get("discovered", 0) > DISCOVER_EVERY or not any(c["th"] for c in state["channels"].values()):
+    known = sum(bool(c["th"]) for c in state["channels"].values())
+    if now - state.get("discovered", 0) > DISCOVER_EVERY or known < len(state["channels"]) / 5:
         found = find()
         for channel, known in found.items():
             add_channel(state, channel, **known)
