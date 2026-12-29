@@ -1,0 +1,37 @@
+name: Record planes for Sentience
+on:
+  schedule:
+    - cron: "17 17 * * *"   # around noon in Toronto
+    - cron: "17 22 * * *"   # around 5 p.m. in Toronto
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: record-planes
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Start from the last recording
+        run: |
+          mkdir out
+          if git fetch --depth 1 origin sky-data; then git archive FETCH_HEAD | tar x -C out; fi
+      - name: Record one hour
+        run: python -u collector/planes.py out 60
+      - name: Publish
+        run: |
+          cd out
+          git init -q -b sky-data
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git commit -qm 'Record planes'
+          # One commit, replaced each time, so the recordings never bloat the repo.
+          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)" push -qf "https://github.com/$GITHUB_REPOSITORY" sky-data
+        env:
+          TOKEN: ${{ github.token }}

@@ -32,6 +32,9 @@ const Sky=(()=>{
  return{g,begin,at,unit,on,spot,near,text,matrix,get W(){return W},get H(){return H},get globe(){return globe}};
 })();
 
+/* ---- the clock: real time unless you push it ---- */
+const Clock={base:Date.now(),real:Date.now(),rate:1,now(){return this.base+(Date.now()-this.real)*this.rate},set(t,rate=this.rate){this.base=t;this.real=Date.now();this.rate=rate},live(){return this.rate===1&&Math.abs(this.now()-Date.now())<2000},reset(){this.set(Date.now(),1)}};
+
 /* ---- satellites ---- */
 const Sats=(()=>{
  const GROUPS=[['stations','Stations and docked ships','#ffb45e',3.4],['gps-ops','GPS','#7fd4ff',2.4],['geo','Geostationary','#f3a6c8',2],['visual','Brightest','#ffffff',2],['starlink','Starlink','#a9c7bd',1.1]];
@@ -41,27 +44,33 @@ const Sats=(()=>{
   try{
    const j=await Feeds.sats(k),l=[];
    for(const o of j){try{const rec=satellite.json2satrec(o);if(!rec.error)l.push({k,name:o.OBJECT_NAME,id:o.NORAD_CAT_ID,epoch:o.EPOCH,rec,a:null,b:null,t:0})}catch{}}
-   sets[k].list=l;for(const s of l)step(s,Date.now());
+   sets[k].list=l;const t0=Clock.now();for(const s of l)step(s,t0);
   }catch{delete sets[k]}
  }
+ const eci=(rec,ms)=>{const p=satellite.propagate(rec,new Date(ms));return p&&p.position&&Number.isFinite(p.position.x)?p:null};
  function where(rec,ms){
-  const d=new Date(ms),p=satellite.propagate(rec,d);if(!p||!p.position||!Number.isFinite(p.position.x))return null;
-  const e=satellite.eciToEcf(p.position,satellite.gstime(d)),v=p.velocity;
+  const p=eci(rec,ms);if(!p)return null;const e=satellite.eciToEcf(p.position,satellite.gstime(new Date(ms))),v=p.velocity;
   return{x:e.y/R,y:e.z/R,z:e.x/R,v:Math.hypot(v.x,v.y,v.z)};
  }
- const SPAN=20000;
- function step(s,now){const a=where(s.rec,now),b=where(s.rec,now+SPAN);if(!a||!b){s.a=null;return}s.a=a;s.b=b;s.t=now}
- function pos(s,now){if(!s.a)return null;const f=(now-s.t)/SPAN;return[s.a.x+(s.b.x-s.a.x)*f,s.a.y+(s.b.y-s.a.y)*f,s.a.z+(s.b.z-s.a.z)*f]}
- function geo(s,now=Date.now()){const w=where(s.rec,now);if(!w)return null;const r=Math.hypot(w.x,w.y,w.z);return{lat:Math.asin(w.y/r)/D2R,lon:Math.atan2(w.x,w.z)/D2R,km:(r-1)*R,v:w.v}}
+ /* The full SGP4 model fixes each orbit every so often. Between fixes a near-circular orbit is just a
+    turn in its own plane, which costs almost nothing. Stretched orbits always get the full model. */
+ function step(s,now){const p=eci(s.rec,now);if(!p){s.a=null;return}const q=p.position,v=p.velocity,r=Math.hypot(q.x,q.y,q.z),m=Math.hypot(v.x,v.y,v.z);s.a=[q.x/R,q.y/R,q.z/R];const k=r/m/R;s.b=[v.x*k,v.y*k,v.z*k];s.w=s.rec.no/60000;s.t=now;s.round=s.rec.ecco<.02}
+ const out=[0,0,0];
+ function pos(s,now,cg,sg){
+  if(!s.a)return null;if(!s.round&&Math.abs(now-s.t)>4000)step(s,now);if(!s.a)return null;
+  const t=(now-s.t)*s.w,c=Math.cos(t),d=Math.sin(t),x=s.a[0]*c+s.b[0]*d,y=s.a[1]*c+s.b[1]*d;
+  out[0]=y*cg-x*sg;out[1]=s.a[2]*c+s.b[2]*d;out[2]=x*cg+y*sg;return out;
+ }
+ function geo(s,now=Clock.now()){const w=where(s.rec,now);if(!w)return null;const r=Math.hypot(w.x,w.y,w.z);return{lat:Math.asin(w.y/r)/D2R,lon:Math.atan2(w.x,w.z)/D2R,km:(r-1)*R,v:w.v}}
  function draw(on,picked){
-  const now=Date.now(),g=Sky.g,all=[];
+  const now=Clock.now(),g=Sky.g,all=[],th=satellite.gstime(new Date(now)),cg=Math.cos(th),sg=Math.sin(th);
   for(const [k] of GROUPS)if(on[k]&&sets[k])all.push(...sets[k].list);
   if(!all.length)return;
-  for(let i=0;i<Math.min(700,all.length);i++){cursor=(cursor+1)%all.length;const s=all[cursor];if(now-s.t>SPAN*.55)step(s,now)}
+  for(let i=0;i<Math.min(500,all.length);i++){cursor=(cursor+1)%all.length;const s=all[cursor];if(Math.abs(now-s.t)>30000)step(s,now)}
   for(const [k,,c,r] of GROUPS){
    if(!on[k]||!sets[k])continue;g.fillStyle=c;
    for(const s of sets[k].list){
-    const q=pos(s,now);if(!q)continue;const p=Sky.unit(q[0],q[1],q[2]);if(!Sky.on(p))continue;
+    const q=pos(s,now,cg,sg);if(!q)continue;const p=Sky.unit(q[0],q[1],q[2]);if(!Sky.on(p))continue;
     if(r<2)g.fillRect(p[0]-r/2,p[1]-r/2,r+.3,r+.3);else{g.beginPath();g.arc(p[0],p[1],r,0,7);g.fill()}
     Sky.spot(p,r,{kind:'sat',s});
     if(s===picked||/^(ISS \(ZARYA\)|CSS \(TIANHE\))/.test(s.name))Sky.text(s.name.startsWith('ISS')?'ISS':s.name.startsWith('CSS')?'Tiangong':s.name,p[0]+8,p[1],{left:1,c:'#ffe0b8',w:600,force:s===picked});
@@ -69,10 +78,11 @@ const Sats=(()=>{
   }
   if(picked?.rec){ // one full orbit, drawn where the satellite will actually pass over the turning Earth
    const T=2*Math.PI/picked.rec.no*60000,n=140;g.strokeStyle='#ffb45e';g.lineWidth=1.4;g.beginPath();let pen=false;
-   if(!picked.path||now-picked.pathAt>15000){picked.path=[];picked.pathAt=now;for(let i=0;i<=n;i++)picked.path.push(where(picked.rec,now+T*i/n))}
+   if(!picked.path||Math.abs(now-picked.pathAt)>T/60){picked.path=[];picked.pathAt=now;for(let i=0;i<=n;i++)picked.path.push(where(picked.rec,now+T*i/n))}
    for(const q of picked.path){const p=q&&Sky.unit(q.x,q.y,q.z);if(!p){pen=false;continue}pen?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]);pen=true}g.stroke();
   }
  }
  const find=re=>{for(const k in sets)for(const s of sets[k].list)if(re.test(s.name))return s};
- return{GROUPS,sets,load,draw,geo,find};
+ const check=(s,t)=>{const w=where(s.rec,t),th=satellite.gstime(new Date(t)),q=pos(s,t,Math.cos(th),Math.sin(th));return w&&q?Math.hypot(w.x-q[0],w.y-q[1],w.z-q[2])*R:null};
+ return{GROUPS,sets,load,draw,geo,find,check};
 })();

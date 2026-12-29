@@ -3,7 +3,7 @@
 const Feeds=(()=>{
  const log={};
  const src={
-  sats:['CelesTrak, orbital elements','https://celestrak.org/','Positions are computed in your browser from published orbits. Expect errors of a few km. Not every object in orbit is published.'],
+  sats:['CelesTrak, orbital elements','https://celestrak.org/','Orbits are saved twice a day. Your browser works out where each satellite is at the time on the clock. Expect errors of a few km, more as you move away from now. Not every object in orbit is published.'],
   kp:['NOAA Space Weather Prediction Center','https://www.swpc.noaa.gov/products/planetary-k-index','Kp runs 0 to 9. Storm conditions start at 5.'],
   launches:['The Space Devs, Launch Library 2','https://thespacedevs.com/llapi','Launch times slip often.'],
   wdi:['World Bank, World Development Indicators','https://data.worldbank.org/','Yearly figures saved with this page. Blank means no figure was reported. Boundaries are current ones.'],
@@ -16,7 +16,7 @@ const Feeds=(()=>{
   qcew:['US Bureau of Labor Statistics, QCEW 2024','https://www.bls.gov/cew/','Private jobs only. Hidden values stay blank. Saved with this page.'],
   alertsCA:['Environment and Climate Change Canada','https://weather.gc.ca/','Alerts marked as ended are left out.'],
   alertsUS:['US National Weather Service','https://www.weather.gov/documentation/services-web-api','Only alerts that come with a drawn area appear on the map.'],
-  planes:['adsb.lol volunteers','https://www.adsb.lol/','Only aircraft that broadcast and are heard by a volunteer receiver. Positions are projected forward from the last report.'],
+  planes:['adsb.lol volunteers','https://www.adsb.lol/','Only aircraft that broadcast and are heard by a volunteer receiver. Recorded once a minute, then replayed. Between two reports the plane is drawn in a straight line. Data under the Open Database License.'],
   radar:['RainViewer','https://www.rainviewer.com/','No colour can mean dry, or no radar there.'],
   weather:['Open-Meteo','https://open-meteo.com/','Modelled for the nearest grid cell, not read at a station.'],
   air:['Open-Meteo air quality, from Copernicus','https://open-meteo.com/en/docs/air-quality-api','Modelled at coarse resolution. It will miss one bad street.'],
@@ -41,22 +41,12 @@ const Feeds=(()=>{
  const once=(id,ms,fn)=>{const m=memo.get(id);if(m&&Date.now()-m.t<ms)return m.p;const p=fn();memo.set(id,{t:Date.now(),p});p.catch(()=>{const e=memo.get(id);if(e&&e.p===p)e.t=Date.now()-ms+Math.min(ms,9e4)});return p}  /* a failure is remembered for 90 s, so a refusal never turns into a retry loop */;
  const data=u=>once(u,1e12,()=>fetch('data/'+u).then(r=>{if(!r.ok)throw Error(u);return r.json()}));
 
- /* CelesTrak refuses a second download inside two hours, per network. Keep our own copy. */
+ /* Orbits are saved twice a day by the job in the repository. CelesTrak refuses a second download
+    from one network inside two hours, so visitors only ask it when the saved copy is missing. */
  async function sats(group){
-  const u='https://celestrak.org/NORAD/elements/gp.php?GROUP='+group+'&FORMAT=json';
-  let box=null,old=null;
-  try{box=await caches.open('sentience-sats');old=await box.match(u)}catch{}
-  const age=old?Date.now()-+old.headers.get('x-at'):1/0;
-  if(age<2.2*36e5){mark('sats',true,+old.headers.get('x-at'));return old.json()}
-  try{
-   const r=await fetch(u);if(!r.ok)throw Error(r.status);const txt=await r.text(),j=JSON.parse(txt);
-   try{await box?.put(u,new Response(txt,{headers:{'x-at':String(Date.now())}}))}catch{}
-   mark('sats',true);return j;
-  }catch(e){
-   if(old){mark('sats',true,+old.headers.get('x-at'));return old.json()}
-   try{const r=await fetch('https://raw.githubusercontent.com/foreandr/foreandr.github.io/sky-data/sats-'+group+'.json');if(r.ok){const j=await r.json();mark('sats',true,j.at*1000);return j.sats}}catch{}
-   mark('sats',false);throw e;
-  }
+  try{const r=await fetch('https://raw.githubusercontent.com/foreandr/foreandr.github.io/sky-data/sats-'+group+'.json');if(!r.ok)throw 0;const j=await r.json();
+   if(Date.now()/1000-j.at<6*86400){mark('sats',true,j.at*1000);return j.rows.map(v=>Object.fromEntries(j.fields.map((k,i)=>[k,v[i]])))}}catch{}
+  return get('sats','https://celestrak.org/NORAD/elements/gp.php?GROUP='+group+'&FORMAT=json',{},40000);
  }
  /* StatCan answers a batch in any order, so match on table and coordinate, never on position. */
  async function statcan(req){
@@ -68,16 +58,14 @@ const Feeds=(()=>{
    return body.map(b=>by[b.productId+'|'+b.coordinate]||[]);
   });
  }
- /* Planes: the public feeds block browsers. Use the helper that ships with this page, else the saved snapshot. */
- async function planes(lat,lon,nm){
-  const clean=j=>(j.ac||[]).filter(a=>a.lat!=null&&a.alt_baro!=='ground').map(a=>({id:a.hex,flight:(a.flight||'').trim(),type:a.t||'',lat:a.lat,lon:a.lon,alt:(+a.alt_geom||+a.alt_baro||0),gs:+a.gs||0,trk:a.track??a.true_heading??0,at:Date.now()-(a.seen_pos||0)*1000}));
-  try{const r=await fetch(`live/planes?lat=${lat.toFixed(2)}&lon=${lon.toFixed(2)}&r=${Math.round(nm)}`);if(!r.ok)throw 0;const j=await r.json();if(j.saved)throw 0;mark('planes',true);return clean(j)}catch{}
-  try{const r=await fetch('https://raw.githubusercontent.com/foreandr/foreandr.github.io/sky-data/planes.json');if(!r.ok)throw 0;const j=await r.json();mark('planes',true,j.at*1000);
-   return clean(j).map(a=>({...a,at:j.at*1000}))}catch{mark('planes',false);return null}
- }
+ /* Planes are recorded a few times a day by a job in the repository, then replayed. */
+ const SKY='https://raw.githubusercontent.com/foreandr/foreandr.github.io/sky-data/';
+ const planeAreas=()=>once('pa',6e5,()=>get('planes',SKY+'index.json').then(j=>j.areas));
+ const planeReel=a=>once('pr'+a.key+a.start,1e12,()=>get('planes',SKY+a.key+'.json?s='+a.start,{},40000).then(j=>({...a,start:j.start,end:j.end,tracks:j.ac.map(([id,flight,type,d])=>{
+  const n=d.length/4,T=[],LA=[],LO=[],AL=[];let t=0,x=0,y=0,z=0;for(let i=0;i<n;i++){t+=d[i*4];x+=d[i*4+1];y+=d[i*4+2];z+=d[i*4+3];T.push(t);LA.push(x/1e4);LO.push(y/1e4);AL.push(z*25)}return{id,flight,type,T,LA,LO,AL}})})));
  const T='https://services.arcgis.com/S9th0jAJ7bqgIRjw/arcgis/rest/services/';
  const KINDS=['AUTOTHEFT','BREAKENTER','THEFTFROMMV','BIKETHEFT','ROBBERY','ASSAULT','SHOOTING','HOMICIDE'];
- return{log,src,data,sats,statcan,planes,KINDS,
+ return{log,src,data,sats,statcan,planeAreas,planeReel,KINDS,
   kp:()=>once('kp',9e5,()=>get('kp','https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json')),
   launches:()=>once('ll',18e5,()=>get('launches','https://ll.thespacedevs.com/2.3.0/launches/upcoming/?limit=8&mode=list').then(j=>j.results)),
   fx:()=>once('fx',36e5,()=>get('fx','https://open.er-api.com/v6/latest/USD').then(j=>j.rates)),
