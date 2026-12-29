@@ -11,6 +11,7 @@ If YouTube starts refusing requests, the run stops early and publishes what it h
 import collections
 import concurrent.futures
 import gzip
+import http.client
 import itertools
 import json
 import math
@@ -221,7 +222,7 @@ def wikidata(query, opener=urllib.request.urlopen):
                 rows = json.load(reply)["results"]["bindings"]
             time.sleep(1)
             return [{name: cell["value"] for name, cell in row.items()} for row in rows]
-        except (OSError, ValueError) as problem:
+        except (OSError, ValueError, http.client.HTTPException) as problem:
             failure = type(problem).__name__
             time.sleep(wait)
     print(f"::warning::Wikidata did not answer: {failure}")
