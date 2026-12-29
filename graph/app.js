@@ -1,7 +1,7 @@
 // Colloquy. The map is cut into squares, and each depth splits a square in four. Only the squares
 // on screen and big enough to read are fetched, drawn and kept, so the size of the whole graph doesn't matter.
-import { view } from "./view.js?v=1";
-import { panels } from "./panel.js?v=1";
+import { view } from "./view.js?v=2";
+import { panels } from "./panel.js?v=2";
 
 const $ = id => document.getElementById(id);
 const DATA = new URLSearchParams(location.search).get("data") === "test" ? "test/" : "data/";
@@ -71,7 +71,7 @@ async function start() {
   const touch = matchMedia("(pointer: coarse)").matches;
   const help = deep => { $("keys").textContent = touch ? "" : deep ? "W A S D or drag to move, scroll to zoom, middle-click drag to turn" : "W A S D or drag to move, scroll to zoom"; };
   help(false);
-  choose($("flat"), which => { map.deep(which === 3); help(which === 3); });
+  choose($("flat"), which => { map.deep(which === 3); help(which === 3); $("orbit").hidden = which !== 3; });
   choose($("paint"), which => { map.paint(which); $("scale").hidden = !which; });
 
   const [first, last] = meta.years, year = $("year");
@@ -88,6 +88,10 @@ async function start() {
     playing = setInterval(() => { year.value = +year.value + 1; show(); if (+year.value >= last) stop(); }, 900);
   };
   $("year-out").textContent = last;
+  $("orbit").onclick = () => { const on = $("orbit").getAttribute("aria-pressed") !== "true"; $("orbit").setAttribute("aria-pressed", on); $("orbit").textContent = on ? "Stop turning" : "Turn slowly"; map.orbit(on); };
+  $("whole").onclick = () => map.home();
+  $("in").onclick = () => map.zoom(.6);
+  $("out").onclick = () => map.zoom(1.6);
   $("detail").oninput = event => map.detail(+event.target.value);
 
   // search box
@@ -129,6 +133,8 @@ async function start() {
   // links to a person or a pair
   const asked = new URLSearchParams(location.search), exact = async name => (await find(name)).find(row => key(row[1]) === key(name));
   const who = asked.get("who") && await exact(asked.get("who")), other = asked.get("with") && await exact(asked.get("with"));
+  document.fonts.load("600 14px Geist").then(() => map.room());
+  map.open("Joe Rogan");
   if (who && other) panel.pair(who[0], other[0], true);
   else if (who) panel.person(who[0], true);
   else panel.home();

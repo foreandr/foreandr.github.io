@@ -1,71 +1,120 @@
 // The map: camera, squares, drawing and picking. 2D is the same scene as 3D, looked at from straight above with its height flattened.
 
-const FOV = 38 * Math.PI / 180, PAPER = [247, 245, 238];
+const FOV = 38 * Math.PI / 180, NIGHT = [9, 11, 16];
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
-/** A steady colour for show i, dark enough to read on paper. */
-export function colour(i) {
-  const hue = (i * 137.508 + 150) % 360, light = [.5, .42, .56][i % 3], chroma = [.13, .11, .12][i % 3];
-  const a = chroma * Math.cos(hue * Math.PI / 180), b = chroma * Math.sin(hue * Math.PI / 180);
+const HUES = [255, 25, 160, 305, 75, 215, 350, 130, 280, 50];
+function colour(k) {
+  const light = [.74, .72, .8, .72, .82, .78, .73, .81, .71, .77][k], chroma = [.14, .17, .15, .17, .15, .12, .17, .16, .16, .16][k];
+  const a = chroma * Math.cos(HUES[k] * Math.PI / 180), b = chroma * Math.sin(HUES[k] * Math.PI / 180);
   const l = (light + .3963377774 * a + .2158037573 * b) ** 3, m = (light - .1055613458 * a - .0638541728 * b) ** 3, s = (light - .0894841775 * a - 1.291485548 * b) ** 3;
   return [4.0767416621 * l - 3.3077115913 * m + .2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - .3413193965 * s, -.0041960863 * l - .7034186147 * m + 1.707614701 * s]
     .map(v => Math.round(255 * clamp(v <= .0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - .055, 0, 1)));
 }
+/** Gives each show a hue its nearest neighbours don't have. */
+function paintShows(list) {
+  const done = [];
+  for (const show of [...list].sort((a, b) => b.r - a.r)) {
+    let best = 0, score = -1;
+    for (let k = 0; k < HUES.length; k++) {
+      const near = done.reduce((least, d) => d.k === k ? Math.min(least, Math.hypot(d.at[0] - show.at[0], d.at[1] - show.at[1])) : least, 1e6 - k);
+      if (near > score) { score = near; best = k; }
+    }
+    show.k = best;
+    show.rgb = colour(best);
+    done.push(show);
+  }
+  return list;
+}
 
 const SHARED = `#version 300 es
 precision highp float;
-uniform vec3 uCam, uRight, uDown, uFwd; uniform vec2 uHalf, uMid; uniform float uLens, uDeep, uDist, uAlpha, uYear, uPaint, uDpr, uFog, uSize, uLong;
+uniform vec3 uCam, uRight, uDown, uFwd; uniform vec2 uHalf, uMid; uniform float uLens, uDeep, uDist, uAlpha, uYear, uPaint, uDpr, uFog, uSize, uLong, uGrow, uTime, uFlow, uBend;
 vec3 eye(vec3 p) { vec3 d = vec3(p.xy, p.z * uDeep) - uCam; return vec3(dot(d, uRight), dot(d, uDown), dot(d, uFwd)); }
 vec4 place(vec3 e, vec2 off) { vec2 s = (e.xy * uLens / e.z + off + uMid) / uHalf; return vec4(s.x * e.z, -s.y * e.z, (e.z - uDist * .5) * e.z / (e.z + uDist * 4.), e.z); }
-vec3 heat(float b) { if (b <= 0.) return vec3(.72, .73, .69); float t = clamp(log2(b) / 1.8, -1., 1.); vec3 mid = vec3(.74, .735, .69); return t < 0. ? mix(mid, vec3(.12, .37, .64), -t) : mix(mid, vec3(.76, .27, .05), t); }
+vec3 heat(float b) { if (b <= 0.) return vec3(.36, .39, .45); float t = clamp(log2(b) / 1.8, -1., 1.); vec3 mid = vec3(.46, .48, .53); return t < 0. ? mix(mid, vec3(.22, .56, 1.), -t) : mix(mid, vec3(1., .48, .16), t); }
 float fog(float z) { return uFog * smoothstep(uDist * 1.05, uDist * 3.2, z); }
 `;
 const NODE_V = SHARED + `
 layout(location=0) in vec2 corner; layout(location=1) in vec3 pos; layout(location=2) in float size; layout(location=3) in vec4 tint; layout(location=4) in float boost; layout(location=5) in float born;
 out vec2 vAt; out vec3 vCol; out float vPx, vA;
 void main() {
-  vec3 e = eye(pos); float px = size * uSize * clamp(uDist / e.z, .35, 2.4);
+  vec3 e = eye(pos); float px = size * uSize * uGrow * clamp(uDist / e.z, .3, 3.2);
   vPx = px; vAt = corner * (px + 1.5); vCol = mix(tint.rgb, heat(boost), uPaint); vA = uAlpha * (1. - .85 * fog(e.z));
   gl_Position = (e.z < uDist * .02 || born > uYear) ? vec4(2., 2., 2., 1.) : place(e, vAt * uDpr);
+  gl_Position.z -= .007 * gl_Position.w;               // people sit in front of the lines that end on them
 }`;
 const NODE_F = `#version 300 es
 precision highp float; in vec2 vAt; in vec3 vCol; in float vPx, vA; uniform float uSoft; out vec4 outCol;
 void main() {
   float d = length(vAt);
-  if (uSoft > 0.) { float a = smoothstep(vPx, vPx * .985, d) * .075 + smoothstep(2., 0., abs(d - vPx + 1.)) * .22; outCol = vec4(vCol * a * vA, a * vA); return; }
-  float a = smoothstep(vPx + .7, vPx - .7, d), rim = smoothstep(vPx - 1.9, vPx - .7, d);
-  if (a * vA < .02) discard;
-  vec3 c = mix(vCol, vec3(.97, .96, .93), rim * .85); outCol = vec4(c * a * vA, a * vA);
+  if (uSoft > 1.5) { float t = max(0., 1. - d / vPx), a = t * t * (3. - 2. * t) * .2 + smoothstep(1.4, 0., abs(d - vPx * .985)) * .1; outCol = vec4(vCol * a * vA, 0.); return; }   // a show's glow
+  if (uSoft > .5) { float t = max(0., 1. - d / vPx), a = t * t * t * .5; outCol = vec4(vCol * a * vA, 0.); return; }                                 // the light around a person
+  float a = smoothstep(vPx + .7, vPx - .7, d); if (a * vA < .02) discard;
+  vec3 c = mix(vCol, vec3(1.), .28 * smoothstep(vPx, 0., length(vAt + vPx * .3))) * mix(1., .86, smoothstep(vPx * .4, vPx, d));
+  outCol = vec4(c * a * vA, a * vA);
 }`;
+const BEND = .11, STEPS = 18;
 const LINE_V = SHARED + `
-layout(location=0) in vec2 corner; layout(location=1) in vec3 a; layout(location=2) in vec3 b; layout(location=3) in float width; layout(location=4) in vec4 tint; layout(location=5) in float boost; layout(location=6) in float born;
-out vec4 vCol; out float vSide, vW, vT; flat out float vLen;
+layout(location=0) in vec2 corner; layout(location=1) in vec3 a; layout(location=2) in vec3 b; layout(location=3) in float width; layout(location=4) in vec4 tint; layout(location=5) in vec4 tint2; layout(location=6) in float boost; layout(location=7) in float born;
+out vec4 vCol; out float vSide, vW, vT; flat out float vLen, vSeed;
+vec3 curve(float t) { vec2 d = b.xy - a.xy; vec3 c = vec3((a.xy + b.xy) * .5 + vec2(-d.y, d.x) * uBend, (a.z + b.z) * .5); return mix(mix(a, c, t), mix(c, b, t), t); }
 void main() {
-  vec3 p = eye(a), q = eye(b); float near = uDist * .02;
-  if ((p.z < near && q.z < near) || born > uYear) { gl_Position = vec4(2., 2., 2., 1.); return; }
-  if (p.z < near) p = mix(p, q, (near - p.z) / (q.z - p.z)); if (q.z < near) q = mix(q, p, (near - q.z) / (p.z - q.z));
-  vec2 s = p.xy * uLens / p.z, t = q.xy * uLens / q.z, dir = t - s; float len = length(dir); dir = len > .001 ? dir / len : vec2(1., 0.);
-  vLen = len / uDpr; vT = corner.x * .5 + .5; vW = width * .5; vSide = corner.y * (vW + 1.);
-  vec3 e = corner.x > 0. ? q : p;
-  float strong = uPaint > .5 && boost > 0. ? .35 + .65 * min(1., abs(log2(boost)) / 1.3) : 1.;
-  vCol = vec4(mix(tint.rgb, heat(boost), uPaint), tint.a * strong * uAlpha * (1. - .9 * fog(e.z)));
+  float near = uDist * .04; vec3 p = eye(a), q = eye(b), e = eye(curve(corner.x)), f = eye(curve(corner.x + .02));
+  if (p.z < near || q.z < near || e.z < near || f.z < near || born > uYear) { gl_Position = vec4(2., 2., 2., 1.); return; }
+  vec2 dir = f.xy / f.z - e.xy / e.z; float len = length(dir); dir = len > 1e-7 ? dir / len : vec2(1., 0.);
+  vSeed = fract(sin(dot(a.xy + b.yx, vec2(12.9898, 78.233))) * 43758.5453);
+  vLen = distance(p.xy / p.z, q.xy / q.z) * uLens / uDpr; vT = corner.x; vW = width * .5; vSide = corner.y * (vW + 1.);
+  float strong = uPaint > .5 && boost > 0. ? .4 + .8 * min(1., abs(log2(boost)) / 1.3) : 1.;
+  vCol = vec4(mix(mix(tint.rgb, tint2.rgb, smoothstep(.1, .9, corner.x)), heat(boost), uPaint), tint.a * strong * uAlpha * (1. - .9 * fog(e.z)));
   gl_Position = place(e, vec2(-dir.y, dir.x) * vSide * uDpr);
 }`;
 const LINE_F = `#version 300 es
-precision highp float; in vec4 vCol; in float vSide, vW, vT; flat in float vLen; uniform float uLong; out vec4 outCol;
-void main() { float end = min(vT, 1. - vT) * vLen, a = vCol.a * mix(1., mix(.09, 1., exp(-end / 130.)), uLong * smoothstep(260., 620., vLen)) * smoothstep(vW + .75, vW - .5, abs(vSide)); if (a < .004) discard; outCol = vec4(vCol.rgb * a, a); }`;
+precision highp float; in vec4 vCol; in float vSide, vW, vT; flat in float vLen, vSeed; uniform float uLong, uTime, uFlow; out vec4 outCol;
+void main() { float end = min(vT, 1. - vT) * vLen, a = vCol.a * mix(1., mix(.1, 1., exp(-end / 150.)), uLong * smoothstep(260., 620., vLen)) * smoothstep(vW + .75, vW - .5, abs(vSide)); float edge = smoothstep(vW + .75, vW - .5, abs(vSide));
+  if (uFlow > 0. && vSeed < uFlow && vLen > 30.) {          // a spark running along the line
+    float at = fract(uTime * (.05 + 70. / (vLen + 260.)) + vSeed * 17.), behind = (at - vT) * vLen;
+    a += edge * vCol.a * 3.2 * (behind > 0. ? exp(-behind / 34.) : exp(behind / 3.)) * smoothstep(0., .08, at) * smoothstep(1., .92, at);
+  }
+  if (a < .003) discard; outCol = vec4(vCol.rgb * a, min(1., a) * .35); }`;
+
+const FULL_V = `#version 300 es
+layout(location=0) in vec2 corner; out vec2 uv; void main() { uv = corner * .5 + .5; gl_Position = vec4(corner, 0., 1.); }`;
+const SHRINK_F = `#version 300 es
+precision highp float; in vec2 uv; uniform sampler2D uMap; uniform vec2 uStep; uniform float uCut; out vec4 outCol;
+void main() {
+  vec3 c = texture(uMap, uv).rgb * 4.; for (int i = 0; i < 4; i++) c += texture(uMap, uv + uStep * vec2(i < 2 ? -1. : 1., i % 2 == 0 ? -1. : 1.)).rgb;
+  c /= 8.; float top = max(c.r, max(c.g, c.b)); outCol = vec4(c * smoothstep(uCut, uCut + .35, top + step(uCut, 0.)), 1.);
+}`;
+const GROW_F = `#version 300 es
+precision highp float; in vec2 uv; uniform sampler2D uMap; uniform vec2 uStep; uniform float uGain; out vec4 outCol;
+void main() {
+  vec3 c = vec3(0.);
+  c += texture(uMap, uv + uStep * vec2(-2., 0.)).rgb + texture(uMap, uv + uStep * vec2(2., 0.)).rgb + texture(uMap, uv + uStep * vec2(0., -2.)).rgb + texture(uMap, uv + uStep * vec2(0., 2.)).rgb;
+  c += 2. * (texture(uMap, uv + uStep).rgb + texture(uMap, uv - uStep).rgb + texture(uMap, uv + uStep * vec2(1., -1.)).rgb + texture(uMap, uv + uStep * vec2(-1., 1.)).rgb);
+  outCol = vec4(c / 12. * uGain, 0.);
+}`;
+const FINAL_F = `#version 300 es
+precision highp float; in vec2 uv; uniform sampler2D uMap, uBloom; uniform float uGain, uDeep; out vec4 outCol;
+void main() {
+  vec2 q = uv - .5; vec3 c = texture(uMap, uv).rgb + texture(uBloom, uv).rgb * uGain;
+  float top = max(c.r, max(c.g, c.b)); if (top > .75) c *= (.75 + .3 * (1. - exp((.75 - top) / .5))) / top;      // too bright keeps its colour instead of burning white
+  c *= 1. - (.25 + .3 * uDeep) * smoothstep(.35, .95, length(q) * 1.25);
+  float grain = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5;   // hides banding in the dark
+  outCol = vec4(c + grain / 160., 1.);
+}`;
 
 export function view({ meta, load, gl: canvas, names, tip, status }) {
   const gl = canvas.getContext("webgl2", { antialias: true, alpha: false, powerPreference: "high-performance" });
   if (!gl) throw new Error("WebGL 2 is off");
   const pen = names.getContext("2d");
   const still = matchMedia("(prefers-reduced-motion: reduce)");
-  const shows = meta.shows.map((show, i) => ({ ...show, i, rgb: colour(i) }));
+  const shows = paintShows(meta.shows.map((show, i) => ({ ...show, i, letters: show.host.split(" ").map(word => word[0]).join("").slice(0, 2) })));
   const api = { onPick: () => {}, shows };
 
   // ---- programs and buffers
-  let nodes, lines, quad, tiles = new Map(), roads, glow = null;
+  let nodes, lines, shrink, widen, final, stars, rings, target = null, clock = 0, orbit = true, quad, strip, plain, tiles = new Map(), roads, glow = null;
   function program(vertex, fragment) {
     const made = gl.createProgram();
     for (const [type, text] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
@@ -80,13 +129,13 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
     for (let i = gl.getProgramParameter(made, gl.ACTIVE_UNIFORMS) - 1; i >= 0; i--) { const name = gl.getActiveUniform(made, i).name; at[name] = gl.getUniformLocation(made, name); }
     return { made, at };
   }
-  // Each batch is one buffer: nodes are 7 numbers, lines 10. The colour is packed into the space of one number.
+  // Each batch is one buffer: nodes are 7 numbers, lines 11. A colour is packed into the space of one number.
   function batch(rows, shape) {
-    const step = shape.reduce((sum, n) => sum + n, 0), data = new Float32Array(rows.length * step), bytes = new Uint8Array(data.buffer), paint = shape.length === 5 ? 4 : 7;
-    rows.forEach((row, i) => row.forEach((value, k) => { if (k === paint) bytes.set(value, (i * step + k) * 4); else data[i * step + k] = value; }));
+    const step = shape.reduce((sum, n) => sum + n, 0), data = new Float32Array(rows.length * step), bytes = new Uint8Array(data.buffer), line = shape.length > 5, paints = line ? [7, 8] : [4];
+    rows.forEach((row, i) => row.forEach((value, k) => { if (paints.includes(k)) bytes.set(value, (i * step + k) * 4); else data[i * step + k] = value; }));
     const vao = gl.createVertexArray(), buffer = gl.createBuffer();
     gl.bindVertexArray(vao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+    gl.bindBuffer(gl.ARRAY_BUFFER, line ? strip : quad);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
@@ -94,17 +143,17 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
     let offset = 0;
     shape.forEach((n, i) => {
       gl.enableVertexAttribArray(i + 1);
-      if (offset === paint) gl.vertexAttribPointer(i + 1, 4, gl.UNSIGNED_BYTE, true, step * 4, offset * 4);
+      if (paints.includes(offset)) gl.vertexAttribPointer(i + 1, 4, gl.UNSIGNED_BYTE, true, step * 4, offset * 4);
       else gl.vertexAttribPointer(i + 1, n, gl.FLOAT, false, step * 4, offset * 4);
       gl.vertexAttribDivisor(i + 1, 1);
       offset += n;
     });
     gl.bindVertexArray(null);
-    return { vao, buffer, count: rows.length };
+    return { vao, buffer, count: rows.length, corners: line ? STEPS * 2 + 2 : 4 };
   }
-  const NODE = [3, 1, 1, 1, 1], LINE = [3, 3, 1, 1, 1, 1];
+  const NODE = [3, 1, 1, 1, 1], LINE = [3, 3, 1, 1, 1, 1, 1];
   const drop = made => { if (made) { gl.deleteVertexArray(made.vao); gl.deleteBuffer(made.buffer); } };
-  const showSize = show => 7 + 1.5 * Math.sqrt(Math.sqrt(show.people + 1)) * 1.6;
+  const showSize = show => 12 + 2.7 * Math.sqrt(Math.sqrt(show.people + 1));
   const roadList = (() => {                                 // each show's strongest ties, so far out it's a map and not a hairball
     const by = new Map(shows.map(show => [show.p, show])), count = new Map(), out = [];
     for (const [a, b, shared, together] of [...meta.roads].sort((x, y) => y[2] + 3 * y[3] - x[2] - 3 * x[3])) {
@@ -117,22 +166,105 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
   })();
   function build() {
     nodes = program(NODE_V, NODE_F); lines = program(LINE_V, LINE_F);
+    shrink = program(FULL_V, SHRINK_F); widen = program(FULL_V, GROW_F); final = program(FULL_V, FINAL_F); target = null;
     quad = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, quad);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    plain = gl.createVertexArray();
+    gl.bindVertexArray(plain);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.bindVertexArray(null);
+    strip = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, strip);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(Array.from({ length: STEPS + 1 }, (_, i) => [i / STEPS, -1, i / STEPS, 1]).flat()), gl.STATIC_DRAW);
     const most = Math.max(...roadList.map(road => road.shared + 3 * road.together), 1);
-    roads = batch(roadList.map(r => [...r.p, ...r.q, 1 + 5 * Math.sqrt((r.shared + 3 * r.together) / most), [...r.a.rgb.map((v, i) => (v + r.b.rgb[i]) / 2), 85], 0, 0]), LINE);
+    roads = batch(roadList.map(r => [...r.p, ...r.q, 1 + 3.4 * Math.sqrt((r.shared + 3 * r.together) / most), [...r.a.rgb, 120], [...r.b.rgb, 0], 0, 0]), LINE);
     tiles = new Map();
+    let seed = 7;
+    const chance = () => (seed = seed * 16807 % 2147483647) / 2147483647, middle = [meta.left + meta.side / 2, meta.top + meta.side / 2];
+    stars = batch(Array.from({ length: 1400 }, () => {
+      const up = chance() * 2 - 1, turn = chance() * 6.283, far = meta.side * (1.7 + 1.6 * chance()), flat = Math.sqrt(1 - up * up), light = 90 + 150 * chance() ** 3;
+      return [middle[0] + far * flat * Math.cos(turn), middle[1] + far * flat * Math.sin(turn), far * up, 2 + 4 * chance() ** 6, [light * .86, light * .92, light, 255], 0, 0];
+    }), NODE);
+    rings = batch(shows.filter(s => s.p >= 0).flatMap((s, n) => [0, 1, 2].flatMap(ring => {      // three tilted circles, like a gyroscope
+      const tilt = [.2, 1.25, 2.2][ring] + n, lean = [.35, 1.15, 1.35][ring], R = s.r * 1.1, around = 72;
+      const at = i => { const t = i / around * 6.2832, x = Math.cos(t) * R, y = Math.sin(t) * R; return [s.at[0] + x * Math.cos(tilt) - y * Math.cos(lean) * Math.sin(tilt), s.at[1] + x * Math.sin(tilt) + y * Math.cos(lean) * Math.cos(tilt), s.at[2] + y * Math.sin(lean)]; };
+      return Array.from({ length: around }, (_, i) => [...at(i), ...at(i + 1), 1.1, [...s.rgb, ring ? 34 : 80], [...s.rgb, 0], 0, 0]);
+    })), LINE);
+  }
+  // The picture is drawn off screen, its bright parts are shrunk, blurred and added back, and that goes on the page.
+  function surface(w, h, multi) {
+    const float = !!gl.getExtension("EXT_color_buffer_float") && !!gl.getExtension("OES_texture_float_linear"), kind = float ? gl.RGBA16F : gl.RGBA8, frame = gl.createFramebuffer(), map = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, map);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, kind, w, h);
+    for (const [name, value] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, name, value);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, map, 0);
+    const made = { frame, map, w, h, buffers: [] };
+    if (multi) {
+      made.sharp = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, made.sharp);
+      const samples = Math.min(4, ...(gl.getInternalformatParameter(gl.RENDERBUFFER, kind, gl.SAMPLES) ?? [0]).slice(0, 1));
+      for (const [format, slot] of [[kind, gl.COLOR_ATTACHMENT0], [gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT]]) {
+        const buffer = gl.createRenderbuffer();
+        gl.bindRenderbuffer(gl.RENDERBUFFER, buffer);
+        gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, format, w, h);
+        gl.framebufferRenderbuffer(gl.FRAMEBUFFER, slot, gl.RENDERBUFFER, buffer);
+        made.buffers.push(buffer);
+      }
+    }
+    return made;
+  }
+  function targets() {
+    if (target?.[0].w === canvas.width && target[0].h === canvas.height) return;
+    for (const old of target ?? []) { gl.deleteFramebuffer(old.frame); gl.deleteTexture(old.map); if (old.sharp) gl.deleteFramebuffer(old.sharp); old.buffers.forEach(b => gl.deleteRenderbuffer(b)); }
+    target = [surface(canvas.width, canvas.height, true)];
+    for (let i = 1; i <= 5; i++) target.push(surface(Math.max(2, canvas.width >> i), Math.max(2, canvas.height >> i)));
+  }
+  function finish() {
+    const [main] = target;
+    gl.disable(gl.DEPTH_TEST);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, main.sharp);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, main.frame);
+    gl.blitFramebuffer(0, 0, main.w, main.h, 0, 0, main.w, main.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]);
+    gl.bindVertexArray(plain);
+    const pass = (kind, from, to, set) => {
+      gl.useProgram(kind.made);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, to?.frame ?? null);
+      gl.viewport(0, 0, to?.w ?? canvas.width, to?.h ?? canvas.height);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, from.map);
+      gl.uniform1i(kind.at.uMap, 0);
+      set(kind.at);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    };
+    gl.disable(gl.BLEND);
+    for (let i = 1; i < target.length; i++) pass(shrink, target[i - 1], target[i], at => { gl.uniform2f(at.uStep, 1 / target[i - 1].w, 1 / target[i - 1].h); gl.uniform1f(at.uCut, i === 1 ? .35 : 0); });
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    for (let i = target.length - 1; i > 1; i--) pass(widen, target[i], target[i - 1], at => { gl.uniform2f(at.uStep, .5 / target[i].w, .5 / target[i].h); gl.uniform1f(at.uGain, .85); });
+    gl.disable(gl.BLEND);
+    pass(final, main, null, at => {
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, target[1].map);
+      gl.uniform1i(at.uBloom, 1);
+      gl.uniform1f(at.uGain, .2 - .05 * cam.deep);
+      gl.uniform1f(at.uDeep, cam.deep);
+    });
+    gl.bindVertexArray(null);
   }
 
   // ---- camera
   const cam = { x: meta.left + meta.side / 2, y: meta.top + meta.side / 2, z: 0, dist: meta.side * 1.6, yaw: 0, pitch: 0, deep: 0 };
-  let W = 1, H = 1, dpr = 1, lens = 1, eye, right, down, fwd, is3 = false, paint = 0, limit = meta.years[1], fine = 260, dirty = true, chosen = null, flight = null, grow = 1;
+  let W = 1, H = 1, dpr = 1, lens = 1, flatLens = 1, dist = 1, eye, right, down, fwd, is3 = false, paint = 0, limit = meta.years[1], fine = 260, dirty = true, chosen = null, flight = null, grow = 1;
   function aim() {
     const c = Math.cos(cam.yaw), s = Math.sin(cam.yaw), cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
     right = [c, s, 0]; down = [-s * cp, c * cp, sp]; fwd = [s * sp, -c * sp, cp];
-    eye = [cam.x - fwd[0] * cam.dist, cam.y - fwd[1] * cam.dist, cam.z * cam.deep - fwd[2] * cam.dist];
-    lens = H / 2 / Math.tan(FOV / 2);
+        const wide = 1 - .42 * cam.deep;                       // a wider lens from closer in, so 3D has real depth and the middle keeps its size
+    flatLens = H / 2 / Math.tan(FOV / 2); lens = flatLens * wide; dist = cam.dist * wide;
+    eye = [cam.x - fwd[0] * dist, cam.y - fwd[1] * dist, cam.z * cam.deep - fwd[2] * dist];
   }
   const free = () => {                                      // the part of the window the side panel doesn't cover
     const folded = document.body.classList.contains("folded"), phone = innerWidth <= 860;
@@ -151,10 +283,10 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
     const u = (sx - mid.x) / lens, v = (sy - mid.y) / lens, ray = fwd.map((f, i) => f + right[i] * u + down[i] * v);
     if (Math.abs(ray[2]) < .15) return null;
     const t = (cam.z * cam.deep - eye[2]) / ray[2];
-    return t > 0 && t < cam.dist * 6 ? [eye[0] + ray[0] * t, eye[1] + ray[1] * t] : null;
+    return t > 0 && t < dist * 6 ? [eye[0] + ray[0] * t, eye[1] + ray[1] * t] : null;
   }
-  const fit = () => { const room = free(); return meta.side * (H / 2 / Math.tan(FOV / 2)) / Math.min(room.w, room.h) * 1.02; };
-  const range = () => [9, fit() * 1.8];
+  const fit = () => { const room = free(); return Math.max((meta.w + 60) / room.w, (meta.h + 60) / room.h) * (H / 2 / Math.tan(FOV / 2)); };
+  const range = () => [22, fit() * 1.25];
   const touch = () => { dirty = true; };
   function zoom(by, sx = mid.x, sy = mid.y) {
     flight = null;
@@ -173,7 +305,7 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
   function hold() { cam.x = clamp(cam.x, meta.left, meta.left + meta.side); cam.y = clamp(cam.y, meta.top, meta.top + meta.side); }
   function slide(dx, dy) {                                   // pixels
     flight = null;
-    const k = cam.dist / lens, tilt = 1 / Math.max(.35, Math.abs(Math.cos(cam.pitch))) * (Math.cos(cam.pitch) < 0 ? -1 : 1), c = Math.cos(cam.yaw), s = Math.sin(cam.yaw);
+    const k = dist / lens, tilt = 1 / Math.max(.35, Math.abs(Math.cos(cam.pitch))) * (Math.cos(cam.pitch) < 0 ? -1 : 1), c = Math.cos(cam.yaw), s = Math.sin(cam.yaw);
     cam.x -= (dx * c - dy * tilt * s) * k; cam.y -= (dx * s + dy * tilt * c) * k;
     hold(); touch();
   }
@@ -208,7 +340,7 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
     return {
       name, kids, heights, people, links, used: stamp, alpha: 0,
       nodes: batch(people.map(p => [...p.p, p.size, [...shows[p.home].rgb, 255], p.boost, p.born]), NODE),
-      lines: batch(links.map(l => [...l.p, ...l.q, .8 + .75 * Math.log2(l.n), [...shows[l.home].rgb, Math.min(190, 62 + 34 * Math.log2(l.n))], l.boost, l.born]), LINE),
+      lines: batch(links.map(l => [...l.p, ...l.q, .8 + .75 * Math.log2(l.n), [...shows[l.a.home].rgb, Math.min(170, 54 + 32 * Math.log2(l.n))], [...shows[l.home].rgb, 0], l.boost, l.born]), LINE),
     };
   }
   function want(name) {
@@ -235,7 +367,7 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
         const cx = meta.left + (x + .5) * side - eye[0], cy = meta.top + (y + .5) * side - eye[1], cz = (low + high) / 2 * cam.deep - eye[2];
         const r = Math.hypot(side * .71, (high - low) / 2 * cam.deep), depth = cx * fwd[0] + cy * fwd[1] + cz * fwd[2];
         if (depth < -r) continue;
-        const near = Math.max(depth - Math.min(r, side) * .5 * cam.deep, cam.dist * .3), px = side * lens / near;
+        const near = Math.max(depth - Math.min(r, side) * .5 * cam.deep, dist * .3), px = side * lens / near;
         if (px < fine) continue;
         const sx = cx * right[0] + cy * right[1] + cz * right[2], sy = cx * down[0] + cy * down[1] + cz * down[2];
         if (sides.some(([ax, ay, az]) => sx * ax + sy * ay + depth * az < -r)) continue;
@@ -258,58 +390,80 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
     const room = free();
     mid.x = W / 2 + room.x; mid.y = H / 2 + room.y;
     choose();
+    targets();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target[0].sharp);
     gl.viewport(0, 0, canvas.width, canvas.height);
-    gl.clearColor(PAPER[0] / 255, PAPER[1] / 255, PAPER[2] / 255, 1);
+    gl.clearColor(NIGHT[0] / 255, NIGHT[1] / 255, NIGHT[2] / 255, 1);
     gl.depthMask(true);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    const far = smooth(.34, .75, cam.dist / fit()), quiet = chosen ? .2 : 1;
+    const far = smooth(.34, .75, cam.dist / fit()), quiet = chosen ? .1 : 1;
     grow = 1 - .42 * far;
     const use = kind => {
       gl.useProgram(kind.made);
       const at = kind.at;
       gl.uniform3fv(at.uCam, eye); gl.uniform3fv(at.uRight, right); gl.uniform3fv(at.uDown, down); gl.uniform3fv(at.uFwd, fwd);
       gl.uniform2f(at.uHalf, canvas.width / 2, canvas.height / 2);
-      gl.uniform1f(at.uLens, lens * dpr); gl.uniform1f(at.uDeep, cam.deep); gl.uniform1f(at.uDist, cam.dist); gl.uniform1f(at.uYear, limit); gl.uniform1f(at.uPaint, paint); gl.uniform1f(at.uDpr, dpr); gl.uniform1f(at.uFog, cam.deep);
+      gl.uniform1f(at.uLens, lens * dpr); gl.uniform1f(at.uDeep, cam.deep); gl.uniform1f(at.uDist, dist); gl.uniform1f(at.uYear, limit); gl.uniform1f(at.uPaint, paint); gl.uniform1f(at.uDpr, dpr); gl.uniform1f(at.uFog, cam.deep);
       gl.uniform2f(at.uMid, room.x * dpr, room.y * dpr);
-      gl.uniform1f(at.uAlpha, 1); gl.uniform1f(at.uSize, grow); gl.uniform1f(at.uLong, 1);
+      gl.uniform1f(at.uAlpha, 1); gl.uniform1f(at.uSize, grow); gl.uniform1f(at.uGrow, 1); gl.uniform1f(at.uLong, 1); gl.uniform1f(at.uTime, clock); gl.uniform1f(at.uFlow, 0); gl.uniform1f(at.uBend, BEND);
       return at;
     };
-    const put = (made, at, alpha) => { if (!made?.count || alpha < .01) return; gl.uniform1f(at.uAlpha, alpha); gl.bindVertexArray(made.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, made.count); };
+    const put = (made, at, alpha) => { if (!made?.count || alpha < .01) return; gl.uniform1f(at.uAlpha, alpha); gl.bindVertexArray(made.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, made.corners, made.count); };
 
-    // each show's territory
+    if (cam.deep > .02) { const at = use(nodes); gl.disable(gl.DEPTH_TEST); gl.uniform1f(at.uFog, 0); gl.uniform1f(at.uPaint, 0); gl.uniform1f(at.uSize, 1); put(stars, at, cam.deep); }
+    // each show's glow, then the light around people, both added on top of the dark
     drop(discs);
     let at = use(nodes);
-    gl.uniform1f(at.uSoft, 1);
     gl.disable(gl.DEPTH_TEST);
-    discs = batch(shows.filter(s => s.p >= 0).map(s => { const deep = project(s.at)[2]; return deep < cam.dist * .05 ? [0, 0, 0, 0, [0, 0, 0, 0], 0, 1e5] : [...s.at, s.r * 1.06 * lens / deep / clamp(cam.dist / deep, .35, 2.4) / grow, [...s.rgb, 255], 0, 0]; }), NODE);
+    gl.uniform1f(at.uSoft, 2);
+    discs = batch(shows.filter(s => s.p >= 0).map(s => { const deep = project(s.at)[2]; return deep < dist * .05 ? [0, 0, 0, 0, [0, 0, 0, 0], 0, 1e5] : [...s.at, s.r * 1.12 * lens / deep / clamp(dist / deep, .3, 3.2) / grow, [...s.rgb, 255], 0, 0]; }), NODE);
     gl.uniform1f(at.uPaint, 0);
-    put(discs, at, .45 + .55 * far);
-    gl.uniform1f(at.uSoft, 0);
+    put(discs, at, chosen ? .4 : .55 + .45 * far);
+    const halos = () => {
+      const at = use(nodes);
+      gl.uniform1f(at.uSoft, 1);
+      gl.uniform1f(at.uGrow, 3.4);
+      for (const tile of shown) put(tile.nodes, at, tile.alpha * (chosen ? .12 : .8 - .35 * cam.deep));
+      if (glow) put(glow.nodes, at, .9);
+    };
 
     const linesAll = () => {
       const at = use(lines);
-      gl.uniform1f(at.uLong, 0); put(roads, at, far * quiet * (limit < meta.years[1] ? .35 : 1)); gl.uniform1f(at.uLong, 1);
-      for (const tile of shown) put(tile.lines, at, tile.alpha * quiet * (1 - .72 * far));
-      if (glow) { gl.disable(gl.DEPTH_TEST); gl.uniform1f(at.uLong, glow.links.length > 40 ? .6 : 0); put(glow.lines, at, 1); }
+      gl.uniform1f(at.uLong, 0);
+      if (cam.deep > .02) { gl.uniform1f(at.uPaint, 0); gl.uniform1f(at.uBend, 0); put(rings, at, cam.deep * (chosen ? .35 : 1)); gl.uniform1f(at.uBend, BEND); gl.uniform1f(at.uPaint, paint); }
+      gl.uniform1f(at.uFlow, still.matches ? 0 : 1); put(roads, at, far * quiet * (limit < meta.years[1] ? .35 : 1)); gl.uniform1f(at.uLong, 1);
+      gl.uniform1f(at.uFlow, still.matches ? 0 : .3 * cam.deep);
+      for (const tile of shown) put(tile.lines, at, tile.alpha * quiet * (1 - .72 * far) * (1 - .4 * cam.deep));
+      if (glow) { gl.disable(gl.DEPTH_TEST); gl.uniform1f(at.uFlow, still.matches ? 0 : glow.links.length > 60 ? .25 : 1); gl.uniform1f(at.uLong, glow.links.length > 40 ? .6 : 0); put(glow.lines, at, 1); }
     };
     const nodesAll = () => {
       const at = use(nodes);
       gl.uniform1f(at.uSoft, 0);
-      for (let i = shown.length - 1; i >= 0; i--) put(shown[i].nodes, at, shown[i].alpha * (chosen ? .3 : 1));
+      for (let i = shown.length - 1; i >= 0; i--) {
+        const alpha = shown[i].alpha * (chosen ? .22 : 1);
+        gl.depthMask(alpha > .6);                            // faint people don't hide the lines behind them
+        put(shown[i].nodes, at, alpha);
+      }
+      gl.depthMask(true);
       if (glow) put(glow.nodes, at, 1);
     };
     if (cam.deep > .02) {
       gl.enable(gl.DEPTH_TEST);
       gl.depthFunc(gl.LEQUAL);
+      gl.depthMask(false);
+      halos();
+      gl.depthMask(true);
+      gl.enable(gl.DEPTH_TEST);
       nodesAll();
       gl.depthMask(false);
       linesAll();
       gl.depthMask(true);
       if (glow) { gl.disable(gl.DEPTH_TEST); const at = use(nodes); put(glow.nodes, at, 1); }
-    } else { linesAll(); nodesAll(); }
+    } else { linesAll(); halos(); nodesAll(); }
     gl.bindVertexArray(null);
+    finish();
     label(far);
     const seen = shown.reduce((sum, tile) => sum + (tile.alpha > .05 ? tile.people.length : 0), 0);
     status.textContent = `Drawing ${seen.toLocaleString("en-CA")} of ${meta.people.toLocaleString("en-CA")} people`;
@@ -334,25 +488,36 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
     for (const [person, alpha, strong] of pass) {
       if (drawn >= most || ++tries > 1400) break;
       const [x, y, deep] = project(person.p);
-      if (deep < cam.dist * .05 || x < -40 || x > W + 40 || y < 0 || y > H + 10) continue;
-      const host = person.host, scale = clamp(cam.dist / deep, .35, 2.4), size = host ? 13.5 + Math.min(9, Math.sqrt(host.people) * .42) : strong ? 13 : 12;
-      const font = host ? `600 ${size}px Georgia, serif` : `${strong ? 650 : 500} ${size}px system-ui, sans-serif`;
+      if (deep < dist * .05 || x < -40 || x > W + 40 || y < 0 || y > H + 10) continue;
+      const host = person.host, scale = clamp(dist / deep, .3, 3.2), size = host ? 13 + Math.min(6, Math.sqrt(host.people) * .24) : strong ? 13 : 12;
+      const font = host ? `600 ${size}px Geist, system-ui, sans-serif` : `${strong ? 600 : 450} ${size}px Geist, system-ui, sans-serif`;
       pen.font = font;
       if (!person.width) person.width = pen.measureText(person.name).width;
-      const w = person.width, r = person.size * scale * grow, left = host ? x - w / 2 : x + r + 4, top = host ? y + r + size * .75 : y;
+      const w = person.width, r = person.size * scale * grow, left = host ? x - w / 2 : x + r + 4, top = host ? y + r + size * .85 : y;
       const x0 = Math.floor((left - 3) / 14), x1 = Math.floor((left + w + 3) / 14), y0 = Math.floor((top - size * .6) / 9), y1 = Math.floor((top + size * .6) / 9);
       let clear = true;
       for (let i = x0; clear && i <= x1; i++) for (let j = y0; j <= y1; j++) if (grid.has(i * 4096 + j)) { clear = false; break; }
       if (!clear) continue;
       for (let i = x0; i <= x1; i++) for (let j = y0; j <= y1; j++) grid.add(i * 4096 + j);
-      pen.globalAlpha = alpha * (cam.deep > .5 ? clamp(1.5 - deep / cam.dist * .42, .12, 1) : 1);
-      pen.lineWidth = 3.5;
-      pen.strokeStyle = "#f7f5ee";
-      pen.fillStyle = "#1b2822";
+      pen.globalAlpha = alpha * (cam.deep > .5 ? clamp(1.5 - deep / dist * .42, .12, 1) : 1);
+      pen.lineWidth = 4;
+      pen.strokeStyle = "rgba(9, 11, 16, .82)";
+      pen.fillStyle = host || strong ? "#ffffff" : "#c9cfda";
       pen.strokeText(person.name, left, top);
       pen.fillText(person.name, left, top);
       drawn++;
     }
+    // initials on the shows
+    pen.textAlign = "center";
+    pen.fillStyle = "#0b0d13";
+    for (const show of shows) {
+      const [x, y, deep] = project(show.at), size = showSize(show) * grow * clamp(dist / deep, .3, 3.2);
+      if (show.p < 0 || size < 9 || deep < dist * .05 || x < -30 || x > W + 30 || y < -30 || y > H + 30) continue;
+      pen.globalAlpha = chosen && !glow.people.some(p => p.id === show.p) ? .25 : 1;
+      pen.font = `700 ${size * .82}px Geist, system-ui, sans-serif`;
+      pen.fillText(show.letters, x, y + size * .04);
+    }
+    pen.textAlign = "left";
     pen.globalAlpha = 1;
   }
 
@@ -362,8 +527,8 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
     const test = person => {
       if (person.born > limit) return;
       const [x, y, deep] = project(person.p);
-      if (deep < cam.dist * .05) return;
-      const d = Math.hypot(x - sx, y - sy) - person.size * grow * clamp(cam.dist / deep, .35, 2.4);
+      if (deep < dist * .05) return;
+      const d = Math.hypot(x - sx, y - sy) - person.size * grow * clamp(dist / deep, .3, 3.2);
       if (d < score - (d < 0 ? 0 : .01) && (d >= 0 || !best || deep < best.deep || score >= 0)) { score = Math.max(d, -1); best = { person, p: person.p, deep }; }
     };
     if (glow) glow.people.forEach(test);
@@ -374,11 +539,16 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
     let best = null, score = reach;
     const test = link => {
       if (link.born > limit) return;
-      let [ax, ay, ad] = project(link.p);
-      const [bx, by, bd] = project(link.q);
-      if (ad < cam.dist * .05 || bd < cam.dist * .05) return;
-      const dx = bx - ax, dy = by - ay, t = clamp(((sx - ax) * dx + (sy - ay) * dy) / (dx * dx + dy * dy || 1), 0, 1), d = Math.hypot(ax + dx * t - sx, ay + dy * t - sy);
-      if (d < score) { score = d; best = link; }
+      const { p, q } = link, wx = q[0] - p[0], wy = q[1] - p[1], c = [(p[0] + q[0]) / 2 - wy * BEND, (p[1] + q[1]) / 2 + wx * BEND, (p[2] + q[2]) / 2];
+      let [ax, ay, ad] = project(p);
+      const [bx, by, bd] = project(q), slack = Math.hypot(bx - ax, by - ay) * .12 + score;
+      if (ad < dist * .05 || bd < dist * .05 || sx < Math.min(ax, bx) - slack || sx > Math.max(ax, bx) + slack || sy < Math.min(ay, by) - slack || sy > Math.max(ay, by) + slack) return;
+      for (let i = 1; i <= 10; i++) {                        // ten short straight pieces are close enough to the curve
+        const t = i / 10, u = 1 - t, [x, y] = project(p.map((v, k) => u * u * v + 2 * u * t * c[k] + t * t * q[k]));
+        const dx = x - ax, dy = y - ay, s = clamp(((sx - ax) * dx + (sy - ay) * dy) / (dx * dx + dy * dy || 1), 0, 1), d = Math.hypot(ax + dx * s - sx, ay + dy * s - sy);
+        if (d < score) { score = d; best = link; }
+        ax = x; ay = y;
+      }
     };
     if (glow) glow.links.forEach(test);
     if (best) return best;
@@ -468,9 +638,11 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
     last = now;
     if (keys.size) { let x = 0, y = 0; for (const code of keys) { x += MOVE[code][0]; y += MOVE[code][1]; } if (x || y) slide(x * gap * .95, y * gap * .95); }
     glide(now);
+    const alive = !still.matches && !document.hidden && (is3 || chosen);
+    if (alive) { clock = (clock + gap / 1000) % 3600; dirty = true; if (is3 && orbit && !flight && !down_.size && !keys.size && !over) cam.yaw += gap * .00006; }
     if (pending && !down_.size) { if (dirty) aim(); hover(...pending); pending = null; }
     if (dirty && !gl.isContextLost()) { dirty = false; draw(); }
-    if (dirty || keys.size || flight || pending) requestAnimationFrame(frame); else running = false;
+    if (dirty || alive || keys.size || flight || pending) requestAnimationFrame(frame); else running = false;
   }
   function wake() { if (!running) { running = true; last = performance.now(); requestAnimationFrame(frame); } }
   const mark = touch;
@@ -483,32 +655,42 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
     aim(); mark(); wake();
   }
   addEventListener("resize", size);
+  document.addEventListener("visibilitychange", () => { mark(); wake(); });
   canvas.addEventListener("webglcontextlost", event => event.preventDefault());
-  canvas.addEventListener("webglcontextrestored", () => { build(); discs = null; const was = chosen; chosen = glow = null; if (was) api.light(...was); mark(); wake(); });
+  canvas.addEventListener("webglcontextrestored", () => { build(); discs = null; target = null; const was = chosen; chosen = glow = null; if (was) api.light(...was); mark(); wake(); });
   build();
   size();
   cam.dist = fit();
   aim();
 
   // ---- what the panel and buttons call
-  const reach = r => r * 2.3 * lens / Math.min(free().w, free().h);
+  const reach = r => r * 2.3 * flatLens / Math.min(free().w, free().h);
   Object.assign(api, {
     cam, lit: () => glow, redraw: draw, project: p => { aim(); return [...project(p)]; }, tiles: () => shown,
     room() { mark(); wake(); },
     sees(p) { aim(); const [x, y] = project(p), room = free(); return Math.abs(x - mid.x) < room.w / 2 - 20 && Math.abs(y - mid.y) < room.h / 2 - 40; },
-    deep(on) { is3 = on; aim(); if (on) cam.z = nearest(mid.x, mid.y, 260)?.p[2] ?? 0; fly(on ? { deep: 1, pitch: .95, yaw: cam.yaw || .35 } : { deep: 0, pitch: 0, yaw: 0 }, 1100); wake(); },
+    deep(on) { is3 = on; aim(); if (on) cam.z = nearest(mid.x, mid.y, 260)?.p[2] ?? 0; const wide = cam.dist > fit() * .7; if (on && wide) cam.z = 0; fly(on ? { deep: 1, ...(wide ? { x: meta.left + meta.side / 2, y: meta.top + meta.side / 2, z: 0, dist: fit() * 1.22 } : {}), pitch: .8, yaw: cam.yaw || .35 } : { deep: 0, pitch: 0, yaw: 0 }, 1100); wake(); },
     paint(which) { paint = which; mark(); wake(); },
     year(value) { limit = value; mark(); wake(); },
     detail(value) { fine = 420 - 320 * value; mark(); wake(); },
-    home() { fly({ x: meta.left + meta.side / 2, y: meta.top + meta.side / 2, z: 0, dist: fit() }); wake(); },
+    /** The opening shot: one show, close enough to see its guests, with its neighbours at the edges. */
+    open(name) {
+      const show = shows.find(s => s.host === name) ?? shows.reduce((a, b) => a.r > b.r ? a : b), dist = clamp(reach(show.r * 1.12), ...range());
+      Object.assign(cam, { x: show.at[0], y: show.at[1], z: show.at[2], dist: still.matches ? dist : Math.min(dist * 1.7, range()[1]) });
+      fly({ dist }, 1800);
+      wake();
+    },
+    orbit(on) { orbit = on; mark(); wake(); },
+    zoom(by) { flight = null; fly({ dist: clamp(cam.dist * by, ...range()) }, 280); wake(); },
+    home() { fly({ x: meta.left + meta.side / 2, y: meta.top + meta.side / 2, z: 0, dist: fit() * (is3 ? 1.22 : 1) }); wake(); },
     /** Lights up a person or a pair. people: [id, name, p, home, count]; links: [index a, index b, n, boost] */
     light(people, links, frameIt) {
       if (glow) { drop(glow.nodes); drop(glow.lines); }
       chosen = [people, links];
       const made = people.map(([id, name, p, home, count]) => { const host = shows.find(show => show.p === id); return { id, name, p, home, count, host, on: 1, boost: 0, born: 0, width: 0, size: host ? showSize(host) : 4 + 1.5 * Math.log2(count || 1) }; });
-      const ties = links.map(([a, b, n, boost]) => ({ a: made[a], id: made[b].id, name: made[b].name, p: made[a].p, q: made[b].p, n, boost, home: made[b].host ? made[b].home : made[a].home, born: 0 }));
+      const ties = links.map(([a, b, n, boost]) => ({ a: made[a], id: made[b].id, name: made[b].name, p: made[a].p, q: made[b].p, n, boost, home: made[b].home, born: 0 }));
       made[0].size += 3;
-      glow = { people: made, links: ties, nodes: batch(made.map(m => [...m.p, m.size, [...shows[m.home].rgb, 255], m.boost, 0]), NODE), lines: batch(ties.map(l => [...l.p, ...l.q, 1.3 + Math.log2(l.n), [...shows[l.home].rgb, 170], l.boost, 0]), LINE) };
+      glow = { people: made, links: ties, nodes: batch(made.map(m => [...m.p, m.size, [...shows[m.home].rgb, 255], m.boost, 0]), NODE), lines: batch(ties.map(l => [...l.p, ...l.q, 1.3 + Math.log2(l.n), [...shows[l.a.home].rgb, 175], [...shows[l.home].rgb, 0], l.boost, 0]), LINE) };
       if (frameIt) {
         const box = made.slice(0, frameIt === "pair" ? 2 : 40), xs = box.map(m => m.p[0]), ys = box.map(m => m.p[1]);
         let r, x, y, z = made[0].p[2];
