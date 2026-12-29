@@ -4,10 +4,10 @@ permissions: {contents: read}
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: '3.13'}
-      - run: pip install -q yt-dlp scrapetube innertube
+      - run: pip install -q yt-dlp
       - run: python -u collector/probe.py
