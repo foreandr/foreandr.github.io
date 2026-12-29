@@ -8,6 +8,7 @@ const Feeds=(()=>{
   horizons:['NASA JPL Horizons','https://ssd.jpl.nasa.gov/horizons/','Spacecraft positions, saved once a day at weekly steps and joined with a smooth curve.'],
   cad:['NASA JPL close approaches','https://cneos.jpl.nasa.gov/ca/','Known asteroids passing within 20 Moon distances in the next 60 days. New ones are found all the time.'],
   jpl:['NASA JPL Small-Body Database','https://ssd.jpl.nasa.gov/tools/sbdb_query.html','The 3,200 brightest, on simple orbits. Fine for a map, not for pointing a telescope.'],
+  exo:['NASA Exoplanet Archive','https://exoplanetarchive.ipac.caltech.edu/','Confirmed planets of other stars. Copied on 29 December 2026.'],
   hyg:['HYG star catalogue','https://github.com/astronexus/HYG-Database','Distances to far stars can be off by a lot. CC BY-SA.'],
   city:['City of Toronto Open Data','https://open.toronto.ca/','Permits, development applications, rental registrations and food inspections, joined by address once a week. Some records sit on the wrong address. Names of people are left out.'],
   nominatim:['OpenStreetMap Nominatim','https://nominatim.org/','Names and addresses, mapped by volunteers.'],

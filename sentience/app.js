@@ -68,7 +68,9 @@ const map=new maplibregl.Map({container:'map',attributionControl:false,minZoom:-
    {id:'build-flat',type:'fill',source:'osm','source-layer':'building',minzoom:14.4,filter:['<',['coalesce',['get','render_height'],0],14],paint:{'fill-antialias':false,'fill-color':'#dcd6c6'}},
    {id:'build',type:'fill-extrusion',source:'osm','source-layer':'building',minzoom:14,filter:['any',['>=',['coalesce',['get','render_height'],0],14],['>=',['zoom'],16]],paint:{'fill-extrusion-color':['interpolate',['linear'],['coalesce',['get','render_height'],5],0,'#e2dccd',60,'#c9c6b6',250,'#8fa79d'],'fill-extrusion-height':['coalesce',['get','render_height'],5],'fill-extrusion-base':['coalesce',['get','render_min_height'],0]}},
    {id:'picked',type:'fill-extrusion',source:'picked',minzoom:12,paint:{'fill-extrusion-color':'#e07a2f','fill-extrusion-height':['+',['get','h'],.6],'fill-extrusion-base':['get','b']}},
-   {id:'street-name',type:'symbol',source:'osm','source-layer':'transportation_name',minzoom:13.5,layout:{'symbol-placement':'line','text-field':['get','name'],'text-font':['Noto Sans Regular'],'text-size':12},paint:{'text-color':'#4e5a50','text-halo-color':'#fffdf6','text-halo-width':1.4}}
+   {id:'street-name',type:'symbol',source:'osm','source-layer':'transportation_name',minzoom:13.5,layout:{'symbol-placement':'line','text-field':['get','name'],'text-font':['Noto Sans Regular'],'text-size':12},paint:{'text-color':'#4e5a50','text-halo-color':'#fffdf6','text-halo-width':1.4}},
+   {id:'place-name',type:'symbol',source:'osm','source-layer':'poi',minzoom:15,filter:['all',['has','name'],['<=',['coalesce',['get','rank'],99],['step',['zoom'],14,16,40,17,400]]],layout:{'text-field':['get','name'],'text-font':['Noto Sans Regular'],'text-size':11.5,'text-max-width':8,'symbol-sort-key':['coalesce',['get','rank'],99],'text-padding':4},paint:{'text-color':'#7a3f12','text-halo-color':'#fffdf6','text-halo-width':1.5}},
+   {id:'house-number',type:'symbol',source:'osm','source-layer':'housenumber',minzoom:16.6,layout:{'text-field':['get','housenumber'],'text-font':['Noto Sans Regular'],'text-size':10.5,'text-padding':3},paint:{'text-color':'#59645c','text-halo-color':'#fffdf6','text-halo-width':1.2}}
   ]}});
 map.scrollZoom.setWheelZoomRate(1/110);map.scrollZoom.setZoomRate(1/60);map.dragRotate.enable();map.touchZoomRotate.enable();map.keyboard.enable();
 const circ=lat=>40030e3*Math.cos(lat*D2R);
@@ -92,10 +94,10 @@ async function fly(c,km,o={}){
 
 /* ---- state ---- */
 const S={b:BANDS[0],pick:null,metric:'NY.GDP.PCAP.CD',year:null,ind:null,crime:'AUTOTHEFT',crimeYear:2025,play:null};
-const ON={stars:1,starnames:1,orbits:1,craft:1,rocks:1,stations:1,'gps-ops':1,geo:1,visual:1,starlink:1,night:1,quakes:1,events:1,alerts:0,planes:1,radar:0,ttc:1,bikes:0,calls:0,hoods:1,wiki:1};
+const ON={stars:1,starnames:1,hz:1,orbits:1,craft:1,rocks:1,stations:1,'gps-ops':1,geo:1,visual:1,starlink:1,night:1,quakes:1,events:1,alerts:0,planes:1,radar:0,ttc:1,bikes:0,calls:0,hoods:1,wiki:1};
 const LIVE={planes:[],ttc:[],quakes:[],events:[],bikes:[],calls:[],wiki:[]};
 const LAYERS={
- stars:[['stars','Stars','#dfe7ff'],['starnames','Names','#8fa3c9']],
+ stars:[['stars','Stars','#dfe7ff'],['starnames','Names','#8fa3c9'],['orbits','Orbits','#8fb7c9'],['hz','Where water could be liquid','#5fd39a']],
  outer:[['orbits','Orbits','#8fb7c9'],['craft','Spacecraft','#8fe3c0'],['rocks','Dwarf planets and asteroids','#a89f8f'],['stars','Stars','#dfe7ff']],
  sun:[['orbits','Orbits','#8fb7c9'],['craft','Spacecraft','#8fe3c0'],['rocks','Asteroids','#a89f8f'],['stars','Stars','#dfe7ff']],
  moon:[['orbits','Moon\'s path','#c9c7c2'],['craft','Spacecraft','#8fe3c0'],['stars','Stars','#dfe7ff']],
@@ -347,7 +349,7 @@ const rows=(...l)=>el('ul',{class:'rows'},l.flat().filter(Boolean));
 const H=t=>el('h3',{},t),P=(t,c)=>el('p',{class:c},t);
 const link=(t,u)=>el('a',{href:u,target:'_blank',rel:'noopener'},t);
 const legend=(cuts,ramp,f)=>el('div',{class:'legend'},ramp.map((c,i)=>el('span',{},el('i',{style:'background:'+c}),i?f(cuts[i-1])+'+':'under '+f(cuts[0]))));
-const back=t=>el('button',{class:'back',on:()=>{S.pick=null;S.force=1;refresh()}},t||'Back');
+const back=(t,go)=>el('button',{class:'back',on:()=>{if(go)return go();S.pick=null;S.force=1;refresh()}},t||'Back');
 function sources(ids){
  const ul=el('ul',{class:'src'});
  for(const id of ids){const s=Feeds.src[id],l=Feeds.log[id];ul.append(el('li',{},s[1].startsWith('/')?el('a',{href:s[1]},s[0]):link(s[0],s[1]),el('small',{class:l&&!l.ok?'bad':''},!l?'Not loaded yet':!l.ok?'Not answering right now':l.saved?'Saved copy':'Fetched '+ago(l.at)),el('small',{},s[2])))}
@@ -398,8 +400,8 @@ const VIEW={
   return[el('h2',{},'The far planets'),d&&P(`Voyager 1 is the farthest thing people have ever made: ${nf(d/1e9,1)} billion km out. A radio message takes ${light(d)} to get there.`,'lead'),crafts(()=>true),H('Planets'),rows(['Jupiter','Saturn','Uranus','Neptune','Pluto'].map(n=>row(n,dist(near5(Space.B[n].p,E)),{sub:'Light takes '+light(near5(Space.B[n].p,E)),on:()=>pick({kind:'body',name:n},false)}))),fall(),sources(['ae','horizons','jpl','hyg'])];
  },
  async stars(){
-  Space.load();const l=Space.stars.filter(s=>s[5]).map(s=>[s,Math.hypot(s[0],s[1],s[2])]).sort((a,b)=>a[1]-b[1]);
-  return[el('h2',{},'The nearest suns'),S.km<2.5e13?P('There is nothing out here. After the last planet it is about four light years of empty space to the next star. Keep going.','lead'):P('The Sun is just one of these dots. Drag to turn it: these are real places in 3D, not a flat sky.','lead'),H('Our neighbours'),rows(l.slice(0,14).map(([s,d])=>row(s[5],d.toFixed(1)+' ly',{sub:'Its light left in '+(new Date().getFullYear()-Math.round(d)),on:()=>pick({kind:'star',s},false)}))),P('Shows every star you could see without a telescope, plus the known ones within about 50 light years.','note'),fall(),sources(['hyg'])];
+  Space.load();const at=Space.spot(Space.focus),home=Space.len(at)<6e3,l=Space.around(at,10),h=Space.around(at,8,true),hop=([s,d])=>row(s.title,d.toFixed(1)+' ly',{sub:s.sys?`${s.sys.length} known planet${s.sys.length>1?'s':''}`:'No planets found yet',on:()=>Space.go(s)});
+  return[el('h2',{},home?'The nearest suns':'Among the stars'),P('W A S D to fly, Q and E for down and up, Shift to go faster. Drag to look around, scroll to zoom. Enter jumps to the star in the brackets.','note'),!home&&el('button',{class:'go',on:()=>{S.pick=null;Space.to(2.4e14,{focus:'auto'})}},'Back to our Sun'),S.km<2.5e13?P('There is nothing out here. After the last planet it is about four light years of empty space to the next star. Keep going.','lead'):P('The Sun is just one of these dots. Drag to turn it: these are real places in 3D, not a flat sky.','lead'),H('Systems with planets near you'),rows(h.map(hop)),H('Nearest stars'),rows(l.map(hop)),P('Every star you could see without a telescope, the known ones within about 50 light years, and every star NASA lists with a planet. Green rings mark the ones with planets.','note'),fall(),sources(['hyg','exo'])];
  },
  async orbit(){
   const n=k=>Sats.sets[k]?.list.length||0,[kp,ll]=await Promise.all([Feeds.kp().catch(()=>null),Feeds.launches().catch(()=>null)]);
@@ -531,6 +533,7 @@ const MONEY=['NY.GDP.PCAP.CD','NY.GDP.MKTP.CD','NY.GDP.MKTP.KD.ZG','FP.CPI.TOTL.
 const SHORT={'NY.GDP.PCAP.CD':'GDP per person','NY.GDP.MKTP.CD':'GDP','NY.GDP.MKTP.KD.ZG':'Economic growth','FP.CPI.TOTL.ZG':'Inflation','SL.UEM.TOTL.ZS':'Unemployment','NE.TRD.GNFS.ZS':'Trade, share of GDP','BN.CAB.XOKA.GD.ZS':'Current account, share of GDP','BX.KLT.DINV.WD.GD.ZS':'Foreign investment in, share of GDP','FI.RES.TOTL.CD':'Reserves, with gold','CM.MKT.LCAP.GD.ZS':'Stock market, share of GDP','DT.DOD.DECT.CD':'External debt','SP.POP.TOTL':'Population'};
 const CUR={CA:'CAD',GB:'GBP',JP:'JPY',CN:'CNY',IN:'INR',MX:'MXN',BR:'BRL',AU:'AUD',CH:'CHF',SE:'SEK',NO:'NOK',DK:'DKK',PL:'PLN',TR:'TRY',ZA:'ZAR',KR:'KRW',RU:'RUB',NG:'NGN',EG:'EGP',KE:'KES',AR:'ARS',CL:'CLP',CO:'COP',PE:'PEN',ID:'IDR',MY:'MYR',TH:'THB',PH:'PHP',VN:'VND',PK:'PKR',BD:'BDT',IL:'ILS',SA:'SAR',AE:'AED',NZ:'NZD',SG:'SGD',HK:'HKD',UA:'UAH',CZ:'CZK',HU:'HUF',RO:'RON',IR:'IRR',IQ:'IQD',ET:'ETB',GH:'GHS',MA:'MAD',DZ:'DZD',KZ:'KZT',...Object.fromEntries('AT BE CY DE EE ES FI FR GR HR IE IT LT LU LV MT NL PT SI SK'.split(' ').map(c=>[c,'EUR']))};
 function crafts(ok){const E=Space.B.Earth.p,l=Object.keys(Space.craft).map(n=>[n,Space.craftAt(n,Clock.now())]).filter(x=>x[1]).map(([n,p])=>[n,near5(p,E)]).filter(x=>ok(x[1])).sort((a,b)=>b[1]-a[1]);return l.length?[H('Spacecraft out there'),rows(l.map(([n,d])=>row(n,dist(d),{sub:'Signal takes '+light(d),on:()=>pick({kind:'craft',name:n},false)})))]:null}
+const span=d=>d<2?nf(d*24,1)+' hours':d<800?nf(d,d<20?1:0)+' days':nf(d/365.25,d<8e3?1:0)+' years';
 const there=(n,km)=>Space.focus===n?el('button',{class:'go',on:()=>{S.pick=null;Space.to(S.b.id==='stars'?2.4e14:7e8,{focus:'auto'})}},'Leave'):el('button',{class:'go',on:()=>Space.to(km,{focus:n})},'Go there');
 /* ---- buildings ---- */
 const CITY='https://raw.githubusercontent.com/foreandr/foreandr.github.io/city-data/';
@@ -550,7 +553,7 @@ async function cityFile(g,at){
 /* The map library matches clicks against footprints on the ground and ignores height, so clicking a tower's wall
    would open whatever stands behind it. This follows the line of sight down instead: the first building it meets wins. */
 function sight(pt,at){
- const Z=300;let q=[...at],e=1e-5;
+ const Z=Math.max(2,Math.min(300,height()*1000*.1));let q=[...at],e=1e-5;
  for(let i=0;i<8;i++){const a=Sky.at(q[0],q[1],Z/1000),b=Sky.at(q[0]+e,q[1],Z/1000),c=Sky.at(q[0],q[1]+e,Z/1000);if(!a||!b||!c)return null;
   const A=(b[0]-a[0])/e,B=(c[0]-a[0])/e,C=(b[1]-a[1])/e,D=(c[1]-a[1])/e,det=A*D-B*C,dx=pt[0]-a[0],dy=pt[1]-a[1];if(!det)return null;q[0]+=(D*dx-B*dy)/det;q[1]+=(A*dy-C*dx)/det;if(Math.hypot(dx,dy)<.05)break}
  const vx=(q[0]-at[0])/Z,vy=(q[1]-at[1])/Z,P=z=>[at[0]+vx*z,at[1]+vy*z];if(!Number.isFinite(vx+vy))return null;
@@ -575,21 +578,27 @@ function pickBuilding(n,at){
 }
 /* Some addresses have city records but no mapped outline, so a small square around the point stands in. */
 const square=(at,m)=>{const y=m/111320,x=y/Math.cos(at[1]*D2R);return{type:'Polygon',coordinates:[[[at[0]-x,at[1]-y],[at[0]+x,at[1]-y],[at[0]+x,at[1]+y],[at[0]-x,at[1]+y],[at[0]-x,at[1]-y]]]}};
-const pickSpot=(at,m)=>{S.lit=1;map.getSource('picked').setData({type:'Feature',properties:{h:1,b:0},geometry:square(at,Math.min(m,9))});pick({kind:'bldg',g:square(at,m),h:0,at,key:at.map(v=>v.toFixed(5)).join()})};
+const pickSpot=(at,m,bare)=>{S.lit=1;if(!bare)map.getSource('picked').setData({type:'Feature',properties:{h:1,b:0},geometry:square(at,Math.min(m,9))});pick({kind:'bldg',g:square(at,m),h:0,at,bare,key:at.map(v=>v.toFixed(5)).join()})};
 async function openBuilding(at){await fly(at,.75,{ms:2600});for(let i=0;i<14;i++){const p=map.project(at),n=map.queryRenderedFeatures([[p.x-8,p.y-8],[p.x+8,p.y+8]],{layers:['build','build-flat']}).find(f=>inside(at,f.geometry));if(n)return pickBuilding(n,at);await new Promise(r=>setTimeout(r,250))}pickSpot(at,20)}
 const APP={OZ:'Rezoning',SA:'Site plan',CD:'Condominium plan',SB:'Subdivision plan',PL:'Part lot control'};
+/* Shops, offices and door numbers the map has inside an outline */
+function within(g){const out={at:[],no:[]};for(const[k,l]of[['at','poi'],['no','housenumber']])try{for(const f of map.querySourceFeatures('osm',{sourceLayer:l}))if(f.geometry.type==='Point'&&inside(f.geometry.coordinates,g)){const p=f.properties;if(k==='no')out.no.push(p.housenumber);else if(p.name&&!out.at.some(q=>q[0]===p.name))out.at.push([p.name,cap(String(p.subclass||p.class||'').replace(/_/g,' '))])}}catch{}out.no=[...new Set(out.no)];return out}
+/* A cafe on the ground floor isn't the building's name, but a museum or a theatre is */
+const WHOLE=/museum|gallery|theatre|worship|church|cathedral|mosque|synagogue|temple|universit|college|hospital|library|stadium|hotel|station|town.?hall|courthouse|school|arts.?cent|attraction|castle|monument|embassy|cinema|palace|parliament/i;
 const CARD={
  async bldg(o){
-  const TO=inToronto(),[osm,cf]=await Promise.all([Feeds.osmAt(o.at[1],o.at[0]).catch(()=>null),TO?cityFile(o.g,o.at).catch(()=>null):null]),x=osm?.extratags||{},ad=osm?.address||{},street=[ad.house_number,ad.road].filter(Boolean).join(' '),name=osm?.name||cf?.n||cf?.addr[0]||street||'This building';
+  const inn=within(o.g),TO=inToronto(),[osm,cf]=await Promise.all([Feeds.osmAt(o.at[1],o.at[0]).catch(()=>null),TO?cityFile(o.g,o.at).catch(()=>null):null]),x=osm?.extratags||{},ad=osm?.address||{},street=[ad.house_number,ad.road].filter(Boolean).join(' '),tenant=osm?.name&&(['shop','craft'].includes(osm.category)||osm.category==='amenity'&&!WHOLE.test(osm.type)||osm.category==='leisure'&&!WHOLE.test(osm.type))?osm.name:'',big1=inn.at.find(q=>/museum|theatre|worship|universit|hospital|stadium|palace|town.?hall/i.test(q[1]))?.[0],name=(tenant?'':osm?.name)||big1||cf?.n||cf?.addr[0]||(inn.no.length===1&&ad.road?inn.no[0]+' '+ad.road:street)||(ad.road?'Building on '+ad.road:'This building');
   const near=LIVE.calls.filter(c=>Math.hypot((c.lon-o.at[0])*.72,c.lat-o.at[1])*111320<300),b=cf?.b,wiki=x.wikipedia?.startsWith('en:')&&await Feeds.wiki(x.wikipedia.slice(3)).catch(()=>null),cost=cf?cf.p.reduce((s,p)=>s+p[4],0):0,bad=cf?cf.d.filter(d=>d[1][0][1]!=='Pass'):[];
   const facts=[o.h>5&&row('Height',nf(o.h)+' m',{sub:'As mapped, about '+Math.round(o.h/3.4)+' storeys'}),(b?.[0]||x.start_date)&&row('Built',b?.[0]||x.start_date),x.architect&&row('Architect',x.architect),b&&row('Apartments',nf(+b[2]||0),{sub:`${b[1]} storeys, ${b[3].toLowerCase()} rental`}),b?.[7]&&row('City inspection score',b[7]+' / 100',{sub:'RentSafeTO, '+when(b[6]+'T12:00',1)}),b?.[4]&&row('Sprinklers',cap(b[4].toLowerCase()))].filter(Boolean);
+  if(o.bare)return[back(),el('h2',{},'No building here'),P('The map has no building outlined at this spot.'+(osm?.display_name?' The closest thing on it is '+osm.display_name.split(', ').slice(0,3).join(', ')+'.':'')),sources(['nominatim','osm'])];
   return[back(),el('h2',{},name),P([name!==street&&street,cf&&cf.addr.length>1?`${cf.addr.length} addresses`:'',ad.city||ad.town].filter(Boolean).join(', '),'sub'),wiki?.extract&&P(wiki.extract),facts.length&&rows(facts),
+   tenant&&!inn.at.some(q=>q[0]===tenant)&&(inn.at.unshift([tenant,cap(osm.type.replace(/_/g,' '))]),0),inn.at.length&&H('In this building'),inn.at.length&&rows(inn.at.slice(0,S.allin?99:8).map(q=>row(q[0],q[1]))),more('in',8,inn.at.length),
    cf?.a.length&&H('What is planned here'),cf?.a.length&&rows(cf.a.slice(0,5).map(p=>row(APP[p[1]]||'Application',p[3],{sub:`${when(p[0]+'T12:00',1)}. ${p[2]}`}))),
    cf?.p.length&&H(`Building permits since ${S.cix.since}`),cf?.p.length&&P(`${nf(cf.pn)} on file${cost?`. The ${cf.p.length} newest declare $${big(cost)} of work`:''}.`),cf?.p.length&&rows(cf.p.slice(0,S.allp?99:4).map(p=>row(p[1],p[4]?'$'+big(p[4]):'',{sub:`${when(p[0]+'T12:00',1)}, ${p[3].toLowerCase()}. ${p[2]}`}))),cf&&more('p',4,cf.p.length),
    cf?.d.length&&H('Food inspections'),cf?.d.length&&P(bad.length?`${bad.length} of ${cf.d.length} did not pass outright last time.`:`All ${cf.d.length} passed their last inspection.`),cf?.d.length&&rows([...cf.d].sort((p,q)=>(q[1][0][1]!=='Pass')-(p[1][0][1]!=='Pass')).slice(0,S.alld?99:6).map(d=>row(d[0],d[1][0][1],{sub:`${when(d[1][0][0]+'T12:00',1)}, ${d[1][0][2]} infraction${d[1][0][2]===1?'':'s'}${d[1][0][3]?`, ${d[1][0][3]} crucial`:''}`}))),cf&&more('d',6,cf.d.length),
    ON.calls&&near.length&&H('Police calls within 300 m'),ON.calls&&near.length&&rows(near.slice(0,5).map(s=>row(cap(s.what.toLowerCase()),ago(s.t)))),
    TO&&(!cf?P('The city records did not load. Try again in a minute.'):!cf.addr.length&&P('No permits, applications, rental registration or food inspections on file here. Permits on private houses are left out on purpose.','note')),
-   !TO&&!facts.length&&P('Nobody has mapped much about this one yet.'),!TO&&P('City records like permits and inspections are only wired up for Toronto so far.','note'),
+   !TO&&!facts.length&&!inn.at.length&&!osm?.name&&P('The address is all anyone has mapped for this one. Names come from OpenStreetMap volunteers.'),!TO&&P('City records like permits and inspections are only wired up for Toronto so far.','note'),
    cf?.addr.length&&csv('toronto-'+slug(cf.addr[0]),['record','date','type','status','declared cost','details'],()=>[...cf.a.map(p=>['application',p[0],APP[p[1]]||p[1],p[3],'',p[2]]),...cf.p.map(p=>['permit '+p[5],p[0],p[1],p[3],p[4]||'',p[2]]),...cf.d.flatMap(d=>d[1].map(v=>['food inspection',v[0],d[0],v[1],'',v[2]+' infractions, '+v[3]+' crucial']))]),
    sources([...(TO?['city','calls']:[]),'nominatim','osm'])];
  },
@@ -598,7 +607,9 @@ const CARD={
  craft({name}){const p=Space.craftAt(name,Clock.now()),E=Space.B.Earth.p;if(!p)return[back(),el('h2',{},name),P('NASA has not published its position for this date.'),sources(['horizons'])];const q=Space.craftAt(name,Clock.now()-864e5),d=near5(p,E);
   return[back(),el('h2',{},name),rows(row('From Earth',dist(d),{sub:nf(d)+' km'}),row('Signal takes',light(d),{sub:'One way'}),row('From the Sun',dist(near5(p,[0,0,0]))),q&&row('Speed',nf(near5(p,q)/24)+' km/h',{sub:'Relative to the Sun, over the past day'})),name==="Musk's Tesla"&&P('The car SpaceX launched in 2018. Nobody is tracking it, so this is where its last known path says it should be.','note'),el('p'),there(name,d>3e9?3e9:3e7),sources(['horizons'])]},
  rock({r}){const p=Space.rockAt(r,Clock.now());return[back(),el('h2',{},r[0]||'Asteroid'),rows(r[9]&&row('Width',nf(r[9])+' km'),row('From Earth',dist(near5(p,Space.B.Earth.p))),row('One trip around the Sun',nf(r[2]**1.5,1)+' years')),sources(['jpl'])]},
- star({s}){const d=Math.hypot(s[0],s[1],s[2]),k=10**((4.85-s.M)/2.5),y=new Date().getFullYear()-Math.round(d);return[back(),el('h2',{},s[5]||'Unnamed star'),rows(row('Distance',nf(d,1)+' light years'),row('Its light left in',y>0?y:Math.abs(y)+' BC'),row('Real brightness',k>=1?nf(k,k<10?1:0)+'× the Sun':'1/'+nf(1/k)+' of the Sun'),s[6]&&row('Type',s[6],{sub:s[4]<.3?'Hot and blue-white':s[4]<.8?'White to yellow, like the Sun':s[4]<1.4?'Orange':'Cool and red'}),row('From Earth',s[3]<=6.5?'Visible':'Too faint to see',{sub:s[3]<=6.5?'With the naked eye, in a dark sky':'You need a telescope'})),el('p'),s[5]&&there(s[5],2e13),sources(['hyg'])]},
+ star({s}){const d=Math.hypot(s[0],s[1],s[2]),k=10**((4.85-s.M)/2.5),y=new Date().getFullYear()-Math.round(d);const here=Space.focus===s.id||Space.world(Space.focus)?.s===s;return[back(),el('h2',{},s.title),here?el('button',{class:'go',on:()=>{S.pick=null;Space.to(1.2e14,{focus:s.id})}},'Back out to the stars'):el('button',{class:'go',on:()=>Space.go(s)},'Jump there'),s.sys?H(s.sys.length===1?'Its planet':'Its '+s.sys.length+' planets'):P('Nobody has found planets here yet. That does not mean there are none.'),s.sys&&rows(s.sys.map(p=>row(p[0],Space.kind(p)[0],{sub:`A year lasts ${span(p[2])}`,on:()=>pick({kind:'xp',s,p},false)}))),H('The star'),rows(row('Distance',nf(d,1)+' light years'),row('Its light left in',y>0?y:Math.abs(y)+' BC'),row('Real brightness',k>=1?nf(k,k<10?1:0)+'× the Sun':'1/'+nf(1/k)+' of the Sun'),s[6]&&row('Type',s[6],{sub:s[4]<.3?'Hot and blue-white':s[4]<.8?'White to yellow, like the Sun':s[4]<1.4?'Orange':'Cool and red'}),row('From Earth',s[3]<=6.5?'Visible':'Too faint to see',{sub:s[3]<=6.5?'With the naked eye, in a dark sky':'You need a telescope'})),here&&H('Jump on to'),here&&rows(Space.around(Space.spot(s.id),6,true).map(([q,d])=>row(q.title,d.toFixed(1)+' ly',{sub:`${q.sys.length} known planet${q.sys.length>1?'s':''}`,on:()=>Space.go(q)}))),sources(['hyg','exo'])]},
+ xp({s,p}){const w=Space.width(p),id=s.id+'|'+p[0],here=Space.focus===id,L=Math.sqrt(s.L),wet=p[1]>L*.95&&p[1]<L*1.67;
+  return[back(s.title,()=>pick({kind:'star',s},false)),el('h2',{},s.title+' '+p[0]),P(Space.kind(p)[0]+(wet?', at a distance where water could be liquid':''),'lead'),el('button',{class:'go',on:()=>here?Space.to(Space.wide(s),{focus:s.id}):Space.focus===s.id||Space.world(Space.focus)?.s===s?Space.to(w*5,{focus:id}):Space.go(s)},here?'Back to the whole system':'Go there'),rows(row('Width',nf(w*2)+' km',{sub:p[4]?nf(w/6371,1)+' times Earth':'Estimated from its mass'}),p[5]&&row('Mass',nf(p[5],p[5]<10?1:0)+'× Earth'),row('One year',span(p[2])),row('From its star',nf(p[1],p[1]<1?3:1)+' AU',{sub:'Earth is 1 AU from the Sun'}),p[6]&&row('Temperature',nf(p[6]-273)+' °C',{sub:'Worked out from its star\'s light, without an atmosphere'}),row('Found',String(p[7]),{sub:p[8]})),P('The size, distance and year are measured. Nobody has seen its surface, so the colours are a guess, and so are where it is on its orbit and which way the orbit tilts.','note'),sources(['exo'])]},
  async country({name,inline}){
   const c=Clist.find(x=>x.name===name),head=[!inline&&back('All countries'),el('h2',{},name)];
   if(!c?.iso)return[...head,P('The World Bank publishes no separate figures for this place, so there is nothing to rank here. That is a gap in the source, not a zero.'),sources(['wdi'])];
@@ -675,7 +686,7 @@ map.on('click',e=>{
  if(o){if(o.kind==='town'){S.pick=null;fly([o.c[0],o.c[1]],42)}else pick(o,false);return}
  const q=l=>map.getLayer(l)&&map.queryRenderedFeatures(e.point,{layers:[l]})[0]?.properties;
  const b=S.b.id;
- if(b==='street'){const at=[e.lngLat.lng,e.lngLat.lat],n=sight([e.point.x,e.point.y],at);if(n)pickBuilding(n,at);else if(inToronto())cityFile(square(at,14),at).then(c=>{if(c.addr.length)pickSpot(at,14)}).catch(()=>{});return}
+ if(b==='street'||b==='city'&&map.getZoom()>=14){const at=[e.lngLat.lng,e.lngLat.lat],n=sight([e.point.x,e.point.y],at);if(n)pickBuilding(n,at);else if(b==='street')pickSpot(at,14,!inToronto());if(n||b==='street')return}
  if(b==='city'){const h=ON.hoods&&q('hood-fill');if(h)pick({kind:'hood',p:h})}
  else if(b==='country'||b==='sky'){const f=q('state-hit');if(f)pick({kind:'state',name:f.name,country:f.country})}
  else if(b==='world'||b==='orbit'){const c=q(map.getZoom()<3.3?'land-far':'land');if(c)pick({kind:'country',name:c.name},b==='orbit')}
@@ -683,7 +694,7 @@ map.on('click',e=>{
 const tip=$('#tip');
 const hover=e=>{
  const o=Sky.near(e.point.x,e.point.y);let a='',b='';
- if(o)[a,b]={sat:()=>[o.s.name,Sats.GROUPS.find(x=>x[0]===o.s.k)[1]],plane:()=>[o.a.flight||o.a.id.toUpperCase(),nf(o.a.alt)+' ft at '+Reel.time(Reel.t)],quake:()=>['Magnitude '+o.q.m.toFixed(1),o.q.place],event:()=>[o.e.title,o.e.kind],ttc:()=>['Route '+o.v.route,nf(o.v.kmh)+' km/h'],bike:()=>[o.s.name,o.s.n+' bikes'],call:()=>[cap(o.s.what.toLowerCase()),ago(o.s.t)],wiki:()=>[o.w.title,cap(o.w.desc)],town:()=>[o.c[2],'Click to go down'],body:()=>[o.name,''],craft:()=>[o.name,'Spacecraft'],star:()=>[o.s[5]||'Star',nf(Math.hypot(o.s[0],o.s[1],o.s[2]),1)+' light years away'],rock:()=>[o.r[0]||'Asteroid',o.r[9]?o.r[9]+' km across':'']}[o.kind]();
+ if(o)[a,b]={sat:()=>[o.s.name,Sats.GROUPS.find(x=>x[0]===o.s.k)[1]],plane:()=>[o.a.flight||o.a.id.toUpperCase(),nf(o.a.alt)+' ft at '+Reel.time(Reel.t)],quake:()=>['Magnitude '+o.q.m.toFixed(1),o.q.place],event:()=>[o.e.title,o.e.kind],ttc:()=>['Route '+o.v.route,nf(o.v.kmh)+' km/h'],bike:()=>[o.s.name,o.s.n+' bikes'],call:()=>[cap(o.s.what.toLowerCase()),ago(o.s.t)],wiki:()=>[o.w.title,cap(o.w.desc)],town:()=>[o.c[2],'Click to go down'],body:()=>[o.name,''],craft:()=>[o.name,'Spacecraft'],star:()=>[o.s.title,nf(Math.hypot(o.s[0],o.s[1],o.s[2]),1)+' light years away'],xp:()=>[o.s.title+' '+o.p[0],Space.kind(o.p)[0]],rock:()=>[o.r[0]||'Asteroid',o.r[9]?o.r[9]+' km across':'']}[o.kind]();
  else if(!Space.on){const q=l=>map.getLayer(l)&&map.queryRenderedFeatures(e.point,{layers:[l]})[0]?.properties,id=S.b.id;
   if(id==='world'){const c=q(map.getZoom()<3.3?'land-far':'land');if(c){a=c.name;const d=S.metric&&W0;if(d&&c.iso)b=fmt(d.v[c.iso]?.[d.years.indexOf(S.year)],title(S.metric))}}
   else if(id==='country'){const s=q('state-hit');if(s){a=s.name;b=s.country==='Canada'&&provData?.[s.name]?.[S.pm]!=null?PM[S.pm][0]+' '+(PM[S.pm][1]==='$'?'$'+nf(provData[s.name][S.pm]):provData[s.name][S.pm].toFixed(1)+'%'):s.kind}}
@@ -710,9 +721,9 @@ function onMove(){
  if(!Space.on){const z=map.getZoom();if((z<-1.9||height()>EXIT)&&z<zWas&&window.ready){zWas=z;return Space.enter()}zWas=z}
  const km=S.km=Space.on?Space.H:height(),b=Space.on&&Space.focus!=='auto'?Space.home():band(km);
  nowDot.style.top=(Space.on&&Space.focus!=='auto'?(BANDS.indexOf(b)+.5)/BANDS.length*100:yOf(km))+'%';document.body.classList.toggle('day',!Space.on&&map.getZoom()>6.2);
- $('#credit').textContent=(Space.on&&Space.focus!=='auto'?'Distance from '+Space.focus+' ':['sun','outer','stars'].includes(b.id)?'Distance from the Sun ':'Height ')+kmText(km)+(Space.on?' · Dots are enlarged, distances are real':km>6000?' · Imagery NASA':km<70?' · © OpenStreetMap contributors, OpenFreeMap':'');
+ $('#credit').textContent=(Space.on&&Space.focus!=='auto'?'Distance from '+(Space.focus==='free'?'where you are looking':(w=>w?w.s.title+' '+w.p[0]:Space.byId.get(Space.focus)?.title||Space.focus)(Space.world(Space.focus)))+' ':['sun','outer','stars'].includes(b.id)?'Distance from the Sun ':'Height ')+kmText(km)+(Space.on?' · Dots are enlarged, distances are real':km>6000?' · Imagery NASA':km<70?' · © OpenStreetMap contributors, OpenFreeMap':'');
  if(km<9000)loadStates();
- if(b!==S.b||!was){S.b=b;was=b.id;if(S.pick&&!((S.pick.kind==='country'&&['world','orbit','country'].includes(b.id))||['plane','sat','body','craft','star','rock'].includes(S.pick.kind)&&(Space.on||S.pick.kind==='plane'||S.pick.kind==='sat')||S.pick.kind==='bldg'&&['street','city'].includes(b.id)))S.pick=null;
+ if(b!==S.b||!was){S.b=b;was=b.id;if(S.pick&&!((S.pick.kind==='country'&&['world','orbit','country'].includes(b.id))||['plane','sat','body','craft','star','rock','xp'].includes(S.pick.kind)&&(Space.on||S.pick.kind==='plane'||S.pick.kind==='sat')||S.pick.kind==='bldg'&&['street','city'].includes(b.id)))S.pick=null;
   for(const x of BANDS)x.btn.setAttribute('aria-current',String(x===b));bar();if(!map.isMoving())settle()}
 }
 let sT=0;const settle=()=>{clearTimeout(sT);sT=setTimeout(()=>{if(!Space.on)locate();bar();feeds();refresh();const c=Space.on?Space.under():map.getCenter();history.replaceState(null,'','#'+[c.lat.toFixed(4),c.lng.toFixed(4),(S.km||1).toPrecision(3)].join(','))},160)};
@@ -730,13 +741,13 @@ async function descend(name='Toronto'){
 }
 
 /* ---- search ---- */
-async function spaceTo(kind,x){const n=kind==='star'?x[5]:x;Space.load();await rise(kind==='star'?2.4e14:n==='Moon'?1.7e6:kind==='craft'||['Uranus','Neptune','Pluto','Saturn','Jupiter'].includes(n)?2.2e10:7e8);pick(kind==='star'?{kind,s:x}:{kind,name:x},false)}
+async function spaceTo(kind,x){const n=kind==='star'?x[5]:x;Space.load();if(kind==='star'&&Space.on&&Space.H>1e12)return Space.go(x);await rise(kind==='star'?2.4e14:n==='Moon'?1.7e6:kind==='craft'||['Uranus','Neptune','Pluto','Saturn','Jupiter'].includes(n)?2.2e10:7e8);kind==='star'?Space.go(x):pick({kind,name:x},false)}
 const q=$('#q'),hits=$('#hits');let qT=0;
 q.oninput=()=>{clearTimeout(qT);const v=q.value.trim();if(v.length<2){hits.hidden=true;return}qT=setTimeout(async()=>{
  const n=v.toLowerCase(),a=Clist.filter(c=>c.name.toLowerCase().includes(n)).slice(0,3).map(c=>[c.name,'Country',()=>pick({kind:'country',name:c.name})]);
  const s=Slist.filter(c=>c.name.toLowerCase().startsWith(n)).slice(0,2).map(c=>[c.name,`${c.kind}, ${c.country}`,()=>{fly(c.at,Math.min(3000,Math.max(300,Math.sqrt(c.area)*150)));}]);
  const r=await Feeds.find(v).catch(()=>[]);if(q.value.trim()!==v)return;
- const d=[...['Sun','Moon','Mercury','Venus','Mars','Jupiter','Saturn','Uranus','Neptune','Pluto'].filter(b=>b.toLowerCase().startsWith(n)).map(b=>[b,'Solar system',()=>spaceTo('body',b)]),...Object.keys(Space.craft).filter(b=>b.toLowerCase().includes(n)).slice(0,2).map(b=>[b,'Spacecraft',()=>spaceTo('craft',b)]),...Space.stars.filter(x=>x[5]&&x[5].toLowerCase().startsWith(n)).slice(0,2).map(x=>[x[5],'Star',()=>spaceTo('star',x)]),
+ const d=[...['Sun','Moon','Mercury','Venus','Mars','Jupiter','Saturn','Uranus','Neptune','Pluto'].filter(b=>b.toLowerCase().startsWith(n)).map(b=>[b,'Solar system',()=>spaceTo('body',b)]),...Object.keys(Space.craft).filter(b=>b.toLowerCase().includes(n)).slice(0,2).map(b=>[b,'Spacecraft',()=>spaceTo('craft',b)]),...Space.stars.filter(x=>x[5]?.toLowerCase().startsWith(n)||x.host?.toLowerCase().startsWith(n)).sort((a,b)=>a.title.length-b.title.length).slice(0,3).map(x=>[x.title,x.sys?`Star, ${x.sys.length} known planet${x.sys.length>1?'s':''}`:'Star',()=>spaceTo('star',x)]),
   ...Object.entries(CR).filter(([,t])=>t.toLowerCase().includes(n)).map(([k,t])=>[t,'Toronto, by neighbourhood',()=>{S.crime=k;hoods();fly([-79.385,43.7],42)}]),...(/^(rent|hous|apart)/.test(n)?[['Average rent','Toronto, in Money',()=>fly([-79.385,43.7],42)]]:[]),...Object.entries(PM).filter(([,t])=>t[0].toLowerCase().includes(n)).map(([k,t])=>[t[0],'Canada, by province',()=>{S.pm=k;fly([-92,56],3900);paintStates()}]),...wdiIndex.filter(x=>x[1].toLowerCase().includes(n)).slice(0,3).map(x=>[x[1],'World, by country',()=>{S.metric=x[0];S.year=null;fly([-30,25],13000).then(refresh)}])].slice(0,5);
  const l=[...d,...a,...s,...r.map(x=>[x.name,[x.admin1,x.country].filter(Boolean).join(', '),()=>fly([x.longitude,x.latitude],/^PPLX/.test(x.feature_code)?3:42)])].slice(0,9);
  hits.replaceChildren(...l.map(([t,u,go])=>el('li',{},el('button',{type:'button',on:()=>{hits.hidden=true;q.value=t;S.pick=null;go()}},t,el('small',{},u)))));hits.hidden=!l.length},250)};
