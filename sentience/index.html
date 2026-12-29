@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sentience: the Earth at every height</title>
+<meta name="description" content="Fall from orbit to a Toronto street. Each height has its own live data: satellites, economies, provinces, planes, neighbourhoods, streets.">
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="map" aria-label="Interactive Earth"></div>
+<canvas id="sky" aria-hidden="true"></canvas>
+<div id="rail">
+  <a class="home" href="/" title="Andre Foreman, home">Andre Foreman</a>
+  <h1>Sentience</h1>
+  <form id="search" role="search">
+    <input id="q" type="search" placeholder="Go to a place" aria-label="Go to a place" autocomplete="off">
+    <ul id="hits" hidden></ul>
+  </form>
+<nav id="ruler" aria-label="Height"></nav>
+</div>
+<div id="tools"><div id="layers" role="group" aria-label="Layers at this height"></div></div>
+<aside id="panel" aria-live="off"><button id="fold" aria-expanded="true">Hide panel</button><div id="body"></div></aside>
+<div id="tip" hidden></div>
+<div id="credit"></div>
+<script src="vendor/maplibre-gl.js"></script>
+<script src="vendor/satellite.min.js"></script>
+<script src="feeds.js"></script>
+<script src="sky.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
