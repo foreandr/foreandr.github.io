@@ -29,7 +29,22 @@ const Sky=(()=>{
   g.lineWidth=3.2;g.lineJoin='round';g.strokeStyle=o.halo||'#0b1f1bcc';g.strokeText(t,x0,y);g.fillStyle=o.c||'#fff';g.fillText(t,x0,y);return true;
  }
  function begin(){g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,H);spots=[];labels=[]}
- return{g,begin,at,unit,on,spot,near,text,matrix,get W(){return W},get H(){return H},get globe(){return globe}};
+ /* Night: the part of the visible disc where the Sun is below the horizon, once each for sunset,
+    civil and nautical twilight, so the edge is soft. One flat shape per step, no map tiles. */
+ const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],norm=a=>{const m=Math.hypot(...a)||1;return[a[0]/m,a[1]/m,a[2]/m]},cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+ function ring(axis,h,n){const u=norm(cross(Math.abs(axis[1])<.9?[0,1,0]:[1,0,0],axis)),v=cross(axis,u),r=Math.sqrt(1-h*h),o=[];for(let i=0;i<n;i++){const a=i/n*2*Math.PI,c=Math.cos(a)*r,d=Math.sin(a)*r;o.push([axis[0]*h+u[0]*c+v[0]*d,axis[1]*h+u[1]*c+v[1]*d,axis[2]*h+u[2]*c+v[2]*d])}return o}
+ const arc=(pts,ok)=>{const n=pts.length,f=pts.map(ok);if(f.every(Boolean))return pts;const s=f.findIndex((x,i)=>x&&!f[(i-1+n)%n]);if(s<0)return[];const o=[];for(let i=0;i<n&&f[(s+i)%n];i++)o.push(pts[(s+i)%n]);return o};
+ const gap=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
+ function dark(sun,strength){
+  if(!main||!globe)return;const k=1/Math.hypot(...cam),c=norm(cam),limb=ring(c,k,160);
+  for(const [alt,o] of [[0,.3],[-6,.3],[-12,.34]]){
+   const h=Math.sin(alt*D2R),edge=arc(limb,p=>dot(p,sun)<h),line=arc(ring(sun,h,160),p=>dot(p,c)>k);
+   if(!edge.length)continue;let path=edge;
+   if(edge.length<limb.length&&line.length){const e=edge.at(-1);path=edge.concat(gap(e,line[0])<=gap(e,line.at(-1))?line:line.slice().reverse())}
+   g.beginPath();path.forEach((p,i)=>{const q=mul(main,p[0],p[1],p[2]);if(q)i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1])});g.closePath();g.fillStyle=`rgba(1,6,12,${o*strength})`;g.fill();
+  }
+ }
+ return{g,begin,dark,at,unit,on,spot,near,text,matrix,get W(){return W},get H(){return H},get globe(){return globe}};
 })();
 
 /* ---- the clock: real time unless you push it ---- */

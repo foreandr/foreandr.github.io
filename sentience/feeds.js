@@ -26,7 +26,7 @@ const Feeds=(()=>{
   tube:['Transport for London','https://api.tfl.gov.uk/','Line status as TfL posts it.'],
   citybikes:['CityBikes','https://citybik.es/','Collected from each operator. Some lag by several minutes.'],
   calls:['Toronto Police, public calls for service','https://data.torontopolice.on.ca/','What callers reported, not confirmed crimes. Placed at the nearest intersection. Sensitive calls are withheld by police.'],
-  hoods:['Toronto Police, neighbourhood crime rates','https://data.torontopolice.on.ca/','Reported incidents only. Rates use resident population, so downtown areas full of visitors look worse than they are for residents. Small counts swing a lot from year to year.'],
+  hoods:['Toronto Police, neighbourhood crime rates','https://data.torontopolice.on.ca/','Yearly figures to 2025, saved December 2026. Reported incidents only. Rates use resident population, so downtown areas full of visitors look worse than they are for residents. Small counts swing a lot from year to year.'],
   wiki:['Wikipedia','https://en.wikipedia.org/','Places with an article and coordinates.'],
   osm:['OpenStreetMap, via OpenFreeMap','https://www.openstreetmap.org/copyright','Mapped by volunteers. Gaps are common.'],
   geo:['Natural Earth and national boundary files','https://www.naturalearthdata.com/','Simplified. Not a legal statement on any border.']
@@ -93,8 +93,7 @@ const Feeds=(()=>{
    const b=n.map(x=>[Math.hypot(x.location.latitude-a,(x.location.longitude-o)*Math.cos(a*Math.PI/180)),x.id]).sort((x,y)=>x[0]-y[0])[0];if(!b||b[0]>.25)return[];
    return once('cb'+b[1],6e4,()=>get('citybikes','https://api.citybik.es/v2/networks/'+b[1]).then(j=>j.network.stations.map(s=>({name:s.name,lat:s.latitude,lon:s.longitude,n:s.free_bikes||0,docks:s.empty_slots??0}))))},
   calls:()=>once('c4s',12e4,()=>get('calls',T+'C4S_Public_NoGO/FeatureServer/0/query?where=1%3D1&outFields=CALL_TYPE,CROSS_STREETS,OCCURRENCE_TIME&outSR=4326&f=json').then(j=>j.features.map(f=>({what:f.attributes.CALL_TYPE,where:f.attributes.CROSS_STREETS,t:f.attributes.OCCURRENCE_TIME,lon:f.geometry.x,lat:f.geometry.y})))),
-  hoods:()=>once('hoods',1e12,()=>{const ys=Array.from({length:12},(_,i)=>2014+i),f=['AREA_NAME','HOOD_ID','POPULATION_2025',...KINDS.flatMap(k=>ys.flatMap(y=>[k+'_'+y,k+'_RATE_'+y]))];
-   return get('hoods',T+'Neighbourhood_Crime_Rates_Open_Data/FeatureServer/0/query',{method:'POST',body:new URLSearchParams({where:'1=1',outFields:f.join(','),f:'geojson',outSR:4326,geometryPrecision:5,maxAllowableOffset:.00012})},40000)}),
+  hoods:()=>data('toronto.json').then(j=>{log.hoods={ok:true,saved:1};return j}),
   wikiNear:(a,o,r)=>once('wk'+a.toFixed(3)+o.toFixed(3),6e5,()=>get('wiki',`https://en.wikipedia.org/w/api.php?action=query&generator=geosearch&ggscoord=${a}|${o}&ggsradius=${Math.round(Math.min(1e4,Math.max(200,r)))}&ggslimit=40&prop=coordinates|pageimages|description&piprop=thumbnail&pithumbsize=160&colimit=50&pilimit=50&format=json&origin=*`).then(j=>Object.values(j.query?.pages||{}).filter(p=>p.coordinates).map(p=>({title:p.title,desc:p.description||'',img:p.thumbnail?.source,lat:p.coordinates[0].lat,lon:p.coordinates[0].lon,i:p.index})).sort((x,y)=>x.i-y.i))),
   wiki:t=>once('ws'+t,1e12,()=>get('wiki','https://en.wikipedia.org/api/rest_v1/page/summary/'+encodeURIComponent(t.replace(/ /g,'_')))),
   find:q=>fetch('https://geocoding-api.open-meteo.com/v1/search?count=6&name='+encodeURIComponent(q)).then(r=>r.json()).then(j=>j.results||[])
