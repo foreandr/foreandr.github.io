@@ -9,17 +9,21 @@ const ago=t=>{const s=(Date.now()-t)/1000;return s<50?'just now':s<5400?Math.max
 const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /* ---- heights ---- */
+const EXIT=2.6e5; // above this the map hands over to the space camera
 const BANDS=[
- {id:'orbit',name:'Orbit',lo:3e4,hi:1.5e5,go:45000,eg:'satellites'},
+ {id:'stars',name:'Stars',lo:1e12,hi:3.4e15,go:2.4e14,eg:'the nearest suns'},
+ {id:'outer',name:'Planets',lo:1.5e9,hi:1e12,go:2.2e10,eg:'Jupiter to Voyager'},
+ {id:'sun',name:'Sun',lo:3e7,hi:1.5e9,go:7e8,eg:'inner planets, asteroids'},
+ {id:'moon',name:'Moon',lo:EXIT,hi:3e7,go:1.7e6,eg:'phase, eclipses, near misses'},
+ {id:'orbit',name:'Orbit',lo:3e4,hi:EXIT,go:45000,eg:'satellites'},
  {id:'world',name:'World',lo:6000,hi:3e4,go:13000,eg:'economies, quakes, storms'},
  {id:'country',name:'Country',lo:600,hi:6000,go:3900,eg:'provinces, states, jobs'},
  {id:'sky',name:'Sky',lo:70,hi:600,go:220,eg:'planes, radar, counties'},
  {id:'city',name:'City',lo:4,hi:70,go:42,eg:'transit, neighbourhoods, air'},
  {id:'street',name:'Street',lo:.15,hi:4,go:1.3,eg:'buildings, landmarks'}];
 const band=km=>BANDS.find(b=>km>=b.lo)||BANDS.at(-1);
-const kmText=k=>k>=100?nf(+k.toPrecision(3))+' km':k>=1?k.toFixed(1)+' km':nf(k*1000)+' m';
+const dist=k=>k>=5e12?(k/9.4607e12).toPrecision(3)+' light years':k>=1.2e9?nf(k/AU,k/AU<20?1:0)+' AU':k>=1e6?nf(k/1e6,k<1e7?1:0)+' million km':k>=100?nf(+k.toPrecision(3))+' km':k>=1?k.toFixed(1)+' km':nf(k*1000)+' m';const kmText=dist;
 
-if(!document.createElement('canvas').getContext('webgl2')){$('#panel').append(el('h2',{},'This browser cannot draw the globe'),el('p',{},'Sentience needs WebGL 2, which is turned off or missing here. Try another browser, or turn on hardware acceleration in the settings.'));throw Error('No WebGL 2')}
 const map=new maplibregl.Map({container:'map',attributionControl:false,minZoom:-2,maxZoom:18,maxPitch:70,renderWorldCopies:false,
  center:[-60,28],zoom:.3,fadeDuration:0,pixelRatio:Math.min(devicePixelRatio||1,1.5),
  style:{version:8,projection:{type:'globe'},glyphs:'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
@@ -31,6 +35,7 @@ const map=new maplibregl.Map({container:'map',attributionControl:false,minZoom:-
    local:{type:'geojson',data:{type:'FeatureCollection',features:[]},maxzoom:9,tolerance:.8},
    alerts:{type:'geojson',data:{type:'FeatureCollection',features:[]}},
    hoods:{type:'geojson',data:{type:'FeatureCollection',features:[]},promoteId:'HOOD_ID'},
+   picked:{type:'geojson',data:{type:'FeatureCollection',features:[]}},
    osm:{type:'vector',url:'https://tiles.openfreemap.org/planet'}},
   layers:[
    // Layers that share a data file sit together: every switch between files makes the map redraw a mask per tile.
@@ -62,6 +67,7 @@ const map=new maplibregl.Map({container:'map',attributionControl:false,minZoom:-
    {id:'rail',type:'line',source:'osm','source-layer':'transportation',minzoom:11,filter:['in',['get','class'],['literal',['rail','transit']]],paint:{'line-color':'#a6a294','line-width':1}},
    {id:'build-flat',type:'fill',source:'osm','source-layer':'building',minzoom:14.4,filter:['<',['coalesce',['get','render_height'],0],14],paint:{'fill-antialias':false,'fill-color':'#dcd6c6'}},
    {id:'build',type:'fill-extrusion',source:'osm','source-layer':'building',minzoom:14,filter:['any',['>=',['coalesce',['get','render_height'],0],14],['>=',['zoom'],16]],paint:{'fill-extrusion-color':['interpolate',['linear'],['coalesce',['get','render_height'],5],0,'#e2dccd',60,'#c9c6b6',250,'#8fa79d'],'fill-extrusion-height':['coalesce',['get','render_height'],5],'fill-extrusion-base':['coalesce',['get','render_min_height'],0]}},
+   {id:'picked',type:'fill-extrusion',source:'picked',minzoom:12,paint:{'fill-extrusion-color':'#e07a2f','fill-extrusion-height':['+',['get','h'],.6],'fill-extrusion-base':['get','b']}},
    {id:'street-name',type:'symbol',source:'osm','source-layer':'transportation_name',minzoom:13.5,layout:{'symbol-placement':'line','text-field':['get','name'],'text-font':['Noto Sans Regular'],'text-size':12},paint:{'text-color':'#4e5a50','text-halo-color':'#fffdf6','text-halo-width':1.4}}
   ]}});
 map.scrollZoom.setWheelZoomRate(1/110);map.scrollZoom.setZoomRate(1/60);map.dragRotate.enable();map.touchZoomRotate.enable();map.keyboard.enable();
@@ -71,17 +77,29 @@ const height=()=>circ(map.getCenter().lat)*camPx()/(512*2**map.getZoom())/1000;
 const zoomFor=(km,lat)=>Math.log2(circ(lat)*camPx()/(512*km*1000));
 const wide=()=>innerWidth>820;
 const pad=()=>wide()?{right:380,left:190,top:0,bottom:0}:{bottom:innerHeight*.46,top:50,left:0,right:0};
-function fly(c,km,o={}){
+/* Up: the map zooms out to its limit, then space takes over. Down: the reverse, turned to face the target. */
+async function rise(km,focus){
+ if(!Space.on){await new Promise(r=>{map.once('moveend',r);map.easeTo({zoom:-1.95,pitch:0,bearing:0,duration:calm?0:Math.min(1100,200+(map.getZoom()+2)*110),easing:t=>t*t,essential:true})});if(!Space.on)Space.enter()}
+ Space.held=0;return Space.to(km,{focus:focus||'auto'});
+}
+async function fly(c,km,o={}){
+ if(Space.on){if(Space.focus!=='auto')await Space.to(3e6,{focus:'auto'});await Space.to(EXIT*.9,{at:c,soft:1});if(Space.on)return;await new Promise(r=>setTimeout(r,30))}
+ const landed=new Promise(r=>map.once('moveend',r));
  const to={center:c,zoom:zoomFor(km,c[1]),pitch:o.pitch??(km<3?52:km<70?28:0),bearing:o.bearing??0,padding:pad(),essential:true};
  if(calm)map.jumpTo(to);else{const dz=Math.abs(to.zoom-map.getZoom());map.flyTo({...to,duration:o.ms||Math.min(1900,600+dz*140),curve:dz>5?1.15:1.3})}
+ return landed;
 }
 
 /* ---- state ---- */
 const S={b:BANDS[0],pick:null,metric:'NY.GDP.PCAP.CD',year:null,ind:null,crime:'AUTOTHEFT',crimeYear:2025,play:null};
-const ON={stations:1,'gps-ops':1,geo:1,visual:1,starlink:1,night:1,quakes:1,events:1,alerts:0,planes:1,radar:0,ttc:1,bikes:0,calls:0,hoods:1,wiki:1};
+const ON={stars:1,starnames:1,orbits:1,craft:1,rocks:1,stations:1,'gps-ops':1,geo:1,visual:1,starlink:1,night:1,quakes:1,events:1,alerts:0,planes:1,radar:0,ttc:1,bikes:0,calls:0,hoods:1,wiki:1};
 const LIVE={planes:[],ttc:[],quakes:[],events:[],bikes:[],calls:[],wiki:[]};
 const LAYERS={
- orbit:[...Sats.GROUPS.map(g=>[g[0],g[1],g[2]]),['night','Night side','#33505a']],
+ stars:[['stars','Stars','#dfe7ff'],['starnames','Names','#8fa3c9']],
+ outer:[['orbits','Orbits','#8fb7c9'],['craft','Spacecraft','#8fe3c0'],['rocks','Dwarf planets and asteroids','#a89f8f'],['stars','Stars','#dfe7ff']],
+ sun:[['orbits','Orbits','#8fb7c9'],['craft','Spacecraft','#8fe3c0'],['rocks','Asteroids','#a89f8f'],['stars','Stars','#dfe7ff']],
+ moon:[['orbits','Moon\'s path','#c9c7c2'],['craft','Spacecraft','#8fe3c0'],['stars','Stars','#dfe7ff']],
+ orbit:[...Sats.GROUPS.map(g=>[g[0],g[1],g[2]]),['stars','Stars','#dfe7ff'],['night','Night side','#33505a']],
  world:[['quakes','Earthquakes','#ff7a4d'],['events','Storms, fires, volcanoes','#ffd166'],['stations','Space stations','#ffb45e'],['night','Night side','#33505a']],
  country:[['alerts','Weather alerts','#d9381e'],['quakes','Earthquakes','#ff7a4d'],['stations','Space stations','#ffb45e']],
  sky:[['planes','Planes','#d1601a'],['radar','Rain radar','#4aa3df'],['alerts','Weather alerts','#d9381e'],['quakes','Earthquakes','#ff7a4d']],
@@ -92,11 +110,11 @@ const inToronto=()=>{const c=map.getCenter();return c.lat>43.45&&c.lat<43.98&&c.
 let C={},Slist=[],Places=[],wdiIndex=[],Local=null,US=null;
 
 /* ---- ruler ---- */
-const ruler=$('#ruler'),TOP=Math.log(1.5e5),BOT=Math.log(.15),yOf=km=>(TOP-Math.log(Math.min(1.5e5,Math.max(.15,km))))/(TOP-BOT)*100;
+const ruler=$('#ruler'),yOf=km=>{const n=BANDS.length,i=BANDS.indexOf(band(km)),b=BANDS[i];return(i+Math.max(0,Math.min(1,Math.log(b.hi/km)/Math.log(b.hi/b.lo))))/n*100};
 ruler.append(el('span',{class:'line'}));
 for(const b of BANDS){
- const y0=yOf(b.hi),y1=yOf(b.lo);
- b.btn=el('button',{class:'band',style:`top:${y0}%;height:${y1-y0}%`,on:()=>{S.pick=null;const c=map.getCenter();let p=[c.lng,c.lat];if(b.go<=70&&height()>600){const n=nearCity(p,1200);if(n)p=[n[0],n[1]]}fly(p,b.go)}},el('b',{},b.name),el('small',{},b.eg));
+ const i=BANDS.indexOf(b),y0=i/BANDS.length*100,y1=(i+1)/BANDS.length*100;
+ b.btn=el('button',{class:'band',style:`top:${y0}%;height:${y1-y0}%`,on:()=>{S.pick=null;riding=false;if(b.lo>=EXIT)return rise(b.go);const c=Space.on?Space.under():map.getCenter();let p=[c.lng,c.lat];if(b.go<=70&&S.km>600){const n=nearCity(p,1200);if(n)p=[n[0],n[1]]}fly(p,b.go)}},el('b',{},b.name),el('small',{},b.eg));
  ruler.append(b.btn,el('span',{class:'edge',style:`top:${y1}%`}));
 }
 const nowDot=el('span',{class:'now'});ruler.append(nowDot);
@@ -196,9 +214,12 @@ function plane(p,ang,s,c){const g=Sky.g;g.save();g.translate(p[0],p[1]);g.rotate
 const DAYINK={c:'#17302a',halo:'#f6f3e9dd'};
 /* Redraw only as often as something on screen would move about half a pixel. From orbit at normal speed
    that is once a second; beside a plane it is every frame. */
+/* The map can miss a resize while its panel is hidden, and then the Earth slides out from under everything else. */
+function fit(){const c=map.getCanvas(),e=map.getContainer();if(Math.abs(c.clientWidth-e.clientWidth)>1||Math.abs(c.clientHeight-e.clientHeight)>1){map.resize();if(!Space.on)map.jumpTo({padding:pad()})}Sky.fit()}
 let last=0,dirty=1;
 const redraw=()=>{dirty=1};
 function pace(){
+ if(Space.on)return Space.flying||Clock.rate>1||Clock.rate<0?16:1000;
  const b=S.b.id,px=(S.km||1e4)/camPx(),has=k=>ON[k]&&LAYERS[b].some(l=>l[0]===k);let v=0; // v: fastest thing in view, km per second
  if(b==='orbit'||has('stations'))v=8*Math.abs(Clock.rate);
  if(has('planes')&&Reel.on&&Reel.play)v=Math.max(v,.25*Reel.speed());
@@ -207,16 +228,17 @@ function pace(){
 }
 function frame(t){
  requestAnimationFrame(frame);
- if(document.hidden)return;const gap=pace();if(t-last<gap&&!map.isMoving()&&!dirty)return;last=t;dirty=0;
+ if(document.hidden)return;fit();const gap=pace();if(t-last<gap&&!map.isMoving()&&!dirty)return;last=t;dirty=0;
  const g=Sky.g,now=Date.now(),b=S.b.id,km=S.km||1e4,has=k=>ON[k]&&LAYERS[b].some(l=>l[0]===k),day=document.body.classList.contains('day'),z=map.getZoom();
  Sky.begin();
+ if(Space.on){Orbit.step(t);Space.draw();return}
  const ctr=map.getCenter(),reach=Math.max(1.5,km*1.5/111),cl=Math.cos(ctr.lat*D2R),far=(x,y)=>Math.abs(y-ctr.lat)>reach||Math.abs(x-ctr.lng)*cl>reach*1.4;
  if(ON.night&&z<4.4&&(b==='orbit'||b==='world')){const s=Sun(Clock.now()),q=s.lat*D2R,l=s.lon*D2R;Sky.dark([Math.sin(l)*Math.cos(q),Math.sin(q),Math.cos(l)*Math.cos(q)],Math.min(1,(4.4-z)/1.4)*(z<1.6?1:.55))}
  if(has('quakes'))for(const q of LIVE.quakes){const p=Sky.at(...q.at);if(!Sky.on(p))continue;const r=Math.max(2.5,1.7**(q.m-2)*1.5);g.beginPath();g.arc(p[0],p[1],r,0,7);g.fillStyle='#ff7a4d66';g.fill();g.lineWidth=1.3;g.strokeStyle='#ff7a4d';g.stroke();Sky.spot(p,r,{kind:'quake',q})}
  if(has('events'))for(const e of LIVE.events){const p=Sky.at(...e.at);if(!Sky.on(p))continue;const storm=e.cat==='severeStorms';
   if(storm&&e.path.length>1){g.strokeStyle='#ffd166';g.lineWidth=1.4;g.beginPath();let pen=0;for(const c of e.path){const s=Sky.at(...c);if(!s){pen=0;continue}pen?g.lineTo(...s):g.moveTo(...s);pen=1}g.stroke()}
   g.fillStyle=storm?'#ffd166':e.cat==='volcanoes'?'#ff5c5c':'#ffa040';g.beginPath();if(e.cat==='volcanoes'){g.moveTo(p[0],p[1]-6);g.lineTo(p[0]+5,p[1]+4);g.lineTo(p[0]-5,p[1]+4)}else g.arc(p[0],p[1],storm?5:2.4,0,7);g.fill();if(storm)Sky.text(e.title,p[0]+9,p[1],{left:1,s:12,c:'#ffe7a8'});Sky.spot(p,5,{kind:'event',e})}
- if(b==='orbit')Orbit.step(t);
+ if(b==='orbit'){Orbit.step(t);if(z<1.5)Space.backdrop()}
  if(b==='orbit')Sats.draw(ON,S.pick?.kind==='sat'?S.pick.s:null);else if(has('stations'))Sats.draw({stations:1},S.pick?.kind==='sat'?S.pick.s:null);
  if(has('bikes'))for(const s of LIVE.bikes){const p=Sky.at(s.lon,s.lat);if(!Sky.on(p))continue;const r=z>13?6:3;g.beginPath();g.arc(p[0],p[1],r,0,7);g.fillStyle=s.n?'#2e8b57':'#f6f3e9';g.fill();g.lineWidth=1.2;g.strokeStyle='#1c5c39';g.stroke();Sky.spot(p,r,{kind:'bike',s})}
  if(has('calls'))for(const s of LIVE.calls){const p=Sky.at(s.lon,s.lat);if(!Sky.on(p))continue;g.fillStyle='#2456a6';g.strokeStyle='#fff';g.lineWidth=1.5;g.beginPath();g.rect(p[0]-5,p[1]-5,10,10);g.fill();g.stroke();Sky.spot(p,7,{kind:'call',s})}
@@ -247,18 +269,21 @@ function Sun(ms){
 const Orbit=(()=>{
  const box=$('#clock'),[pp,nowB]=box.querySelectorAll('button'),rg=box.querySelector('input'),out=box.querySelector('output'),sp=box.querySelector('select');
  const X={spin:true};let seen=Clock.now(),drew=0,said=0,rate=1,held=0;
- const lab=()=>{const t=Clock.now(),h=(t-Date.now())/36e5;pp.textContent=Clock.rate?'Pause':'Play';nowB.hidden=Clock.live();rg.value=h*60;out.replaceChildren(new Date(t).toLocaleTimeString('en-CA',{hour:'numeric',minute:'2-digit'}),el('small',{},Clock.live()?'Right now, your time':new Date(t).toLocaleDateString('en-CA',{weekday:'short',month:'short',day:'numeric'})+', your time'))};
+ const lab=()=>{const t=Clock.now(),h=(t-Date.now())/36e5;pp.textContent=Clock.rate?'Pause':'Play';nowB.hidden=Clock.live();rg.value=h*60;const far=Math.abs(h)>4000;out.replaceChildren(new Date(t).toLocaleTimeString('en-CA',{hour:'numeric',minute:'2-digit'}),el('small',{},Clock.live()?'Right now, your time':new Date(t).toLocaleDateString('en-CA',far?{year:'numeric',month:'short',day:'numeric'}:{weekday:'short',month:'short',day:'numeric'})+', your time'))};
  pp.onclick=()=>{redraw();Clock.rate?Clock.set(Clock.now(),0):Clock.set(Clock.now(),+sp.value);lab()};
  nowB.onclick=()=>{redraw();sp.value='1';Clock.reset();lab()};
  sp.onchange=()=>{redraw();const from=Clock.live();Clock.set(Clock.now(),+sp.value);lab();
   // start where day meets night, or you could be left watching the dark side
-  if(from&&+sp.value>1&&X.spin){const s=Sun(Clock.now()).lon,c=map.getCenter(),w=v=>((v%360)+540)%360-180,off=w(c.lng-s);map.easeTo({center:[c.lng+w((off<0?-62:62)-off),18],duration:calm?0:1400,essential:true})}};
+  if(from&&+sp.value>1&&X.spin&&!Space.on){const s=Sun(Clock.now()).lon,c=map.getCenter(),w=v=>((v%360)+540)%360-180,off=w(c.lng-s);map.easeTo({center:[c.lng+w((off<0?-62:62)-off),18],duration:calm?0:1400,essential:true})}};
  rg.oninput=()=>{redraw();Clock.set(Date.now()+rg.value*6e4,Clock.live()?0:Clock.rate);lab()};
- X.show=v=>{if(box.hidden===!v)return;box.hidden=!v;if(v){sp.value='1';Clock.reset();lab()}};
+ const DAY=1440,MODE={orbit:[DAY,[[1,'1×'],[60,'60×'],[600,'600×'],[3600,'3,600×']]],moon:[60*DAY,[[1,'1×'],[3600,'1 hour/s'],[86400,'1 day/s']]],sun:[370*DAY,[[1,'1×'],[86400,'1 day/s'],[604800,'1 week/s'],[2629800,'1 month/s']]],outer:[60*365*DAY,[[1,'1×'],[2629800,'1 month/s'],[31557600,'1 year/s'],[157788000,'5 years/s']]]};let mode='';
+ X.show=b=>{const m=MODE[b];if((m?b:'')===mode)return;mode=m?b:'';box.hidden=!m;if(!m){if(b!=='stars')Clock.reset();return}
+  rg.min=-m[0];rg.max=m[0];sp.replaceChildren(...m[1].map(([v,t])=>el('option',{value:v},t)));if(Math.abs(Clock.now()-Date.now())>m[0]*6e4)Clock.reset();
+  if(!m[1].some(x=>x[0]===Clock.rate)&&Clock.rate)Clock.set(Clock.now(),Clock.live()?1:m[1][1][0]);sp.value=String(Clock.rate||1);lab()};
  X.step=t=>{
-  const n=Clock.now();if(n>Date.now()+864e5){Clock.set(Date.now()+864e5,0);lab()}
+  const n=Clock.now();const cap=(MODE[mode]?.[0]||DAY)*6e4;if(n>Date.now()+cap){Clock.set(Date.now()+cap,0);lab()}
   const d=n-seen;seen=n;
-  if(X.spin&&d&&Math.abs(d)>1&&!Clock.live()&&!map.isMoving()){S.auto=1;const c=map.getCenter();map.setCenter([c.lng-d/864e5*360.9856,c.lat]);S.auto=0}
+  if(X.spin&&!Space.on&&d&&Math.abs(d)>1&&!Clock.live()&&!map.isMoving()){S.auto=1;const c=map.getCenter();map.setCenter([c.lng-d/864e5*360.9856,c.lat]);S.auto=0}
   if(t-said>300){said=t;lab();if(!Clock.live()&&Clock.rate&&!S.pick&&t-held>1500){held=t;refresh()}}
  };
  return X;
@@ -294,6 +319,8 @@ const Reel=(()=>{
 window.Reel=Reel;
 async function getBikes(){const c=map.getCenter();const v=await(inToronto()?Feeds.bikes():Feeds.cityBikes(c.lat,c.lng)).catch(()=>[]);LIVE.bikes=v||[];S.bikeAt=[c.lng,c.lat];refresh()}
 async function feeds(){
+ if(Space.on||S.b.id==='orbit')Space.load();
+ if(Space.on){Reel.off();for(const k of ['ttc','bikes','calls'])stop(k);Orbit.show(S.b.id);if(S.b.id==='sun'||S.b.id==='outer')Space.loadRocks();return}
 
  if(!S.bikeSet&&S.b.id==='city'){const v=inToronto()?0:1;if(ON.bikes!==v){ON.bikes=v;LIVE.bikes=[];bar()}}
  const b=S.b.id,has=k=>ON[k]&&LAYERS[b].some(l=>l[0]===k),TO=inToronto()&&(b==='city'||b==='street');
@@ -304,7 +331,7 @@ async function feeds(){
  map.setLayoutProperty('alert-fill','visibility',has('alerts')?'visible':'none');
  if(has('radar')){const r=await Feeds.radar().catch(()=>null);if(r&&!map.getSource('radar')){map.addSource('radar',{type:'raster',tiles:[r.url],tileSize:256,maxzoom:7});map.addLayer({id:'radar',type:'raster',source:'radar',paint:{'raster-opacity':.7}},'wood')}else if(r)map.getSource('radar').setTiles([r.url])}
  if(map.getLayer('radar'))map.setLayoutProperty('radar','visibility',has('radar')?'visible':'none');
- has('planes')?Reel.load():Reel.off();Orbit.show(b==='orbit');
+ has('planes')?Reel.load():Reel.off();Orbit.show(b);
  TO&&has('ttc')?every('ttc',12000,()=>Feeds.ttc().then(v=>{LIVE.ttc=v;refresh()}).catch(refresh)):stop('ttc');
  has('bikes')&&(b==='city'||b==='street')?every('bikes',6e4,getBikes):stop('bikes');
  TO&&has('calls')?every('calls',12e4,()=>Feeds.calls().then(v=>{LIVE.calls=v;refresh()}).catch(refresh)):stop('calls');
@@ -315,7 +342,7 @@ async function feeds(){
 /* ---- the panel ---- */
 const body=$('#body');
 const spark=(a,c='#1d4a40')=>{const v=a.filter(x=>x!=null);if(v.length<2)return '';const lo=Math.min(...v),hi=Math.max(...v),pts=a.map((x,i)=>x==null?null:[i/(a.length-1)*72+1,24-(x-lo)/((hi-lo)||1)*21]).filter(Boolean);const e=pts.at(-1);return `<svg viewBox="0 0 76 27" aria-hidden="true"><polyline points="${pts.map(p=>p.map(n=>n.toFixed(1)).join()).join(' ')}" fill="none" stroke="${c}" stroke-width="1.6"/><circle cx="${e[0]}" cy="${e[1]}" r="2.4" fill="${c}"/></svg>`};
-const row=(n,v,o={})=>{const r=el(o.on?'button':'div',{class:'row','aria-pressed':o.pressed==null?null:String(!!o.pressed),...(o.on?{on:o.on}:{})});if(o.img){const im=el('img',{src:o.img,alt:'',loading:'lazy'});im.onerror=()=>im.remove();r.append(im)};const nm=el('span',{class:'n'},n);if(o.sub)nm.append(el('small',{},o.sub));r.append(nm);if(o.spark)r.insertAdjacentHTML('beforeend',spark(o.spark));const b=el('b',{},v??'');if(o.vsub)b.append(el('small',{},o.vsub));r.append(b);const li=el('li',{},r);if(o.bar!=null)li.append(el('i',{class:'bar-line',style:`width:${Math.max(.5,100*o.bar)}%`,'aria-hidden':'true'}));return li};
+const row=(n,v,o={})=>{const r=el(o.on?'button':'div',{class:'row','aria-pressed':o.pressed==null?null:String(!!o.pressed),...(o.on?{on:o.on}:{})});if(o.img){const im=el('img',{src:o.img,alt:'',loading:'lazy'});im.onerror=()=>im.remove();r.append(im)};const nm=el('span',{class:'n'},n);if(o.sub)nm.append(el('small',{},o.sub));r.append(nm);if(o.spark)r.insertAdjacentHTML('beforeend',spark(o.spark));const b=el('b',{},v??'');if(o.vsub)b.append(el('small',{},o.vsub));r.append(b);return el('li',{},r)};
 const rows=(...l)=>el('ul',{class:'rows'},l.flat().filter(Boolean));
 const H=t=>el('h3',{},t),P=(t,c)=>el('p',{class:c},t);
 const link=(t,u)=>el('a',{href:u,target:'_blank',rel:'noopener'},t);
@@ -331,7 +358,7 @@ function refresh(){clearTimeout(tick);tick=setTimeout(render,120)}
 async function render(){
  redraw();
  const my=S.token=(S.token||0)+1,f=S.pick?CARD[S.pick.kind]:VIEW[S.b.id];if(!f)return;
- const k=S.pick?S.pick.kind+(S.pick.name||S.pick.s?.id||S.pick.a?.id||S.pick.p?.HOOD_ID||S.pick.c?.[2]||''):S.b.id;
+ const k=S.pick?S.pick.kind+(S.pick.name||S.pick.s?.id||S.pick.a?.id||S.pick.p?.HOOD_ID||S.pick.c?.[2]||S.pick.key||S.pick.r?.[0]||''):S.b.id;
  outline();let out;try{out=await f(S.pick||{})}catch(e){console.error(e);out=[P('That data did not load. Try again in a minute.')]}
  if(my!==S.token)return;
  const open=body.querySelector('details')?.open,foc=document.activeElement?.dataset?.k;
@@ -340,29 +367,47 @@ async function render(){
  if(foc)body.querySelector(`[data-k="${foc}"]`)?.focus();
  if(k!==drawn){$('#panel').scrollTop=0;drawn=k}
 }
-function outline(){const p=S.pick,c=p?.kind==='country'&&p.name,s=p?.kind==='state'&&p.name+p.country;
+function outline(){if(S.pick?.kind!=='bldg'&&S.lit){S.lit=0;map.getSource('picked').setData({type:'FeatureCollection',features:[]})}const p=S.pick,c=p?.kind==='country'&&p.name,s=p?.kind==='state'&&p.name+p.country;
  if(c!==S.onC){S.onC=c;for(const l of ['country-on','country-on2']){if(c)map.setFilter(l,['==',['get','name'],c]);map.setLayoutProperty(l,'visibility',c?'visible':'none')}}
  if(s!==S.onS){S.onS=s;if(s)map.setFilter('state-on',['all',['==',['get','name'],p.name],['==',['get','country'],p.country]]);map.setLayoutProperty('state-on','visibility',s?'visible':'none')}
  if(Hoods&&S.hoodOn!==(p?.p?.HOOD_ID||0)){if(S.hoodOn)map.setFeatureState({source:'hoods',id:S.hoodOn},{on:false});S.hoodOn=p?.p?.HOOD_ID||0;if(S.hoodOn)map.setFeatureState({source:'hoods',id:S.hoodOn},{on:true})}}
 const down=k=>Feeds.log[k]&&!Feeds.log[k].ok;
 
-/* How high each satellite flies, from the length of its orbit. Some are in two groups, so count each once. */
-function heights(){
- const all=new Map();for(const k in Sats.sets)for(const s of Sats.sets[k].list)all.set(s.id,s);
- if(all.size<50)return[];
- const steps=[[500,'Under 500 km'],[600,'500 to 600 km'],[1000,'600 to 1,000 km'],[3e4,'1,000 to 30,000 km'],[1/0,'Above 30,000 km']],n=steps.map(()=>0);
- for(const s of all.values()){const km=Math.cbrt(398600.4418/(s.rec.no/60)**2)-R;n[steps.findIndex(x=>km<x[0])]++}
- const most=Math.max(...n);return[H('How high they fly'),rows(steps.map((x,i)=>row(x[1],nf(n[i]),{bar:n[i]/most}))),P(`${nf(all.size)} satellites from the groups shown below, by average height.`,'note')];
-}
+function fall(){const s=el('select',{'aria-label':'Fall to another city','data-k':'fall'},el('option',{value:''},'Or fall to another city'),Object.keys(FALL).slice(1).map(n=>el('option',{value:n},n)));s.onchange=()=>{const v=s.value;s.blur();if(v)descend(v)};return el('div',{class:'fall'},el('button',{class:'go',on:()=>descend()},'Fall to Toronto',el('small',{},'One ride down to street level, about 40 seconds')),s)}
+function csv(name,head,list){return el('button',{class:'back',on:()=>{const q=v=>{let s=String(v??'');if(/^[=+\-@\t]/.test(s)&&isNaN(+s))s="'"+s;return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s},u=URL.createObjectURL(new Blob(['\ufeff'+[head,...list()].map(r=>r.map(q).join(',')).join('\r\n')],{type:'text/csv'})),k=el('a',{href:u,download:name+'.csv'});k.click();setTimeout(()=>URL.revokeObjectURL(u),2000)}},'Download as a spreadsheet (CSV)')}
+const more=(k,n,all)=>all>n&&!S['all'+k]&&el('button',{class:'back',on:()=>{S['all'+k]=1;S.force=1;refresh()}},`Show all ${all}`);
+const light=km=>{const s=km/299792.458;return s<90?s.toFixed(1)+' seconds':s<5400?nf(s/60,1)+' minutes':s<172800?nf(s/3600,1)+' hours':s<6e7?nf(s/86400)+' days':nf(s/31557600,1)+' years'};
+const when=(t,y)=>new Date(t).toLocaleDateString('en-CA',{month:'long',day:'numeric',...(y?{year:'numeric'}:{})});
+const near5=(a,b)=>Space.len(Space.sub(a,b))*AU;
 const VIEW={
+ async moon(){
+  Space.load();const A=Astronomy,t=new Date(Clock.now());Space.update(+t);const d=near5(Space.B.Moon.p,Space.B.Earth.p),ph=A.MoonPhase(t),lit=A.Illumination('Moon',t).phase_fraction,name=[0,90,180,270,360].some(q=>Math.abs(ph-q)<6)?['New moon','First quarter','Full moon','Last quarter','New moon'][Math.round(ph/90)]:['Waxing crescent','Waxing gibbous','Waning gibbous','Waning crescent'][Math.floor(ph/90)],day=Math.floor(t/864e5);
+  if(S.ecl?.day!==day){const o=new A.Observer(43.65,-79.38,76);S.ecl={day,full:A.SearchMoonPhase(180,t,40).date,lun:A.SearchLunarEclipse(t),sol:A.SearchGlobalSolarEclipse(t),tor:A.SearchLocalSolarEclipse(t,o)}}
+  const e=S.ecl,soon=Space.near.filter(n=>(n[1]-2440587.5)*864e5>Date.now()).slice(0,8);
+  return[el('h2',{},'The Moon'),P(`${name}, ${Math.round(lit*100)}% lit. It is ${nf(d)} km away, so you see it as it was ${light(d)} ago.`,'lead'),fall(),
+   H('Coming up'),rows(row('Full moon',when(e.full)),row('Lunar eclipse',when(e.lun.peak.date,1),{sub:cap(e.lun.kind)}),row('Solar eclipse',when(e.sol.peak.date,1),{sub:cap(e.sol.kind)+(e.sol.latitude!=null?', deepest over '+over(e.sol.longitude,e.sol.latitude):'')}),row('Next solar eclipse seen from Toronto',when(e.tor.peak.time.date,1),{sub:`${cap(e.tor.kind)}, ${Math.round(e.tor.obscuration*100)}% of the Sun covered`})),
+   soon.length&&H('Asteroids passing Earth'),soon.length&&rows(soon.map(n=>row(n[0],nf(n[2]*AU/384400,1)+'×',{sub:`${when((n[1]-2440587.5)*864e5)}, ${n[5]?nf(n[5]*1000)+' m':'about '+nf(1329/Math.sqrt(.14)*10**(-n[4]/5)*1000)+' m'} wide`}))),soon.length&&P('Distance is in Moon distances. "About" means the size is a guess from brightness. None of these is expected to hit.','note'),
+   sources(['ae','cad','horizons','hyg'])];
+ },
+ async sun(){
+  Space.load();const t=Clock.now();Space.update(t);const E=Space.B.Earth.p,l=Space.BODIES.filter(b=>!['Earth','Moon','Pluto'].includes(b.name)).map(b=>[b,near5(b.p,E)]).sort((a,b)=>a[1]-b[1]);
+  return[el('h2',{},'Around the Sun'),P(`Sunlight takes ${light(near5(E,[0,0,0]))} to reach us today.`,'sub'),fall(),H('How far, right now'),rows(l.map(([b,d])=>row(b.name,dist(d),{sub:'Light takes '+light(d),on:()=>pick({kind:'body',name:b.name},false)}))),P('Closest first. This order changes: speed up the clock and watch.','note'),crafts(d=>d<6*AU),sources(['ae','horizons','jpl','hyg'])];
+ },
+ async outer(){
+  Space.load();const E=Space.B.Earth.p,v=Space.craftAt('Voyager 1',Clock.now()),d=v&&near5(v,E);
+  return[el('h2',{},'The far planets'),d&&P(`Voyager 1 is the farthest thing people have ever made: ${nf(d/1e9,1)} billion km out. A radio message takes ${light(d)} to get there.`,'lead'),crafts(()=>true),H('Planets'),rows(['Jupiter','Saturn','Uranus','Neptune','Pluto'].map(n=>row(n,dist(near5(Space.B[n].p,E)),{sub:'Light takes '+light(near5(Space.B[n].p,E)),on:()=>pick({kind:'body',name:n},false)}))),fall(),sources(['ae','horizons','jpl','hyg'])];
+ },
+ async stars(){
+  Space.load();const l=Space.stars.filter(s=>s[5]).map(s=>[s,Math.hypot(s[0],s[1],s[2])]).sort((a,b)=>a[1]-b[1]);
+  return[el('h2',{},'The nearest suns'),S.km<2.5e13?P('There is nothing out here. After the last planet it is about four light years of empty space to the next star. Keep going.','lead'):P('The Sun is just one of these dots. Drag to turn it: these are real places in 3D, not a flat sky.','lead'),H('Our neighbours'),rows(l.slice(0,14).map(([s,d])=>row(s[5],d.toFixed(1)+' ly',{sub:'Its light left in '+(new Date().getFullYear()-Math.round(d)),on:()=>pick({kind:'star',s},false)}))),P('Shows every star you could see without a telescope, plus the known ones within about 50 light years.','note'),fall(),sources(['hyg'])];
+ },
  async orbit(){
   const n=k=>Sats.sets[k]?.list.length||0,[kp,ll]=await Promise.all([Feeds.kp().catch(()=>null),Feeds.launches().catch(()=>null)]);
   const iss=Sats.find(/^ISS \(ZARYA/),i=iss&&Sats.geo(iss),k=kp?.at(-1),next=ll?.filter(l=>Date.parse(l.net)>Date.now()).slice(0,4);
   return[el('h2',{},'The Earth, from outside'),P('Everything here changes with height. Keep falling and new things come into view.','sub'),
-   el('button',{class:'go',on:descend},'Fall to Toronto',el('small',{},'One ride from orbit to street level, about 40 seconds')),
+   fall(),
    el('p',{},'The shadow is the real one, worked out from where the Sun is. Speed up the clock and the Earth turns through it.'),
    el('button',{class:'back','data-k':'spin',on:()=>{Orbit.spin=!Orbit.spin;S.force=1;refresh()}},Orbit.spin?'Keep the same place in view instead':'Let the Earth turn instead'),
-   ...heights(),
    H('In orbit'),rows(Sats.GROUPS.map(g=>n(g[0])?row(g[1],nf(n(g[0]))):row(g[1],'',{sub:down('sats')?'Source not answering':'Loading'}))),
    i&&P(`At ${new Date(Clock.now()).toLocaleTimeString('en-CA',{hour:'numeric',minute:'2-digit'})} the space station is ${nf(i.km)} km up, over ${over(i.lon,i.lat)}, moving at ${nf(i.v*3600)} km/h.`),
    iss&&el('button',{class:'back',on:()=>pick({kind:'sat',s:iss})},'Show its path'),
@@ -382,7 +427,7 @@ const VIEW={
   const q=[...LIVE.quakes].sort((a,b)=>b.m-a.m)[0],st=LIVE.events.filter(e=>e.cat==='severeStorms');
   return[el('h2',{},'Countries'),P('Click one for its economy.','sub'),sel,el('div',{class:'time'},btn,rg,out),
    legend(d.cuts,RAMP,v=>fmt(v,t)),P(`Colours are set by ${d.base} and held for every year. ${list.length} of 215 places reported in ${S.year}.`,'note'),
-   rows(list.slice(0,12).map(([c,v],n)=>row(`${n+1}. ${C[c].name}`,fmt(v,t),{bar:v>0&&list[0][1]>0?v/list[0][1]:null,on:()=>pick({kind:'country',name:C[c].name})}))),
+   rows(list.slice(0,S.allw?999:12).map(([c,v],n)=>row(`${n+1}. ${C[c].name}`,fmt(v,t),{on:()=>pick({kind:'country',name:C[c].name})}))),more('w',12,list.length),csv(slug(t)+'-'+S.year,['rank','country','code',t,'year'],()=>list.map(([c,v],n)=>[n+1,C[c].name,c,v,S.year])),
    (q||st.length)&&H('Happening now'),q&&rows(row(q.place,'M '+q.m.toFixed(1),{sub:'Strongest quake in 24 hours, '+ago(q.t),on:()=>pick({kind:'quake',q})}),...st.map(e=>row(e.title,e.mag?e.mag+' '+e.unit:'',{sub:'Storm, last fix '+ago(e.t),on:()=>pick({kind:'event',e})}))),
    sources(['wdi','quakes','events','geo'])];
  },
@@ -392,7 +437,7 @@ const VIEW={
    const sel=el('select',{'aria-label':'Map shows','data-k':'pm'},Object.entries(PM).map(([k,v])=>el('option',{value:k},v[0])));sel.value=S.pm;sel.onchange=()=>{S.pm=sel.value;S.force=1;paintStates();refresh()};
    await paintStates();const when={jobless:d.Canada.jd,gdp:d.Canada.gd,cpi:d.Canada.cd,grow:d.Canada.pd}[S.pm];
    return[el('h2',{},'Canada, by province'),P('Click a province to go deeper.','sub'),sel,legend(S.provCuts,LIGHT,f),P(`Canada: ${f(d.Canada[S.pm])}. ${S.pm==='gdp'?when+', current dollars':month(when)}.`,'note'),
-    rows(ls.map(([n,x])=>row(n,f(x[S.pm]),{spark:S.pm==='jobless'?x.js:null,bar:x[S.pm]>0?x[S.pm]/ls[0][1][S.pm]:null,on:()=>pick({kind:'state',name:n,country:h})}))),
+    rows(ls.map(([n,x])=>row(n,f(x[S.pm]),{spark:S.pm==='jobless'?x.js:null,on:()=>pick({kind:'state',name:n,country:h})}))),
     S.pm==='jobless'&&P('Lines show the past two years. Small provinces come from small samples, so one-month jumps there mean little.','note'),
     el('button',{class:'back',on:()=>pick({kind:'country',name:h})},'Canada against the world'),sources(['statcan','alertsCA','alertsUS','geo'])];
   }
@@ -431,6 +476,9 @@ const VIEW={
     rows(rk.slice(0,6).map((p,i)=>row(`${i+1}. ${p.AREA_NAME}`,nf(p[k+'_RATE_'+y]),{sub:nf(p[k+'_'+y])+' reported',spark:ys.map(z=>p[k+'_RATE_'+z]),on:()=>pick({kind:'hood',p})}))),
     rk[0][k+'_'+y]<6?P('These ranks rest on a handful of cases each. One incident moves a neighbourhood many places, so do not read this as a ranking of danger.','note'):P(`The top three hold ${top3.toFixed(0)}% of the city's total. A high rate where few people live or many people visit is not the same as high risk for residents.`,'note'));
   }
+  if(TO&&Hoods&&ON.hoods)out.push(csv('toronto-'+slug(CR[S.crime]),['neighbourhood','id','residents 2025',...Array.from({length:12},(_,i)=>[`reports ${2014+i}`,`rate per 100k ${2014+i}`]).flat()],()=>Hoods.features.map(f=>f.properties).map(p=>[p.AREA_NAME,p.HOOD_ID,p.POPULATION_2025,...Array.from({length:12},(_,i)=>[p[S.crime+'_'+(2014+i)],p[S.crime+'_RATE_'+(2014+i)]]).flat()])));
+  if(TO)out.push(H('Look inside a building'),el('button',{class:'go',on:()=>openBuilding([-79.37437,43.64236])},'1 Yonge St, the old Toronto Star building',el('small',{},'What the city has on file for it')),P('Or go down to Street and click any building.','note'));
+  else out.push(el('button',{class:'go',on:()=>{const c=n&&FALL[n[2]]||[map.getCenter().lng,map.getCenter().lat,0];fly([c[0],c[1]],1.5,{bearing:c[2]})}},'Go down to the street'));
   if(TO){const v=LIVE.ttc,m=v.filter(x=>x.kmh>0),live=[];
    if(ON.ttc&&v.length){const sc=v.filter(x=>/^[35]\d\d$/.test(x.route));live.push(row('TTC vehicles reporting',nf(v.length),{sub:`${sc.length} streetcars, ${v.length-sc.length} buses. ${m.length} moving.`}))}
    if(0){const e=LIVE.bikes.filter(b=>!b.n).length;live.push(row('Shared bikes free',nf(LIVE.bikes.reduce((a,b)=>a+b.n,0)),{sub:`${e} of ${nf(LIVE.bikes.length)} stations are empty`}))}
@@ -450,7 +498,7 @@ const VIEW={
  async street(){
   const c=map.getCenter(),poi=pois(),w=LIVE.wiki,[wx,q]=await Promise.all([Feeds.weather(c.lat,c.lng).catch(()=>null),Feeds.air(c.lat,c.lng).catch(()=>null)]);
   const hood=Hoods&&map.queryRenderedFeatures(mid(),{layers:['hood-fill']})[0]?.properties;
-  return[el('h2',{},hood?.AREA_NAME||nearCity([c.lng,c.lat],25)?.[2]||'Street level'),P('Right-drag to look around.','sub'),
+  return[el('h2',{},hood?.AREA_NAME||nearCity([c.lng,c.lat],25)?.[2]||'Street level'),P('Click any building. Right-drag to look around.','sub'),
    hood&&el('button',{class:'back',on:()=>pick({kind:'hood',p:hood})},'Crime rates in this neighbourhood'),
    w.length&&H('Landmarks here'),w.length&&rows(w.slice(0,9).map(x=>row(x.title,'',{img:x.img,sub:cap(x.desc),on:()=>pick({kind:'wiki',w:x})}))),
    poi.length&&H('On these streets'),poi.length&&rows(poi.map(([k,n])=>row(k,nf(n)))),poi.length&&P('Counts what is mapped in the current view.','note'),
@@ -482,7 +530,59 @@ function pois(){
 const MONEY=['NY.GDP.PCAP.CD','NY.GDP.MKTP.CD','NY.GDP.MKTP.KD.ZG','FP.CPI.TOTL.ZG','SL.UEM.TOTL.ZS','NE.TRD.GNFS.ZS','BN.CAB.XOKA.GD.ZS','BX.KLT.DINV.WD.GD.ZS','FI.RES.TOTL.CD','CM.MKT.LCAP.GD.ZS','DT.DOD.DECT.CD','SP.POP.TOTL'];
 const SHORT={'NY.GDP.PCAP.CD':'GDP per person','NY.GDP.MKTP.CD':'GDP','NY.GDP.MKTP.KD.ZG':'Economic growth','FP.CPI.TOTL.ZG':'Inflation','SL.UEM.TOTL.ZS':'Unemployment','NE.TRD.GNFS.ZS':'Trade, share of GDP','BN.CAB.XOKA.GD.ZS':'Current account, share of GDP','BX.KLT.DINV.WD.GD.ZS':'Foreign investment in, share of GDP','FI.RES.TOTL.CD':'Reserves, with gold','CM.MKT.LCAP.GD.ZS':'Stock market, share of GDP','DT.DOD.DECT.CD':'External debt','SP.POP.TOTL':'Population'};
 const CUR={CA:'CAD',GB:'GBP',JP:'JPY',CN:'CNY',IN:'INR',MX:'MXN',BR:'BRL',AU:'AUD',CH:'CHF',SE:'SEK',NO:'NOK',DK:'DKK',PL:'PLN',TR:'TRY',ZA:'ZAR',KR:'KRW',RU:'RUB',NG:'NGN',EG:'EGP',KE:'KES',AR:'ARS',CL:'CLP',CO:'COP',PE:'PEN',ID:'IDR',MY:'MYR',TH:'THB',PH:'PHP',VN:'VND',PK:'PKR',BD:'BDT',IL:'ILS',SA:'SAR',AE:'AED',NZ:'NZD',SG:'SGD',HK:'HKD',UA:'UAH',CZ:'CZK',HU:'HUF',RO:'RON',IR:'IRR',IQ:'IQD',ET:'ETB',GH:'GHS',MA:'MAD',DZ:'DZD',KZ:'KZT',...Object.fromEntries('AT BE CY DE EE ES FI FR GR HR IE IT LT LU LV MT NL PT SI SK'.split(' ').map(c=>[c,'EUR']))};
+function crafts(ok){const E=Space.B.Earth.p,l=Object.keys(Space.craft).map(n=>[n,Space.craftAt(n,Clock.now())]).filter(x=>x[1]).map(([n,p])=>[n,near5(p,E)]).filter(x=>ok(x[1])).sort((a,b)=>b[1]-a[1]);return l.length?[H('Spacecraft out there'),rows(l.map(([n,d])=>row(n,dist(d),{sub:'Signal takes '+light(d),on:()=>pick({kind:'craft',name:n},false)})))]:null}
+const there=(n,km)=>Space.focus===n?el('button',{class:'go',on:()=>{S.pick=null;Space.to(S.b.id==='stars'?2.4e14:7e8,{focus:'auto'})}},'Leave'):el('button',{class:'go',on:()=>Space.to(km,{focus:n})},'Go there');
+/* ---- buildings ---- */
+const CITY='https://raw.githubusercontent.com/foreandr/foreandr.github.io/city-data/';
+async function cityFile(g,at){
+ const ring=(g.type==='Polygon'?[g.coordinates]:g.coordinates),pts=ring.flatMap(p=>p[0]),m=1/111320,kx=Math.cos(at[1]*D2R),pd=.0005,xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]),ks=new Set();
+ for(const x of [Math.min(...xs)-pd,Math.max(...xs)+pd])for(const y of [Math.min(...ys)-pd,Math.max(...ys)+pd])ks.add(Math.floor((x+80)/.006)+'_'+Math.floor((y-43)/.004));
+ const ix=S.cix||(S.cix=await fetch(CITY+'index.json').then(r=>{if(!r.ok)throw Error('city');return r.json()}));Feeds.log.city={ok:true,at:Date.parse(ix.made+'T12:00')};S.cset||=new Set(ix.cells);
+ const all=(await Promise.all([...ks].filter(k=>S.cset.has(k)).map(k=>(S.cc||={})[k]||=fetch(CITY+k+'.json').then(r=>r.ok?r.json():[])))).flat();
+ const d=a=>Math.min(...pts.map(p=>Math.hypot((p[0]-a[1])*kx,p[1]-a[2])))/m;let hit=all.filter(a=>inside([a[1],a[2]],g));
+ if(!hit.length){const n=all.map(a=>[d(a),a]).filter(x=>x[0]<22).sort((x,y)=>x[0]-y[0])[0];if(n)hit=[n[1]]}
+ const names=new Set(hit.map(a=>a[0]));hit=all.filter(a=>names.has(a[0])&&d(a)<160||hit.includes(a));
+ const o={addr:[...names],p:[],a:[],d:[],b:null,n:'',pn:0};for(const a of hit){const r=a[3];o.p.push(...r.p||[]);o.a.push(...r.a||[]);o.d.push(...r.d||[]);o.b||=r.b?.[0];o.n||=r.n||'';o.pn+=r.pn||r.p?.length||0}
+ o.p.sort((x,y)=>x[0]<y[0]?1:-1);o.a.sort((x,y)=>x[0]<y[0]?1:-1);return o;
+}
+/* Map tiles bundle buildings of one height into one shape, so find the one under the pointer: slide each
+   outline from the ground up to its roof on screen and see which passes under it. */
+function pickBuilding(n,at,pt){
+ const h=+n.properties.render_height||0,all=n.geometry.type==='Polygon'?[n.geometry.coordinates]:n.geometry.coordinates;let g=null;
+ const mean=r=>{let A=0,x=0,y=0;const[ox,oy]=r[0];for(let k=0;k<r.length-1;k++){const[x0,y0]=[r[k][0]-ox,r[k][1]-oy],[x1,y1]=[r[k+1][0]-ox,r[k+1][1]-oy],c=x0*y1-x1*y0;A+=c;x+=(x0+x1)*c;y+=(y0+y1)*c}return A?[ox+x/(3*A),oy+y/(3*A)]:r[0]};
+ if(pt)for(let k=8;k>=0&&!g;k--)for(const p of all){const r=p[0].map(q=>Sky.at(q[0],q[1],h*k/8000));if(r.every(Boolean)&&inside(pt,{type:'Polygon',coordinates:[r.map(q=>[q[0],q[1]])]})){g=p;break}}
+ g||=all.find(p=>inside(at,{type:'Polygon',coordinates:p}))||all.map(p=>{const m=mean(p[0]);return[Math.hypot((m[0]-at[0])*.72,m[1]-at[1]),p]}).sort((x,y)=>x[0]-y[0])[0][1];
+ const G={type:'Polygon',coordinates:g},c=mean(g[0]);S.lit=1;map.getSource('picked').setData({type:'Feature',properties:{h:h||5,b:+n.properties.render_min_height||0},geometry:G});
+ /* a tower on a podium is mapped as separate pieces: report the tallest one standing on this outline */
+ let top=h;try{for(const f of map.querySourceFeatures('osm',{sourceLayer:'building'})){const r=+f.properties.render_height||0;if(r<=top)continue;for(const p of f.geometry.type==='Polygon'?[f.geometry.coordinates]:f.geometry.coordinates)if(inside(mean(p[0]),G)){top=r;break}}}catch{}
+ pick({kind:'bldg',g:G,h:top,at:inside(c,G)?c:g[0][0],key:c.map(v=>v.toFixed(5)).join()});
+}
+/* Some addresses have city records but no mapped outline, so a small square around the point stands in. */
+const square=(at,m)=>{const y=m/111320,x=y/Math.cos(at[1]*D2R);return{type:'Polygon',coordinates:[[[at[0]-x,at[1]-y],[at[0]+x,at[1]-y],[at[0]+x,at[1]+y],[at[0]-x,at[1]+y],[at[0]-x,at[1]-y]]]}};
+const pickSpot=(at,m)=>{S.lit=1;map.getSource('picked').setData({type:'Feature',properties:{h:1,b:0},geometry:square(at,Math.min(m,9))});pick({kind:'bldg',g:square(at,m),h:0,at,key:at.map(v=>v.toFixed(5)).join()})};
+async function openBuilding(at){await fly(at,.75,{ms:2600});for(let i=0;i<14;i++){const p=map.project(at),n=map.queryRenderedFeatures([[p.x-8,p.y-8],[p.x+8,p.y+8]],{layers:['build','build-flat']}).find(f=>inside(at,f.geometry));if(n)return pickBuilding(n,at);await new Promise(r=>setTimeout(r,250))}pickSpot(at,20)}
+const APP={OZ:'Rezoning',SA:'Site plan',CD:'Condominium plan',SB:'Subdivision plan',PL:'Part lot control'};
 const CARD={
+ async bldg(o){
+  const TO=inToronto(),[osm,cf]=await Promise.all([Feeds.osmAt(o.at[1],o.at[0]).catch(()=>null),TO?cityFile(o.g,o.at).catch(()=>null):null]),x=osm?.extratags||{},ad=osm?.address||{},street=[ad.house_number,ad.road].filter(Boolean).join(' '),name=osm?.name||cf?.n||cf?.addr[0]||street||'This building';
+  const near=LIVE.calls.filter(c=>Math.hypot((c.lon-o.at[0])*.72,c.lat-o.at[1])*111320<300),b=cf?.b,wiki=x.wikipedia?.startsWith('en:')&&await Feeds.wiki(x.wikipedia.slice(3)).catch(()=>null),cost=cf?cf.p.reduce((s,p)=>s+p[4],0):0,bad=cf?cf.d.filter(d=>d[1][0][1]!=='Pass'):[];
+  const facts=[o.h>5&&row('Height',nf(o.h)+' m',{sub:'As mapped, about '+Math.round(o.h/3.4)+' storeys'}),(b?.[0]||x.start_date)&&row('Built',b?.[0]||x.start_date),x.architect&&row('Architect',x.architect),b&&row('Apartments',nf(+b[2]||0),{sub:`${b[1]} storeys, ${b[3].toLowerCase()} rental`}),b?.[7]&&row('City inspection score',b[7]+' / 100',{sub:'RentSafeTO, '+when(b[6]+'T12:00',1)}),b?.[4]&&row('Sprinklers',cap(b[4].toLowerCase()))].filter(Boolean);
+  return[back(),el('h2',{},name),P([name!==street&&street,cf&&cf.addr.length>1?`${cf.addr.length} addresses`:'',ad.city||ad.town].filter(Boolean).join(', '),'sub'),wiki?.extract&&P(wiki.extract),facts.length&&rows(facts),
+   cf?.a.length&&H('What is planned here'),cf?.a.length&&rows(cf.a.slice(0,5).map(p=>row(APP[p[1]]||'Application',p[3],{sub:`${when(p[0]+'T12:00',1)}. ${p[2]}`}))),
+   cf?.p.length&&H(`Building permits since ${S.cix.since}`),cf?.p.length&&P(`${nf(cf.pn)} on file${cost?`. The ${cf.p.length} newest declare $${big(cost)} of work`:''}.`),cf?.p.length&&rows(cf.p.slice(0,S.allp?99:4).map(p=>row(p[1],p[4]?'$'+big(p[4]):'',{sub:`${when(p[0]+'T12:00',1)}, ${p[3].toLowerCase()}. ${p[2]}`}))),cf&&more('p',4,cf.p.length),
+   cf?.d.length&&H('Food inspections'),cf?.d.length&&P(bad.length?`${bad.length} of ${cf.d.length} did not pass outright last time.`:`All ${cf.d.length} passed their last inspection.`),cf?.d.length&&rows([...cf.d].sort((p,q)=>(q[1][0][1]!=='Pass')-(p[1][0][1]!=='Pass')).slice(0,S.alld?99:6).map(d=>row(d[0],d[1][0][1],{sub:`${when(d[1][0][0]+'T12:00',1)}, ${d[1][0][2]} infraction${d[1][0][2]===1?'':'s'}${d[1][0][3]?`, ${d[1][0][3]} crucial`:''}`}))),cf&&more('d',6,cf.d.length),
+   ON.calls&&near.length&&H('Police calls within 300 m'),ON.calls&&near.length&&rows(near.slice(0,5).map(s=>row(cap(s.what.toLowerCase()),ago(s.t)))),
+   TO&&(!cf?P('The city records did not load. Try again in a minute.'):!cf.addr.length&&P('No permits, applications, rental registration or food inspections on file here. Permits on private houses are left out on purpose.','note')),
+   !TO&&!facts.length&&P('Nobody has mapped much about this one yet.'),!TO&&P('City records like permits and inspections are only wired up for Toronto so far.','note'),
+   cf?.addr.length&&csv('toronto-'+slug(cf.addr[0]),['record','date','type','status','declared cost','details'],()=>[...cf.a.map(p=>['application',p[0],APP[p[1]]||p[1],p[3],'',p[2]]),...cf.p.map(p=>['permit '+p[5],p[0],p[1],p[3],p[4]||'',p[2]]),...cf.d.flatMap(d=>d[1].map(v=>['food inspection',v[0],d[0],v[1],'',v[2]+' infractions, '+v[3]+' crucial']))]),
+   sources([...(TO?['city','calls']:[]),'nominatim','osm'])];
+ },
+ body({name}){const b=Space.B[name],t=Clock.now();Space.update(t);const E=Space.B.Earth.p,d=near5(b.p,E),s=near5(b.p,[0,0,0]);let sky='';if(name!=='Earth')try{const q=Astronomy.Equator(name,new Date(t),new Astronomy.Observer(43.65,-79.38,76),true,true);sky=Astronomy.Constellation(q.ra,q.dec).name}catch{}
+  return[back(),el('h2',{},name),rows(name!=='Earth'&&row('From Earth',dist(d),{sub:'Light takes '+light(d)}),name!=='Sun'&&row('From the Sun',dist(s)),row('Width',nf(b.r*2)+' km',{sub:name==='Earth'?'':(b.r/6371>=1?nf(b.r/6371,1)+' times Earth':nf(b.r/6371*100)+'% of Earth')}),sky&&row('In the sky',sky,{sub:'The constellation it is in front of'})),el('p'),name==='Earth'?el('button',{class:'go',on:()=>{S.pick=null;fly([Space.under().lng,20],45000)}},'Go home'):there(name,b.r*(name==='Saturn'?16:9)),sources(['ae','hyg'])]},
+ craft({name}){const p=Space.craftAt(name,Clock.now()),E=Space.B.Earth.p;if(!p)return[back(),el('h2',{},name),P('NASA has not published its position for this date.'),sources(['horizons'])];const q=Space.craftAt(name,Clock.now()-864e5),d=near5(p,E);
+  return[back(),el('h2',{},name),rows(row('From Earth',dist(d),{sub:nf(d)+' km'}),row('Signal takes',light(d),{sub:'One way'}),row('From the Sun',dist(near5(p,[0,0,0]))),q&&row('Speed',nf(near5(p,q)/24)+' km/h',{sub:'Relative to the Sun, over the past day'})),name==="Musk's Tesla"&&P('The car SpaceX launched in 2018. Nobody is tracking it, so this is where its last known path says it should be.','note'),el('p'),there(name,d>3e9?3e9:3e7),sources(['horizons'])]},
+ rock({r}){const p=Space.rockAt(r,Clock.now());return[back(),el('h2',{},r[0]||'Asteroid'),rows(r[9]&&row('Width',nf(r[9])+' km'),row('From Earth',dist(near5(p,Space.B.Earth.p))),row('One trip around the Sun',nf(r[2]**1.5,1)+' years')),sources(['jpl'])]},
+ star({s}){const d=Math.hypot(s[0],s[1],s[2]),k=10**((4.85-s.M)/2.5),y=new Date().getFullYear()-Math.round(d);return[back(),el('h2',{},s[5]||'Unnamed star'),rows(row('Distance',nf(d,1)+' light years'),row('Its light left in',y>0?y:Math.abs(y)+' BC'),row('Real brightness',k>=1?nf(k,k<10?1:0)+'× the Sun':'1/'+nf(1/k)+' of the Sun'),s[6]&&row('Type',s[6],{sub:s[4]<.3?'Hot and blue-white':s[4]<.8?'White to yellow, like the Sun':s[4]<1.4?'Orange':'Cool and red'}),row('From Earth',s[3]<=6.5?'Visible':'Too faint to see',{sub:s[3]<=6.5?'With the naked eye, in a dark sky':'You need a telescope'})),el('p'),s[5]&&there(s[5],2e13),sources(['hyg'])]},
  async country({name,inline}){
   const c=Clist.find(x=>x.name===name),head=[!inline&&back('All countries'),el('h2',{},name)];
   if(!c?.iso)return[...head,P('The World Bank publishes no separate figures for this place, so there is nothing to rank here. That is a gap in the source, not a zero.'),sources(['wdi'])];
@@ -559,22 +659,24 @@ map.on('click',e=>{
  if(o){if(o.kind==='town'){S.pick=null;fly([o.c[0],o.c[1]],42)}else pick(o,false);return}
  const q=l=>map.getLayer(l)&&map.queryRenderedFeatures(e.point,{layers:[l]})[0]?.properties;
  const b=S.b.id;
+ if(b==='street'){const n=map.queryRenderedFeatures(e.point,{layers:['build','build-flat']})[0];const at=[e.lngLat.lng,e.lngLat.lat];if(n)pickBuilding(n,at,[e.point.x,e.point.y]);else if(inToronto())cityFile(square(at,14),at).then(c=>{if(c.addr.length)pickSpot(at,14)}).catch(()=>{});return}
  if(b==='city'){const h=ON.hoods&&q('hood-fill');if(h)pick({kind:'hood',p:h})}
  else if(b==='country'||b==='sky'){const f=q('state-hit');if(f)pick({kind:'state',name:f.name,country:f.country})}
  else if(b==='world'||b==='orbit'){const c=q(map.getZoom()<3.3?'land-far':'land');if(c)pick({kind:'country',name:c.name},b==='orbit')}
 });
 const tip=$('#tip');
-map.on('mousemove',e=>{
+const hover=e=>{
  const o=Sky.near(e.point.x,e.point.y);let a='',b='';
- if(o)[a,b]={sat:()=>[o.s.name,Sats.GROUPS.find(x=>x[0]===o.s.k)[1]],plane:()=>[o.a.flight||o.a.id.toUpperCase(),nf(o.a.alt)+' ft at '+Reel.time(Reel.t)],quake:()=>['Magnitude '+o.q.m.toFixed(1),o.q.place],event:()=>[o.e.title,o.e.kind],ttc:()=>['Route '+o.v.route,nf(o.v.kmh)+' km/h'],bike:()=>[o.s.name,o.s.n+' bikes'],call:()=>[cap(o.s.what.toLowerCase()),ago(o.s.t)],wiki:()=>[o.w.title,cap(o.w.desc)],town:()=>[o.c[2],'Click to go down']}[o.kind]();
- else{const q=l=>map.getLayer(l)&&map.queryRenderedFeatures(e.point,{layers:[l]})[0]?.properties,id=S.b.id;
+ if(o)[a,b]={sat:()=>[o.s.name,Sats.GROUPS.find(x=>x[0]===o.s.k)[1]],plane:()=>[o.a.flight||o.a.id.toUpperCase(),nf(o.a.alt)+' ft at '+Reel.time(Reel.t)],quake:()=>['Magnitude '+o.q.m.toFixed(1),o.q.place],event:()=>[o.e.title,o.e.kind],ttc:()=>['Route '+o.v.route,nf(o.v.kmh)+' km/h'],bike:()=>[o.s.name,o.s.n+' bikes'],call:()=>[cap(o.s.what.toLowerCase()),ago(o.s.t)],wiki:()=>[o.w.title,cap(o.w.desc)],town:()=>[o.c[2],'Click to go down'],body:()=>[o.name,''],craft:()=>[o.name,'Spacecraft'],star:()=>[o.s[5]||'Star',nf(Math.hypot(o.s[0],o.s[1],o.s[2]),1)+' light years away'],rock:()=>[o.r[0]||'Asteroid',o.r[9]?o.r[9]+' km across':'']}[o.kind]();
+ else if(!Space.on){const q=l=>map.getLayer(l)&&map.queryRenderedFeatures(e.point,{layers:[l]})[0]?.properties,id=S.b.id;
   if(id==='world'){const c=q(map.getZoom()<3.3?'land-far':'land');if(c){a=c.name;const d=S.metric&&W0;if(d&&c.iso)b=fmt(d.v[c.iso]?.[d.years.indexOf(S.year)],title(S.metric))}}
   else if(id==='country'){const s=q('state-hit');if(s){a=s.name;b=s.country==='Canada'&&provData?.[s.name]?.[S.pm]!=null?PM[S.pm][0]+' '+(PM[S.pm][1]==='$'?'$'+nf(provData[s.name][S.pm]):provData[s.name][S.pm].toFixed(1)+'%'):s.kind}}
   else if(id==='sky'){const s=q('local-fill');if(s){a=s.name;b=s.kind}}
   else if(id==='city'&&ON.hoods){const h=q('hood-fill');if(h){a=h.AREA_NAME;b=`${CR[S.crime]}: ${nf(h[S.crime+'_RATE_'+S.crimeYear])} per 100,000`}}}
- map.getCanvas().style.cursor=o||a?'pointer':'';
+ document.body.style.cursor=map.getCanvas().style.cursor=o||a?'pointer':'';
  tip.hidden=!a;if(a){tip.replaceChildren(a,b?el('small',{},b):'');tip.style.left=Math.min(e.point.x+14,innerWidth-(wide()?660:270))+'px';tip.style.top=e.point.y+14+'px'}
-});
+};
+map.on('mousemove',hover);
 map.on('mouseout',()=>tip.hidden=true);
 let W0=null;const pw=paintWorld;paintWorld=async()=>W0=await pw();
 
@@ -587,37 +689,42 @@ function bar(){
 let loadStates=()=>{};
 /* ---- one number drives the page ---- */
 let was='';
+let zWas=9;
 function onMove(){
- const km=S.km=height(),b=band(km);
- nowDot.style.top=yOf(km)+'%';document.body.classList.toggle('day',map.getZoom()>6.2);
- $('#credit').textContent='Height '+kmText(km)+(km>6000?' · Imagery NASA':km<70?' · © OpenStreetMap contributors, OpenFreeMap':'');
+ if(!Space.on){const z=map.getZoom();if((z<-1.9||height()>EXIT)&&z<zWas&&window.ready){zWas=z;return Space.enter()}zWas=z}
+ const km=S.km=Space.on?Space.H:height(),b=Space.on&&Space.focus!=='auto'?Space.home():band(km);
+ nowDot.style.top=(Space.on&&Space.focus!=='auto'?(BANDS.indexOf(b)+.5)/BANDS.length*100:yOf(km))+'%';document.body.classList.toggle('day',!Space.on&&map.getZoom()>6.2);
+ $('#credit').textContent=(Space.on&&Space.focus!=='auto'?'Distance from '+Space.focus+' ':['sun','outer','stars'].includes(b.id)?'Distance from the Sun ':'Height ')+kmText(km)+(Space.on?' · Dots are enlarged, distances are real':km>6000?' · Imagery NASA':km<70?' · © OpenStreetMap contributors, OpenFreeMap':'');
  if(km<9000)loadStates();
- if(b!==S.b||!was){if(b.id!=='orbit')Clock.reset();S.b=b;was=b.id;if(S.pick&&!((S.pick.kind==='country'&&['world','orbit','country'].includes(b.id))||(S.pick.kind==='plane'||S.pick.kind==='sat')))S.pick=null;
+ if(b!==S.b||!was){S.b=b;was=b.id;if(S.pick&&!((S.pick.kind==='country'&&['world','orbit','country'].includes(b.id))||['plane','sat','body','craft','star','rock'].includes(S.pick.kind)&&(Space.on||S.pick.kind==='plane'||S.pick.kind==='sat')||S.pick.kind==='bldg'&&['street','city'].includes(b.id)))S.pick=null;
   for(const x of BANDS)x.btn.setAttribute('aria-current',String(x===b));bar();if(!map.isMoving())settle()}
 }
-let sT=0;const settle=()=>{clearTimeout(sT);sT=setTimeout(()=>{locate();bar();feeds();refresh();const c=map.getCenter();history.replaceState(null,'','#'+[c.lat.toFixed(4),c.lng.toFixed(4),(S.km||1).toPrecision(3)].join(','))},160)};
+let sT=0;const settle=()=>{clearTimeout(sT);sT=setTimeout(()=>{if(!Space.on)locate();bar();feeds();refresh();const c=Space.on?Space.under():map.getCenter();history.replaceState(null,'','#'+[c.lat.toFixed(4),c.lng.toFixed(4),(S.km||1).toPrecision(3)].join(','))},160)};
 map.on('move',onMove);map.on('move',redraw);map.on('resize',redraw);map.on('moveend',()=>{if(S.auto)return;settle();if(timers.bikes&&S.bikeAt){const c=map.getCenter();if(Math.hypot(c.lng-S.bikeAt[0],c.lat-S.bikeAt[1])>.2)getBikes()}});
 addEventListener('feed',refresh);
 
 /* ---- the ride down ---- */
 let riding=false;
-async function descend(){
- const T=[-79.383,43.653];riding=true;S.pick=null;ON.stations=1;
- const stops=[[14000,[-84,44],3600],[2600,[-83,47],3800],[230,T,4200],[44,[-79.385,43.70],4200],[1.5,[-79.3815,43.6475],5200]],wait=[4200,4200,4200,5200,0];
- const cancel=()=>{riding=false};for(const ev of ['mousedown','wheel','touchstart'])map.once(ev,cancel);
- for(let i=0;i<stops.length&&riding;i++){const [km,c,ms]=stops[i];fly(c,km,{ms,bearing:i===4?-18:0});await new Promise(r=>map.once('moveend',r));await new Promise(r=>setTimeout(r,wait[i]))}
- riding=false;
+const FALL={Toronto:[-79.3815,43.6475,-18],'New York':[-74.0095,40.7085,28],Chicago:[-87.6300,41.8810,0],London:[-0.0815,51.5135,20],Paris:[2.2375,48.8915,-40],Frankfurt:[8.6720,50.1120,10],Dubai:[55.2744,25.1972,30],'Hong Kong':[114.1580,22.2830,-150],Tokyo:[139.6925,35.6895,20],Singapore:[103.8515,1.2830,-30],'São Paulo':[-46.6560,-23.5610,30],Sydney:[151.2080,-33.8640,0]};
+async function descend(name='Toronto'){
+ const [x,y,turn]=FALL[name],T=[x,y];S.pick=null;ON.stations=1;riding=true;const mine=S.ride=(S.ride||0)+1,go=()=>riding&&mine===S.ride;
+ const cancel=()=>{riding=false};for(const ev of ['mousedown','wheel','touchstart'])addEventListener(ev,cancel,{once:true,passive:true});
+ for(const [km,c,ms,wait,b] of [[14000,[x-4,Math.max(-55,Math.min(55,y))],3000,3600,0],[2600,[x-3,y+2],3200,3600,0],[230,T,3400,3800,0],[44,[x,y+.03],3400,4200,0],[1.5,T,4400,0,turn]]){if(!go())break;await fly(c,km,{ms,bearing:b});if(wait)await new Promise(r=>setTimeout(r,wait))}
+ if(mine===S.ride)riding=false;
 }
 
 /* ---- search ---- */
+async function spaceTo(kind,x){const n=kind==='star'?x[5]:x;Space.load();await rise(kind==='star'?2.4e14:n==='Moon'?1.7e6:kind==='craft'||['Uranus','Neptune','Pluto','Saturn','Jupiter'].includes(n)?2.2e10:7e8);pick(kind==='star'?{kind,s:x}:{kind,name:x},false)}
 const q=$('#q'),hits=$('#hits');let qT=0;
 q.oninput=()=>{clearTimeout(qT);const v=q.value.trim();if(v.length<2){hits.hidden=true;return}qT=setTimeout(async()=>{
  const n=v.toLowerCase(),a=Clist.filter(c=>c.name.toLowerCase().includes(n)).slice(0,3).map(c=>[c.name,'Country',()=>pick({kind:'country',name:c.name})]);
  const s=Slist.filter(c=>c.name.toLowerCase().startsWith(n)).slice(0,2).map(c=>[c.name,`${c.kind}, ${c.country}`,()=>{fly(c.at,Math.min(3000,Math.max(300,Math.sqrt(c.area)*150)));}]);
  const r=await Feeds.find(v).catch(()=>[]);if(q.value.trim()!==v)return;
- const l=[...a,...s,...r.map(x=>[x.name,[x.admin1,x.country].filter(Boolean).join(', '),()=>fly([x.longitude,x.latitude],/^PPLX/.test(x.feature_code)?3:42)])].slice(0,8);
+ const d=[...['Sun','Moon','Mercury','Venus','Mars','Jupiter','Saturn','Uranus','Neptune','Pluto'].filter(b=>b.toLowerCase().startsWith(n)).map(b=>[b,'Solar system',()=>spaceTo('body',b)]),...Object.keys(Space.craft).filter(b=>b.toLowerCase().includes(n)).slice(0,2).map(b=>[b,'Spacecraft',()=>spaceTo('craft',b)]),...Space.stars.filter(x=>x[5]&&x[5].toLowerCase().startsWith(n)).slice(0,2).map(x=>[x[5],'Star',()=>spaceTo('star',x)]),
+  ...Object.entries(CR).filter(([,t])=>t.toLowerCase().includes(n)).map(([k,t])=>[t,'Toronto, by neighbourhood',()=>{S.crime=k;hoods();fly([-79.385,43.7],42)}]),...(/^(rent|hous|apart)/.test(n)?[['Average rent','Toronto, in Money',()=>fly([-79.385,43.7],42)]]:[]),...Object.entries(PM).filter(([,t])=>t[0].toLowerCase().includes(n)).map(([k,t])=>[t[0],'Canada, by province',()=>{S.pm=k;fly([-92,56],3900);paintStates()}]),...wdiIndex.filter(x=>x[1].toLowerCase().includes(n)).slice(0,3).map(x=>[x[1],'World, by country',()=>{S.metric=x[0];S.year=null;fly([-30,25],13000).then(refresh)}])].slice(0,5);
+ const l=[...d,...a,...s,...r.map(x=>[x.name,[x.admin1,x.country].filter(Boolean).join(', '),()=>fly([x.longitude,x.latitude],/^PPLX/.test(x.feature_code)?3:42)])].slice(0,9);
  hits.replaceChildren(...l.map(([t,u,go])=>el('li',{},el('button',{type:'button',on:()=>{hits.hidden=true;q.value=t;S.pick=null;go()}},t,el('small',{},u)))));hits.hidden=!l.length},250)};
-$('#search').onsubmit=e=>{e.preventDefault();hits.querySelector('button')?.click()};
+$('#search').onsubmit=async e=>{e.preventDefault();const v=q.value.trim();if(/^\d+\s+\S/.test(v)){const near=S.b.id==='street'||S.b.id==='city',r=await Feeds.address(v,near&&!inToronto()?map.getCenter():{lat:43.7,lng:-79.38}).catch(()=>[]);if(r[0]){hits.hidden=true;return openBuilding([+r[0].lon,+r[0].lat])}}hits.querySelector('button')?.click()};
 document.addEventListener('click',e=>{if(!e.target.closest('#search'))hits.hidden=true});
 $('#fold').onclick=e=>{const s=$('#panel').classList.toggle('shut');e.target.textContent=s?'Show panel':'Hide panel';e.target.setAttribute('aria-expanded',String(!s))};
 
@@ -626,7 +733,8 @@ map.on('load',async()=>{
  const [cj,ix,pl]=await Promise.all([Feeds.data('countries-far.json'),Feeds.data('wdi/index.json'),Feeds.data('places.json')]);
  CF=cj.features.filter(f=>!f.properties.lake);Clist=CF.map(f=>f.properties).sort((a,b)=>b.area-a.area);for(const c of Clist)if(c.iso)C[c.iso]=c;wdiIndex=ix;Places=pl.sort((a,b)=>a[3]-b[3]);Feeds.log.geo={ok:true,saved:1};
  const h=location.hash.slice(1).split(',').map(Number);
- map.jumpTo(h.length===3&&h.every(Number.isFinite)?{center:[h[1],h[0]],zoom:zoomFor(h[2],h[0]),pitch:h[2]<3?52:h[2]<70?28:0,padding:pad()}:{center:[-60,28],zoom:zoomFor(48000,28),padding:pad()});
+ const up=h.length===3&&h.every(Number.isFinite)&&h[2]>EXIT;map.jumpTo(up?{center:[h[1],Math.max(-80,Math.min(80,h[0]))],zoom:-1.8,padding:pad()}:h.length===3&&h.every(Number.isFinite)?{center:[h[1],h[0]],zoom:zoomFor(h[2],h[0]),pitch:h[2]<3?52:h[2]<70?28:0,padding:pad()}:{center:[-60,28],zoom:zoomFor(48000,28),padding:pad()});
+ if(up){Space.enter();Space.H=Math.min(Space.top,h[2]);Space.el=h[0]*D2R}
  onMove();requestAnimationFrame(frame);
  loadStates=()=>{loadStates=()=>{};
   const abs=u=>new URL(u,location.href).href,near=map.getSource('countries'),st=map.getSource('states');near.setData(abs('data/countries.json'));st.setData(abs('data/states.json'));

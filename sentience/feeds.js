@@ -4,6 +4,13 @@ const Feeds=(()=>{
  const log={};
  const src={
   sats:['CelesTrak, orbital elements','https://celestrak.org/','Orbits are saved once a day. Your browser works out where each satellite is at the time on the clock. Expect errors of a few km, more as you move away from now. Not every object in orbit is published.'],
+  ae:['Astronomy Engine','https://github.com/cosinekitty/astronomy','Computes the Sun, Moon and planets in your browser. Accurate to about one arcminute.'],
+  horizons:['NASA JPL Horizons','https://ssd.jpl.nasa.gov/horizons/','Spacecraft positions, saved once a day at weekly steps and joined with a smooth curve.'],
+  cad:['NASA JPL close approaches','https://cneos.jpl.nasa.gov/ca/','Known asteroids passing within 20 Moon distances in the next 60 days. New ones are found all the time.'],
+  jpl:['NASA JPL Small-Body Database','https://ssd.jpl.nasa.gov/tools/sbdb_query.html','The 3,200 brightest, on simple orbits. Fine for a map, not for pointing a telescope.'],
+  hyg:['HYG star catalogue','https://github.com/astronexus/HYG-Database','Distances to far stars can be off by a lot. CC BY-SA.'],
+  city:['City of Toronto Open Data','https://open.toronto.ca/','Permits, development applications, rental registrations and food inspections, joined by address once a week. Some records sit on the wrong address. Names of people are left out.'],
+  nominatim:['OpenStreetMap Nominatim','https://nominatim.org/','Names and addresses, mapped by volunteers.'],
   kp:['NOAA Space Weather Prediction Center','https://www.swpc.noaa.gov/products/planetary-k-index','Kp runs 0 to 9. Storm conditions start at 5.'],
   launches:['The Space Devs, Launch Library 2','https://thespacedevs.com/llapi','Launch times slip often.'],
   wdi:['World Bank, World Development Indicators','https://data.worldbank.org/','Yearly figures saved with this page. Blank means no figure was reported. Boundaries are current ones.'],
@@ -67,6 +74,9 @@ const Feeds=(()=>{
  const KINDS=['AUTOTHEFT','BREAKENTER','THEFTFROMMV','BIKETHEFT','ROBBERY','ASSAULT','SHOOTING','HOMICIDE'];
  return{log,src,data,sats,statcan,planeAreas,planeReel,KINDS,
   kp:()=>once('kp',9e5,()=>get('kp','https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json')),
+  space:()=>once('space',36e5,()=>get('horizons',SKY+'space.json')),
+  address:(q,c)=>get('nominatim',`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(q)}&viewbox=${c.lng-.4},${c.lat+.3},${c.lng+.4},${c.lat-.3}&accept-language=en`),
+  osmAt:(a,o)=>once('nm'+a.toFixed(5)+o.toFixed(5),1e12,()=>get('nominatim',`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${a}&lon=${o}&zoom=18&addressdetails=1&extratags=1&accept-language=en`)),
   launches:()=>once('ll',18e5,()=>get('launches','https://ll.thespacedevs.com/2.3.0/launches/upcoming/?limit=8&mode=list').then(j=>j.results)),
   fx:()=>once('fx',36e5,()=>get('fx','https://open.er-api.com/v6/latest/USD').then(j=>j.rates)),
   press:()=>once('press',6e5,()=>get('press','https://raw.githubusercontent.com/foreandr/foreandr.github.io/press-data/feed.json')),

@@ -44,7 +44,7 @@ const Sky=(()=>{
    g.beginPath();path.forEach((p,i)=>{const q=mul(main,p[0],p[1],p[2]);if(q)i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1])});g.closePath();g.fillStyle=`rgba(1,6,12,${o*strength})`;g.fill();
   }
  }
- return{g,begin,dark,at,unit,on,spot,near,text,matrix,get W(){return W},get H(){return H},get globe(){return globe}};
+ return{fit(){if(W!==innerWidth||H!==innerHeight||dpr!==Math.min(2,devicePixelRatio||1)){size();redraw()}},g,begin,dark,at,unit,on,spot,near,text,matrix,get W(){return W},get H(){return H},get globe(){return globe}};
 })();
 
 /* ---- the clock: real time unless you push it ---- */

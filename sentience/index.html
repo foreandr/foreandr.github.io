@@ -6,7 +6,7 @@
 <title>Sentience: the Earth at every height</title>
 <meta name="description" content="Fall from orbit to a Toronto street. Each height has its own live data: satellites, economies, provinces, planes, neighbourhoods, streets.">
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
 <div id="map" aria-label="Interactive Earth"></div>
@@ -15,28 +15,25 @@
   <a class="home" href="/" title="Andre Foreman, home">Andre Foreman</a>
   <h1>Sentience</h1>
   <form id="search" role="search">
-    <input id="q" type="search" placeholder="Go to a place" aria-label="Go to a place" autocomplete="off">
+    <input id="q" type="search" placeholder="Search" aria-label="Search for a place, planet or topic" autocomplete="off">
     <ul id="hits" hidden></ul>
   </form>
 <nav id="ruler" aria-label="Height"></nav>
-<details id="stored" hidden><summary></summary><ul></ul></details>
 </div>
+<div id="dock">
 <div id="reel" class="bar" role="group" aria-label="Flight recording" hidden><button></button><output></output><input type="range" min="0" max="1" step="1" value="0" aria-label="Time in the recording"><select aria-label="Speed"><option value="10">10×</option><option value="30" selected>30×</option><option value="90">90×</option></select></div>
 <div id="clock" class="bar" role="group" aria-label="Clock" hidden><button>Pause</button><output></output><input type="range" min="-1440" max="1440" step="1" value="0" aria-label="Move time, up to a day either way"><button hidden>Now</button><select aria-label="Speed"><option value="1">1×</option><option value="60">60×</option><option value="600">600×</option><option value="3600">3,600×</option></select></div>
-<div id="tools"><div id="layers" role="group" aria-label="Layers at this height"></div></div>
+<div id="layers" role="group" aria-label="Layers at this height"></div>
+</div>
 <aside id="panel" aria-live="off"><button id="fold" aria-expanded="true">Hide panel</button><div id="body"></div></aside>
 <div id="tip" hidden></div>
 <div id="credit"></div>
 <script src="vendor/maplibre-gl.js"></script>
 <script src="vendor/satellite.min.js"></script>
+<script src="vendor/astronomy.browser.min.js"></script>
 <script src="feeds.js"></script>
 <script src="sky.js"></script>
-<script src="app.js?v=2"></script>
-<script type="module">
-import{fileSize,stored}from'/charts.js?v=1';
-const box=document.querySelector('#stored');
-stored('sentience').then(s=>{box.querySelector('summary').textContent='Storage: '+fileSize(s.bytes);
- box.querySelector('ul').append(...s.parts.map(p=>{const li=document.createElement('li'),b=document.createElement('i'),n=document.createElement('span'),v=document.createElement('b');n.textContent=p.label;v.textContent=p.text;b.style.width=100*p.value/s.parts[0].value+'%';li.append(n,v,b);return li}));box.hidden=false}).catch(()=>{});
-</script>
+<script src="space.js"></script>
+<script src="app.js"></script>
 </body>
 </html>
