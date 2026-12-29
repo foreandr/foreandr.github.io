@@ -188,10 +188,20 @@ map.on('style.load',()=>{
 function ahead(o,ms,kmh){const d=kmh*Math.max(0,ms)/36e5/R,t=o.trk*D2R,a=o.lat*D2R;return[o.lon+d*Math.sin(t)/Math.cos(a)/D2R,o.lat+d*Math.cos(t)/D2R]}
 function plane(p,ang,s,c){const g=Sky.g;g.save();g.translate(p[0],p[1]);g.rotate(ang);g.scale(s,s);g.beginPath();g.moveTo(0,-9);g.lineTo(1.6,-3);g.lineTo(9,2);g.lineTo(9,4);g.lineTo(1.5,2);g.lineTo(1,6.5);g.lineTo(3.5,8.5);g.lineTo(3.5,9.6);g.lineTo(0,8.8);g.lineTo(-3.5,9.6);g.lineTo(-3.5,8.5);g.lineTo(-1,6.5);g.lineTo(-1.5,2);g.lineTo(-9,4);g.lineTo(-9,2);g.lineTo(-1.6,-3);g.closePath();g.lineWidth=2/s;g.strokeStyle='#fffaf0';g.stroke();g.fillStyle=c;g.fill();g.restore()}
 const DAYINK={c:'#17302a',halo:'#f6f3e9dd'};
-let last=0;
+/* Redraw only as often as something on screen would move about half a pixel. From orbit at normal speed
+   that is once a second; beside a plane it is every frame. */
+let last=0,dirty=1;
+const redraw=()=>{dirty=1};
+function pace(){
+ const b=S.b.id,px=(S.km||1e4)/camPx(),has=k=>ON[k]&&LAYERS[b].some(l=>l[0]===k);let v=0; // v: fastest thing in view, km per second
+ if(b==='orbit'||has('stations'))v=8*Math.abs(Clock.rate);
+ if(has('planes')&&Reel.on&&Reel.play)v=Math.max(v,.25*Reel.speed());
+ if(has('ttc')&&LIVE.ttc.length)v=Math.max(v,.014);
+ return v?Math.min(1000,Math.max(16,px*500/v)):1000;
+}
 function frame(t){
  requestAnimationFrame(frame);
- if(t-last<30&&!map.isMoving())return;last=t;
+ if(document.hidden)return;const gap=pace();if(t-last<gap&&!map.isMoving()&&!dirty)return;last=t;dirty=0;
  const g=Sky.g,now=Date.now(),b=S.b.id,km=S.km||1e4,has=k=>ON[k]&&LAYERS[b].some(l=>l[0]===k),day=document.body.classList.contains('day'),z=map.getZoom();
  Sky.begin();
  if(has('quakes'))for(const q of LIVE.quakes){const p=Sky.at(...q.at);if(!Sky.on(p))continue;const r=Math.max(2.5,1.7**(q.m-2)*1.5);g.beginPath();g.arc(p[0],p[1],r,0,7);g.fillStyle='#ff7a4d66';g.fill();g.lineWidth=1.3;g.strokeStyle='#ff7a4d';g.stroke();Sky.spot(p,r,{kind:'quake',q})}
@@ -236,10 +246,12 @@ const Orbit=(()=>{
  const box=$('#clock'),[pp,nowB]=box.querySelectorAll('button'),rg=box.querySelector('input'),out=box.querySelector('output'),sp=box.querySelector('select');
  const X={spin:true};let seen=Clock.now(),drew=0,said=0,rate=1,held=0;
  const lab=()=>{const t=Clock.now(),h=(t-Date.now())/36e5;pp.textContent=Clock.rate?'Pause':'Play';nowB.hidden=Clock.live();rg.value=h*60;out.replaceChildren(new Date(t).toLocaleTimeString('en-CA',{hour:'numeric',minute:'2-digit'}),el('small',{},Clock.live()?'Right now, your time':new Date(t).toLocaleDateString('en-CA',{weekday:'short',month:'short',day:'numeric'})+', your time'))};
- pp.onclick=()=>{Clock.rate?Clock.set(Clock.now(),0):Clock.set(Clock.now(),+sp.value);lab()};
- nowB.onclick=()=>{sp.value='1';Clock.reset();lab()};
- sp.onchange=()=>{Clock.set(Clock.now(),+sp.value);lab()};
- rg.oninput=()=>{Clock.set(Date.now()+rg.value*6e4,Clock.live()?0:Clock.rate);lab()};
+ pp.onclick=()=>{redraw();Clock.rate?Clock.set(Clock.now(),0):Clock.set(Clock.now(),+sp.value);lab()};
+ nowB.onclick=()=>{redraw();sp.value='1';Clock.reset();lab()};
+ sp.onchange=()=>{redraw();const from=Clock.live();Clock.set(Clock.now(),+sp.value);lab();
+  // start where day meets night, or you could be left watching the dark side
+  if(from&&+sp.value>1&&X.spin){const s=Sun(Clock.now()).lon,c=map.getCenter(),w=v=>((v%360)+540)%360-180,off=w(c.lng-s);map.easeTo({center:[c.lng+w((off<0?-62:62)-off),18],duration:calm?0:1400,essential:true})}};
+ rg.oninput=()=>{redraw();Clock.set(Date.now()+rg.value*6e4,Clock.live()?0:Clock.rate);lab()};
  X.show=v=>{if(box.hidden===!v)return;box.hidden=!v;if(v){sp.value='1';Clock.reset();lab()}else night()};
  X.step=t=>{
   const n=Clock.now();if(n>Date.now()+864e5){Clock.set(Date.now()+864e5,0);lab()}
@@ -257,12 +269,12 @@ const stop=k=>{clearInterval(timers[k]);delete timers[k]};
 /* ---- recorded flights, replayed ---- */
 const Reel=(()=>{
  const box=$('#reel'),btn=box.querySelector('button'),rg=box.querySelector('input'),clock=box.querySelector('output'),sp=box.querySelector('select');
- const X={on:false,area:null,t:0,play:!calm,areas:[]};let last=0,said=0;
+ const X={on:false,area:null,t:0,play:!calm,areas:[],speed:()=>+sp.value};let last=0,said=0;
  const time=(s,o={hour:'numeric',minute:'2-digit'})=>new Date((X.area.start+s)*1000).toLocaleTimeString('en-CA',{timeZone:X.area.tz,...o});
  const day=()=>new Date(X.area.start*1000).toLocaleDateString('en-CA',{timeZone:X.area.tz,weekday:'short',month:'short',day:'numeric'});
  const len=()=>X.area.end-X.area.start;
  const show=()=>{btn.textContent=X.play?'Pause':'Play';rg.value=X.t;clock.replaceChildren(time(X.t),el('small',{},day()+', '+X.area.name+' time'))};
- btn.onclick=()=>{X.play=!X.play;show()};rg.oninput=()=>{X.t=+rg.value;show();refresh()};
+ btn.onclick=()=>{X.play=!X.play;show()};rg.oninput=()=>{X.t=+rg.value;show();redraw();refresh()};
  X.load=async()=>{
   X.areas=await Feeds.planeAreas().catch(()=>[]);const c=map.getCenter(),near=X.areas.map(a=>[Math.hypot((a.lon-c.lng)*Math.cos(c.lat*D2R),a.lat-c.lat)*111,a]).sort((p,q)=>p[0]-q[0])[0];
   if(!near||near[0]>650){X.on=false;X.area=null;box.hidden=true;refresh();return}
@@ -270,7 +282,7 @@ const Reel=(()=>{
   X.on=true;box.hidden=false;show();refresh();
  };
  X.off=()=>{X.on=false;box.hidden=true};
- X.step=t=>{const d=Math.min(200,t-last);last=t;if(!X.play||document.hidden)return;X.t+=d/1000*+sp.value;if(X.t>=len())X.t=0;if(t-said>250){said=t;show();if(['sky'].includes(S.b.id)&&!S.pick||S.pick?.kind==='plane'){if(t-(X.r||0)>2500){X.r=t;refresh()}}}};
+ X.step=t=>{const d=Math.min(1200,t-last);last=t;if(!X.play||document.hidden)return;X.t+=d/1000*+sp.value;if(X.t>=len())X.t=0;if(t-said>250){said=t;show();if(['sky'].includes(S.b.id)&&!S.pick||S.pick?.kind==='plane'){if(t-(X.r||0)>2500){X.r=t;refresh()}}}};
  const find=(T,t)=>{let a=0,b=T.length-1;if(t<T[0]||t>T[b])return-1;while(b-a>1){const m=a+b>>1;T[m]<=t?a=m:b=m}return a};
  X.where=(k,t)=>{const i=find(k.T,t);if(i<0||k.T[i+1]-k.T[i]>240)return null;const f=(t-k.T[i])/(k.T[i+1]-k.T[i]),mix=A=>A[i]+(A[i+1]-A[i])*f,lat=mix(k.LA),lon=mix(k.LO),dt=k.T[i+1]-k.T[i],dx=(k.LO[i+1]-k.LO[i])*Math.cos(lat*D2R),dy=k.LA[i+1]-k.LA[i];
   return{tr:k,id:k.id,flight:k.flight,type:k.type,lat,lon,alt:mix(k.AL),kmh:Math.hypot(dx,dy)*111.2/dt*3600,trk:(Math.atan2(dx,dy)/D2R+360)%360,next:[lon+(k.LO[i+1]-k.LO[i]),lat+dy]}};
@@ -317,6 +329,7 @@ function sources(ids){
 let tick=0,drawn='';
 function refresh(){clearTimeout(tick);tick=setTimeout(render,120)}
 async function render(){
+ redraw();
  const my=S.token=(S.token||0)+1,f=S.pick?CARD[S.pick.kind]:VIEW[S.b.id];if(!f)return;
  const k=S.pick?S.pick.kind+(S.pick.name||S.pick.s?.id||S.pick.a?.id||S.pick.p?.HOOD_ID||S.pick.c?.[2]||''):S.b.id;
  outline();let out;try{out=await f(S.pick||{})}catch(e){console.error(e);out=[P('That data did not load. Try again in a minute.')]}
@@ -570,7 +583,7 @@ function onMove(){
   for(const x of BANDS)x.btn.setAttribute('aria-current',String(x===b));bar();if(!riding||!map.isMoving())settle()}
 }
 let sT=0;const settle=()=>{clearTimeout(sT);sT=setTimeout(()=>{locate();bar();feeds();refresh();const c=map.getCenter();history.replaceState(null,'','#'+[c.lat.toFixed(4),c.lng.toFixed(4),(S.km||1).toPrecision(3)].join(','))},160)};
-map.on('move',onMove);map.on('moveend',()=>{if(S.auto)return;settle();if(timers.bikes&&S.bikeAt){const c=map.getCenter();if(Math.hypot(c.lng-S.bikeAt[0],c.lat-S.bikeAt[1])>.2)getBikes()}});
+map.on('move',onMove);map.on('move',redraw);map.on('resize',redraw);map.on('moveend',()=>{if(S.auto)return;settle();if(timers.bikes&&S.bikeAt){const c=map.getCenter();if(Math.hypot(c.lng-S.bikeAt[0],c.lat-S.bikeAt[1])>.2)getBikes()}});
 addEventListener('feed',refresh);
 
 /* ---- the ride down ---- */

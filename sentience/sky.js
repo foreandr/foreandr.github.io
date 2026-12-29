@@ -4,7 +4,7 @@ const Sky=(()=>{
  const cv=document.getElementById('sky'),g=cv.getContext('2d');
  let W=0,H=0,dpr=1,main=null,flat=null,globe=true,cam=[0,0,9],spots=[],labels=[];
  function size(){dpr=Math.min(2,devicePixelRatio||1);W=innerWidth;H=innerHeight;cv.width=W*dpr;cv.height=H*dpr;}
- addEventListener('resize',size);size();
+ addEventListener('resize',()=>{size();dispatchEvent(new Event('skysize'))});size();
  const matrix=(args,tr)=>{const d=args.defaultProjectionData;main=d.mainMatrix;flat=d.fallbackMatrix;globe=(d.projectionTransition??0)>.5;const c=tr.cameraPosition;if(globe&&c)cam=[c[0],c[1],c[2]]};
  const mul=(m,x,y,z)=>{const w=m[3]*x+m[7]*y+m[11]*z+m[15];if(w<=0)return null;return[((m[0]*x+m[4]*y+m[8]*z+m[12])/w*.5+.5)*W,(.5-(m[1]*x+m[5]*y+m[9]*z+m[13])/w*.5)*H]};
  function hidden(x,y,z){
