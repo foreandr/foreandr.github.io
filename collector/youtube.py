@@ -1,224 +1,303 @@
-"""Find what is trending across tens of thousands of YouTube channels. Plain Python, no AI.
+"""Find what is trending across tens of thousands of YouTube channels. Plain Python, no AI, no API key.
 
 Every run:
-  1. Finds channels: Wikidata's list of YouTube channels, plus YouTube's own popular charts.
-  2. Asks for every channel's video count, 50 channels per request, to see who uploaded.
-  3. Reads the newest uploads of those channels.
-  4. Refreshes views, likes and comments on recent videos, and measures how fast they grow.
-  5. Groups videos from different channels that share headline words into stories.
+  1. Finds channels: Wikidata's list of YouTube channels, plus channels YouTube recommends beside trending videos.
+  2. Reads the newest uploads of every channel that is due, with yt-dlp. Busy channels are due every run.
+  3. Opens the most promising recent videos for exact views, likes and comments, and measures growth.
+  4. Groups videos from different channels that share headline words into stories.
 
-Needs a free YouTube Data API key in YOUTUBE_API_KEY. The free allowance is 10,000 units a day
-and every request here costs one unit, so each run spends only its share of what is left.
+If YouTube starts refusing requests, the run stops early and publishes what it has.
 """
 import collections
-import datetime
+import concurrent.futures
 import gzip
 import json
 import math
-import os
 import re
 import sys
+import threading
 import time
-import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
 HOUR, DAY = 3600, 86400
-DAILY_UNITS = 9500          # of 10,000, leaving room for a run by hand
-RUNS_PER_DAY = 6
-KEEP = 7 * DAY              # how long a video is followed
-MIN_SUBSCRIBERS = 30_000
+KEEP = 7 * DAY                 # how long a video is followed
+MIN_SUBSCRIBERS = 10_000
+MAX_CHANNELS = 80_000
+NEW_PER_RUN = 1500             # recommended channels added each run
 DISCOVER_EVERY = 3 * DAY
-REGIONS = "US CA GB AU IN PK NG ZA IE DE FR ES IT NL PL SE TR UA BR MX AR CO JP KR ID PH EG SA".split()
-THEMES = {"1": "Film & animation", "2": "Cars", "10": "Music", "15": "Pets & animals", "17": "Sports", "19": "Travel & events",
-          "20": "Gaming", "22": "People & blogs", "23": "Comedy", "24": "Entertainment", "25": "News & politics",
-          "26": "How-to & style", "27": "Education", "28": "Science & tech", "29": "Nonprofits & activism"}
+WORKERS = 8
+SWEEP_SECONDS, DETAIL_SECONDS = 70 * 60, 20 * 60
+DETAILS = 6000                 # videos opened for exact numbers each run
 AGENT = "foreandr-youtube-trends/1.0 (https://foreandr.github.io)"
 
 
-class OutOfUnits(Exception):
-    pass
+class Refused(Exception):
+    """YouTube asked for a sign-in or said too many requests."""
 
 
-class Api:
-    """Counts units, stops at the limit, and never prints the key."""
-
-    def __init__(self, key, limit, opener=urllib.request.urlopen):
-        self.key, self.limit, self.used, self.open = key, limit, 0, opener
-
-    def get(self, path, **params):
-        if self.used >= self.limit:
-            raise OutOfUnits
-        url = f"https://www.googleapis.com/youtube/v3/{path}?" + urllib.parse.urlencode(params)
-        request = urllib.request.Request(url, headers={"X-Goog-Api-Key": self.key, "User-Agent": AGENT})
-        for attempt in range(3):
-            self.used += 1
-            try:
-                with self.open(request, timeout=20) as reply:
-                    return json.load(reply)
-            except urllib.error.HTTPError as problem:
-                try:
-                    reason = json.loads(problem.read())["error"]["errors"][0]["reason"]
-                except (ValueError, KeyError, IndexError):
-                    reason = ""
-                if reason in ("quotaExceeded", "dailyLimitExceeded"):
-                    raise OutOfUnits from None
-                if problem.code == 404:
-                    return {"items": []}
-                if problem.code < 500 and reason not in ("rateLimitExceeded", "userRateLimitExceeded"):
-                    raise RuntimeError(f"YouTube refused {path}: {problem.code} {reason}") from None
-            except (urllib.error.URLError, TimeoutError, ConnectionError):
-                pass
-            time.sleep(2 ** attempt)
-        return {"items": []}
+class Gone(Exception):
+    """The channel was removed."""
 
 
-def chunks(items, size=50):
-    items = list(items)
-    return (items[i:i + size] for i in range(0, len(items), size))
+# ---------- YouTube
+
+class YouTube:
+    def __init__(self):
+        self.local = threading.local()
+
+    def tool(self):
+        if not hasattr(self.local, "tool"):
+            import yt_dlp
+
+            class Quiet:
+                def debug(self, _): pass
+                info = warning = error = debug
+
+            self.local.tool = yt_dlp.YoutubeDL({
+                "quiet": True, "logger": Quiet(), "socket_timeout": 15, "retries": 1, "extractor_retries": 1,
+                "extract_flat": True, "playlistend": 30, "extractor_args": {"youtubetab": {"approximate_date": [""]}}})
+        return self.local.tool
+
+    def ask(self, action):
+        try:
+            return action()
+        except Exception as problem:
+            text = str(problem)
+            if re.search(r"confirm you.re not a bot|HTTP Error 429|Too Many Requests", text, re.I):
+                raise Refused from None
+            if re.search(r"terminated|removed because|does not exist|not available", text, re.I):
+                raise Gone from None
+            raise
+
+    def uploads(self, channel):
+        """Channel name and newest videos. Views are rounded here, and dates are to the hour or day."""
+        try:
+            page = self.ask(lambda: self.tool().extract_info(f"https://www.youtube.com/channel/{channel}/videos", download=False))
+        except (Refused, Gone):
+            raise
+        except Exception as problem:
+            if "does not have a" in str(problem):
+                return {"name": "", "videos": []}
+            raise
+        return {"name": page.get("channel") or "", "videos": [
+            {"id": v["id"], "title": v["title"], "posted": int(v["timestamp"]), "views": v["view_count"],
+             "seconds": int(v.get("duration") or 0), "live": v.get("live_status") == "is_live"}
+            for v in page["entries"] if v and v.get("title") and v.get("timestamp") and v.get("view_count") is not None
+            and v.get("live_status") != "is_upcoming"]}
+
+    def details(self, video):
+        page = self.ask(lambda: self.tool().get_info_extractor("YoutubeTab")._call_api("next", {"videoId": video}, video))
+        return read_details(json.dumps(page))
 
 
-def count(box, name):
-    """YouTube sends numbers as text and leaves out hidden ones."""
-    return int(box[name]) if name in box else None
+def amount(text):
+    """'5.6K' is 5600."""
+    found = re.match(r"([\d.,]+)\s*([KMB]?)", text or "")
+    return round(float(found[1].replace(",", "")) * {"": 1, "K": 1e3, "M": 1e6, "B": 1e9}[found[2]]) if found else None
 
 
-def seconds(text):
-    found = re.fullmatch(r"P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?", text or "")
-    if not found:
-        return 0
-    d, h, m, s = (int(part or 0) for part in found.groups())
-    return d * DAY + h * HOUR + m * 60 + s
+def read_details(page):
+    def find(pattern):
+        found = re.search(pattern, page)
+        return amount(found[1]) if found else None
+    return {"views": find(r'"viewCount": \{"simpleText": "([\d,]+)'),
+            "likes": find(r"along with ([\d,]+) other"),
+            "comments": find(r'"contextualInfo": \{"runs": \[\{"text": "([^"]+)'),
+            "subscribers": find(r'"subscriberCountText": \{.{0,200}?"simpleText": "([\d.,]+[KMB]?) subscriber'),
+            "channels": set(re.findall(r'"browseId": "(UC[\w-]{22})"', page))}
 
 
-def stamp(text):
-    return int(datetime.datetime.fromisoformat(text.replace("Z", "+00:00")).timestamp())
+def spread_out(work, items, seconds):
+    """Run work over items in parallel. Stops at the time limit, or once YouTube keeps refusing."""
+    stop, refused, lock = time.monotonic() + seconds, [0], threading.Lock()
+
+    def one(item):
+        if time.monotonic() > stop or refused[0] >= 20:
+            return "skipped"
+        try:
+            work(item)
+            return "read"
+        except Refused:
+            with lock:
+                refused[0] += 1
+            return "refused"
+        except Exception as problem:
+            return type(problem).__name__
+    with concurrent.futures.ThreadPoolExecutor(WORKERS) as pool:
+        tally = collections.Counter(pool.map(one, items))
+    if refused[0] >= 20:
+        print("::warning::YouTube started refusing requests, so this part stopped early.")
+    return dict(tally)
 
 
 # ---------- 1. finding channels
 
-def wikidata_channels(opener=urllib.request.urlopen):
-    found = {}
-    bounds = [30_000, 100_000, 300_000, 1_000_000, 10 ** 12]
-    for low, high in zip(bounds, bounds[1:]):
-        query = ("SELECT ?c ?n {?i p:P2397 ?s. ?s ps:P2397 ?c; pq:P3744 ?n. "
-                 f"FILTER(?n>={low} && ?n<{high})}}")
-        request = urllib.request.Request("https://query.wikidata.org/sparql?query=" + urllib.parse.quote(query),
-                                         headers={"User-Agent": AGENT, "Accept": "application/sparql-results+json"})
+THEME_WORDS = [  # checked in order against what Wikidata says a channel's owner is
+    ("Sports", "football|soccer|basketball|sport|athlete|cricket|baseball|hockey|wrestl|boxer|boxing|martial art|tennis|racing|olympic|rugby|golf"),
+    ("Music", "music|singer|rapper|band|record label|songwriter|composer|hip hop|rock|pop|dj|guitarist|orchestra"),
+    ("Gaming", "video game|esports|gamer|streamer|game industry"),
+    ("News & politics", "news|journalis|politic|government|ministry|broadcaster|television station|television channel|television network|radio station|magazine|activist|parliament|president|lawyer|military"),
+    ("Comedy", "comedian|humor|comedy|satir"),
+    ("Film & TV", "actor|actress|film|television|animation|cinema|anime|media franchise|voice"),
+    ("Science & education", "scien|universit|educat|teacher|museum|academic|engineer|physic|historian|mathemat|space|professor|library"),
+    ("Food", "chef|cook|food|restaurant|baker"),
+    ("Fashion & beauty", "fashion|model|beauty|make-up|cosmetic"),
+    ("Tech", "technolog|software|computer|electronics|programmer"),
+    ("Business", "business|bank|finance|entrepreneur|econom|automotive|company|enterprise|corporation"),
+    ("Religion", "relig|church|pastor|imam|priest|theolog"),
+]
+TITLE_WORDS = [  # a clear word in the title beats the channel's own theme
+    ("Sports", r"nfl|nba|nhl|mlb|ufc|wwe|fifa|premier league|champions league|touchdown|knockout|goals?|matchday|cricket|la liga|serie a|grand prix|formula 1|playoffs?"),
+    ("Gaming", r"minecraft|fortnite|roblox|gta|gameplay|playstation|xbox|nintendo|esports|call of duty|valorant|pok[eé]mon|speedrun|walkthrough"),
+    ("Music", r"official (?:music )?video|official audio|lyrics?|lyric video|remix|music video|album|acoustic|karaoke"),
+    ("News & politics", r"breaking|election|president|prime minister|parliament|congress|senate|ukraine|gaza|israel|ceasefire|airstrikes?|war|supreme court|protests?|trump|putin|tariffs?|noticias"),
+    ("Film & TV", r"(?:official )?(?:teaser |final )?trailer|full movie|episode|netflix|box office"),
+    ("Food", r"recipes?|cooking|baking|street food"),
+    ("Tech", r"iphone|android|smartphone|laptop|nvidia|artificial intelligence|chatgpt|unboxing"),
+]
+THEME_WORDS = [(name, re.compile(r"\b(?:" + words + ")", re.I)) for name, words in THEME_WORDS]
+TITLE_WORDS = [(name, re.compile(r"(?<!\w)(?:" + words + r")(?!\w)", re.I)) for name, words in TITLE_WORDS]
+
+
+def owner_theme(labels):
+    """The theme most of the owner's descriptions point to."""
+    votes = collections.Counter()
+    for label in labels:
+        votes.update({next((name for name, words in THEME_WORDS if words.search(label)), ""): 1})
+    votes.pop("", None)
+    return votes.most_common(1)[0][0] if votes else ""
+
+
+def theme(title, channel_theme):
+    return next((name for name, words in TITLE_WORDS if words.search(title)), channel_theme or "Other")
+
+
+def wikidata(query, opener=urllib.request.urlopen):
+    request = urllib.request.Request("https://query.wikidata.org/sparql", data=urllib.parse.urlencode({"query": query}).encode(),
+                                     headers={"User-Agent": AGENT, "Accept": "application/sparql-results+json"})
+    for wait in (5, 20, 0):
         try:
             with opener(request, timeout=90) as reply:
                 rows = json.load(reply)["results"]["bindings"]
+            time.sleep(1)
+            return [{name: cell["value"] for name, cell in row.items()} for row in rows]
         except (OSError, ValueError) as problem:
-            print(f"::warning::Wikidata did not answer for {low}+: {type(problem).__name__}")
-            continue
-        for row in rows:
-            channel = row["c"]["value"]
-            if re.fullmatch(r"UC[\w-]{22}", channel):
-                found[channel] = max(found.get(channel, 0), int(float(row["n"]["value"])))
-        time.sleep(2)
+            failure = type(problem).__name__
+            time.sleep(wait)
+    print(f"::warning::Wikidata did not answer: {failure}")
+    return []
+
+
+def wikidata_channels(ask=wikidata):
+    found, kinds = {}, collections.defaultdict(set)
+    bounds = [MIN_SUBSCRIBERS, 20_000, 50_000, 100_000, 200_000, 500_000, 1_500_000, 10 ** 12]
+    for low, high in zip(bounds, bounds[1:]):
+        base = f"?i p:P2397 ?s. ?s ps:P2397 ?c; pq:P3744 ?n. FILTER(?n>={low} && ?n<{high})"
+        for row in ask(f"SELECT ?c ?n {{{base}}}"):
+            if re.fullmatch(r"UC[\w-]{22}", row["c"]):
+                entry = found.setdefault(row["c"], {"s": 0, "c": "", "th": ""})
+                entry["s"] = max(entry["s"], int(float(row["n"])))
+        for row in ask(f"SELECT DISTINCT ?c ?co {{{base} ?i wdt:P17|wdt:P27|wdt:P495 ?x. ?x wdt:P297 ?co}}"):
+            if row["c"] in found:
+                found[row["c"]]["c"] = found[row["c"]]["c"] or row["co"]
+        for row in ask(f"SELECT DISTINCT ?c ?y {{{base} ?i wdt:P106|wdt:P31|wdt:P136|wdt:P452 ?y}}"):
+            kinds[row["c"]].add(row["y"].rsplit("/", 1)[-1])
+    every = sorted({kind for group in kinds.values() for kind in group if kind.startswith("Q")})
+    labels = {}
+    for start in range(0, len(every), 400):
+        values = " ".join("wd:" + kind for kind in every[start:start + 400])
+        for row in ask(f'SELECT ?y ?l {{VALUES ?y {{{values}}} ?y rdfs:label ?l. FILTER(LANG(?l)="en")}}'):
+            labels[row["y"].rsplit("/", 1)[-1]] = row["l"]
+    for channel, group in kinds.items():
+        if channel in found:
+            found[channel]["th"] = owner_theme(labels.get(kind, "") for kind in group)
     return found
 
 
-def add_channel(state, channel, subscribers=0):
-    state["channels"].setdefault(channel, {"s": subscribers, "n": None, "t": "", "c": ""})
+def add_channel(state, channel, **known):
+    if channel in state["channels"]:
+        state["channels"][channel].update({k: v for k, v in known.items() if v})
+    elif channel not in state["gone"] and len(state["channels"]) < MAX_CHANNELS:
+        state["channels"][channel] = {"s": 0, "t": "", "c": "", "th": "", "k": 0, "p": 0, **known}
 
 
-def read_charts(api, state, now):
-    for region in REGIONS:
-        reply = api.get("videos", part="snippet,statistics,contentDetails", chart="mostPopular", regionCode=region, maxResults=50)
-        for item in reply.get("items", []):
-            add_channel(state, item["snippet"]["channelId"])
-            save_video(state, item, now)
+# ---------- 2. new uploads
+
+def due(entry, now):
+    """Channels that posted lately are read every run. Quiet ones are only looked in on."""
+    quiet = now - entry["p"]
+    wait = 0 if quiet < 3 * DAY else DAY / 2 if quiet < 30 * DAY else 3 * DAY if quiet < 180 * DAY else 14 * DAY
+    return now - entry["k"] >= wait
 
 
-# ---------- 2 and 3. who uploaded, and what
-
-def sweep(api, state):
-    """Channels whose video count went up since last time, and channels seen for the first time."""
-    changed, first = [], []
-    ordered = sorted(state["channels"], key=lambda c: -state["channels"][c]["s"])
-    for group in chunks(ordered):
-        reply = api.get("channels", part="snippet,statistics", id=",".join(group), maxResults=50)
-        for item in reply.get("items", []):
-            entry, numbers = state["channels"][item["id"]], item["statistics"]
-            videos = count(numbers, "videoCount") or 0
-            entry.update(s=count(numbers, "subscriberCount") or 0, t=item["snippet"]["title"], c=item["snippet"].get("country", ""))
-            entry["seen"] = videos
-            if entry["n"] is None:
-                entry["n"] = videos  # watched from now on, whether or not there are units left to read it today
-                first.append(item["id"])
-            elif videos > entry["n"]:
-                changed.append(item["id"])
-            elif videos < entry["n"]:
-                entry["n"] = videos  # something was deleted
-    return changed, first
-
-
-def read_uploads(api, state, found, now):
-    """New video ids. A channel is only marked as read once its uploads were."""
-    changed, first = found
-    fresh = set()
-    # Bigger channels go first, but the longer one waits the higher it climbs, so small ones get read too.
-    def weight(c):
-        return -(state["channels"][c]["s"] + 1000) * (now - state["channels"][c].get("r", now - 2 * DAY))
-    for channel in sorted(changed, key=weight) + sorted(first, key=weight):
-        reply = api.get("playlistItems", part="contentDetails", playlistId="UU" + channel[2:], maxResults=50)
-        for item in reply.get("items", []):
-            box = item["contentDetails"]
-            if "videoPublishedAt" in box and stamp(box["videoPublishedAt"]) > now - KEEP and box["videoId"] not in state["videos"]:
-                fresh.add(box["videoId"])
-        state["channels"][channel].update(n=state["channels"][channel]["seen"], r=now)
-        if len(fresh) >= 50:  # save as we go, so running out of units loses nothing
-            refresh(api, state, fresh, now)
-            fresh.clear()
-    refresh(api, state, fresh, now)
+def sweep(site, state, now, seconds):
+    def read(channel):
+        entry = state["channels"][channel]
+        try:
+            page = site.uploads(channel)
+        except Gone:
+            entry["gone"] = True
+            return
+        entry["k"], entry["t"] = now, page["name"] or entry["t"]
+        entry["p"] = max((v["posted"] for v in page["videos"]), default=entry["p"])
+        for video in page["videos"]:
+            if video["posted"] > now - KEEP:
+                save_video(state, channel, video, now)
+    # Never read first, then whoever has waited longest; bigger channels break ties.
+    queue = sorted((c for c, e in state["channels"].items() if due(e, now)),
+                   key=lambda c: (state["channels"][c]["k"], -state["channels"][c]["s"]))
+    print(f"Reading {len(queue)} of {len(state['channels'])} channels.", flush=True)
+    result = spread_out(read, queue, seconds)
+    for channel in [c for c, e in state["channels"].items() if e.get("gone")]:
+        del state["channels"][channel]
+        state["gone"].append(channel)
+    return result
 
 
-# ---------- 4. numbers
-
-def save_video(state, item, now):
-    about, numbers = item["snippet"], item.get("statistics", {})
-    posted, views = stamp(about["publishedAt"]), count(numbers, "viewCount")
-    if views is None or posted <= now - KEEP or about.get("liveBroadcastContent") == "upcoming":
-        state["videos"].pop(item["id"], None)
+def save_video(state, channel, video, now):
+    old = state["videos"].get(video["id"])
+    if old:
+        # Rounded views only replace exact ones when they are clearly ahead. The first date is the closest.
+        old.update(t=video["title"], v=max(old["v"], video["views"]), live=video["live"])
         return
-    old = state["videos"].get(item["id"])
-    video = {"t": about["title"], "ch": about["channelId"], "cn": about["channelTitle"], "p": posted, "v": views,
-             "l": count(numbers, "likeCount"), "c": count(numbers, "commentCount"), "k": now,
-             "th": THEMES.get(about.get("categoryId"), "Other"), "d": seconds(item.get("contentDetails", {}).get("duration")),
-             "live": about.get("liveBroadcastContent") == "live",
-             "la": (about.get("defaultAudioLanguage") or about.get("defaultLanguage") or "")[:2]}
-    if old and now - old["k"] >= HOUR / 2:
-        video["g"] = round(max(0, views - old["v"]) * HOUR / (now - old["k"]))  # views an hour since the last check
-    elif old and "g" in old:
-        video["g"] = old["g"]
-    state["videos"][item["id"]] = video
+    state["videos"][video["id"]] = {"t": video["title"], "ch": channel, "p": min(video["posted"], now), "v": video["views"],
+                                    "l": None, "c": None, "k": now, "d": video["seconds"], "live": video["live"]}
 
 
-def refresh(api, state, ids, now):
-    for group in chunks(ids):
-        reply = api.get("videos", part="snippet,statistics,contentDetails", id=",".join(group), maxResults=50)
-        returned = set()
-        for item in reply.get("items", []):
-            returned.add(item["id"])
-            save_video(state, item, now)
-        if reply.get("items"):
-            for missing in set(group) - returned:  # deleted or made private
-                state["videos"].pop(missing, None)
+# ---------- 3. exact numbers
+
+def worth_opening(state, now, limit):
+    """Videos gaining the most for their age, and the ones that have waited longest."""
+    def weight(i):
+        v = state["videos"][i]
+        return (v["v"] + 300) / max(1, (now - v["p"]) / HOUR) * (1 + (now - v.get("x", v["p"])) / (6 * HOUR))
+    return sorted(state["videos"], key=weight, reverse=True)[:limit]
 
 
-def due(state, now, limit):
-    """Which videos to recheck: the newest and the biggest, weighted by how old the count is."""
-    def weight(entry):
-        age = max(1, (now - entry["p"]) / HOUR)
-        return (entry["v"] + 500) / age * (now - entry["k"])
-    waiting = [i for i, entry in state["videos"].items() if now - entry["k"] > HOUR]
-    return sorted(waiting, key=lambda i: -weight(state["videos"][i]))[:limit]
+def open_videos(site, state, now, seconds):
+    recommended, lock = collections.Counter(), threading.Lock()
+
+    def read(i):
+        video, page = state["videos"][i], site.details(i)
+        if page["views"] is None:
+            return
+        if "e" in video and now - video["x"] >= HOUR / 2:
+            video["g"] = round(max(0, page["views"] - video["e"]) * HOUR / (now - video["x"]))
+        video.update(v=page["views"], e=page["views"], x=now, k=now, l=page["likes"], c=page["comments"])
+        if page["subscribers"]:
+            state["channels"].get(video["ch"], {})["s"] = page["subscribers"]
+        with lock:
+            recommended.update(page["channels"])
+    result = spread_out(read, worth_opening(state, now, DETAILS), seconds)
+    new = [c for c, _ in recommended.most_common() if c not in state["channels"]][:NEW_PER_RUN]
+    for channel in new:
+        add_channel(state, channel)
+    return result, len(new)
 
 
-# ---------- 5. stories
+# ---------- 4. stories
 
 STOP = set("""the and for with you your this that from are was were has have had not but how why what when who will can all out new now
 its his her they them their our more most just about into over after before than then here there get got one two day video official live full
@@ -277,7 +356,7 @@ def find_stories(videos, now, hours=72):
             continue
         tally = collections.Counter(w for i in group["ids"] for w in group["bag"] & bags[i])
         stories.append({"id": lead, "title": recent[lead]["t"], "words": sorted(tally, key=lambda w: (-tally[w], -worth[w], w))[:4],
-                        "theme": collections.Counter(r["th"] for r in rows).most_common(1)[0][0],
+                        "theme": (collections.Counter(r["th"] for r in rows if r["th"] != "Other") or collections.Counter(["Other"])).most_common(1)[0][0],
                         "channels": len(channels), "count": len(rows), "views": sum(r["v"] for r in rows),
                         "comments": sum(r["c"] or 0 for r in rows), "gain": sum(r.get("g", 0) for r in rows),
                         "newest": max(r["p"] for r in rows), "videos": group["ids"][:12]})
@@ -287,7 +366,7 @@ def find_stories(videos, now, hours=72):
 # ---------- output
 
 def published(state, now):
-    videos = state["videos"]
+    videos = {i: {**v, "th": theme(v["t"], state["channels"].get(v["ch"], {}).get("th"))} for i, v in state["videos"].items()}
     keep = set()
     def best(pool, limit):
         for field in ("v", "c", "l", "g"):
@@ -311,59 +390,41 @@ def published(state, now):
     for i in keep:
         v = videos[i]
         channel = state["channels"].get(v["ch"], {})
-        rows.append({"id": i, "title": v["t"], "channel": v["cn"], "channelId": v["ch"], "subs": channel.get("s", 0),
+        rows.append({"id": i, "title": v["t"], "channel": channel.get("t") or "Unknown channel", "channelId": v["ch"], "subs": channel.get("s", 0),
                      "country": channel.get("c", ""), "posted": v["p"], "views": v["v"], "likes": v["l"], "comments": v["c"],
-                     "gain": v.get("g"), "checked": v["k"], "theme": v["th"], "seconds": v["d"], "live": v["live"], "lang": v["la"]})
-    return {"updatedAt": now, "channels": len(state["channels"]),
+                     "gain": v.get("g"), "checked": v["k"], "theme": v["th"], "seconds": v["d"], "live": v["live"]})
+    return {"updatedAt": now, "channels": len(state["channels"]), "read": sum(c["k"] > 0 for c in state["channels"].values()),
             "tracked": len(videos), "videos": sorted(rows, key=lambda r: -r["views"]), "stories": stories}
 
 
-def allowance(state, now):
-    """This run's share of today's units. The allowance resets at midnight Pacific."""
-    day = datetime.datetime.fromtimestamp(now, ZoneInfo("America/Los_Angeles"))
-    if state.get("day") != day.date().isoformat():
-        state.update(day=day.date().isoformat(), used=0)
-    runs_left = max(1, math.ceil((24 - day.hour) / (24 / RUNS_PER_DAY)))
-    return max(0, (DAILY_UNITS - state["used"]) // runs_left)
-
-
-def collect(state, key, now, opener=urllib.request.urlopen):
-    api = Api(key, allowance(state, now), opener)
+def collect(state, site, now, find=wikidata_channels, sweep_seconds=SWEEP_SECONDS, detail_seconds=DETAIL_SECONDS):
     if now - state.get("discovered", 0) > DISCOVER_EVERY:
-        found = wikidata_channels(opener)
-        for channel, subscribers in found.items():
-            add_channel(state, channel, subscribers)
-        if found:
+        found = find()
+        for channel, known in found.items():
+            add_channel(state, channel, **known)
+        if len(found) > 1000:
             state["discovered"] = now
+        print(f"Wikidata lists {len(found)} channels.", flush=True)
     state["videos"] = {i: v for i, v in state["videos"].items() if v["p"] > now - KEEP}
-    try:
-        read_charts(api, state, now)
-        refresh(api, state, due(state, now, api.limit // 5 * 50), now)
-        read_uploads(api, state, sweep(api, state), now)
-    except OutOfUnits:
-        print("Used this run's share of the free allowance. The next run carries on from here.")
-    finally:
-        state["used"] += api.used
-    print(f"{len(state['channels'])} channels, {len(state['videos'])} videos followed, {api.used} units, {state['used']} today.")
+    print("Channels:", sweep(site, state, now, sweep_seconds), flush=True)
+    state["videos"] = {i: v for i, v in state["videos"].items() if v["ch"] in state["channels"]}
+    result, new = open_videos(site, state, now, detail_seconds)
+    print("Videos:", result, f"{new} new channels found.", flush=True)
     return published(state, now)
 
 
-def main(folder):
-    key = os.environ.get("YOUTUBE_API_KEY", "").strip()
-    if not key:
-        print("::notice::No YOUTUBE_API_KEY secret yet, so nothing was collected.")
-        return
+def main(folder, *limits):
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     saved = folder / "state.json.gz"
-    state = json.loads(gzip.decompress(saved.read_bytes())) if saved.exists() else {"channels": {}, "videos": {}}
-    result = collect(state, key, int(time.time()))
-    saved.write_bytes(gzip.compress(json.dumps(state, ensure_ascii=False, separators=(",", ":")).encode(), 9, mtime=0))
+    state = json.loads(gzip.decompress(saved.read_bytes())) if saved.exists() else {"channels": {}, "videos": {}, "gone": []}
+    result = collect(state, YouTube(), int(time.time()), **dict(zip(("sweep_seconds", "detail_seconds"), map(int, limits))))
     if not result["videos"]:
         raise SystemExit("No videos were collected.")
+    saved.write_bytes(gzip.compress(json.dumps(state, ensure_ascii=False, separators=(",", ":")).encode(), 9, mtime=0))
     (folder / "trends.json").write_text(json.dumps(result, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
-    print(f"Published {len(result['videos'])} videos and {len(result['stories'])} stories.")
+    print(f"Published {len(result['videos'])} videos and {len(result['stories'])} stories from {len(state['videos'])} recent videos.")
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(*sys.argv[1:])

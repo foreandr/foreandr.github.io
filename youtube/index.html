@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="/style.css?v=yt1">
   <link rel="stylesheet" href="/press/desk.css?v=tags1">
   <link rel="stylesheet" href="/youtube/youtube.css?v=1">
-  <script src="/youtube/youtube.js?v=1" type="module"></script>
+  <script src="/youtube/youtube.js?v=2" type="module"></script>
 </head>
 <body>
   <header class="site-header"><div class="shell header-inner">
@@ -40,9 +40,9 @@
     </section>
     <details class="method">
       <summary>How this works</summary>
-      <p>A Python script checks the full channel list every four hours through YouTube’s official API, reads new uploads from channels that posted, and rechecks recent videos. There is no AI in it. Channels come from Wikidata and from YouTube’s own popular charts.</p>
-      <p>“Views an hour” is how fast a video grew between its last two checks. A story is three or more channels posting videos whose titles share telling words within three days. Themes are the category the uploader picked.</p>
-      <p>It does not see all of YouTube. Smaller channels can wait longer to be read, and counts were right when checked, so YouTube may show more.</p>
+      <p>A Python script runs every four hours and reads the newest uploads of each channel with yt-dlp. Channels that posted in the last three days are read every run, quiet ones less often. There is no AI in it. Channels come from Wikidata, plus the ones YouTube recommends beside trending videos.</p>
+      <p>“Views an hour” is how fast a video grew between its last two checks. A story is three or more channels posting videos whose titles share telling words within three days. Themes come from clear words in the title, then from what Wikidata says about the channel, so some are wrong or marked Other.</p>
+      <p>It does not see all of YouTube, and it skips Shorts and finished live streams. Only the most promising videos get exact views, likes and comments. The rest show YouTube’s rounded view count. Upload times are to the nearest hour or day.</p>
     </details>
   </main>
 </body>

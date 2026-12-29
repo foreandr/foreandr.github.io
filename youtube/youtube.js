@@ -227,7 +227,7 @@ async function load() {
     byId = new Map(feed.videos.map(video => [video.id, video]));
     setOptions(theme, "All themes", [...new Set(feed.videos.map(video => video.theme))].sort().map(name => [name, name]));
     setOptions(country, "All countries", [...new Set(feed.videos.map(video => video.country).filter(Boolean))].map(code => [code, market(code)]).sort((a, b) => a[1].localeCompare(b[1])));
-    $("size").textContent = "Watching " + number.format(feed.channels) + " channels and following " + number.format(feed.tracked) + " videos from the last week.";
+    $("size").textContent = "Watching " + number.format(feed.read ?? feed.channels) + " channels and following " + number.format(feed.tracked) + " videos from the last week.";
     for (const id of ["size", "filters", "watch"]) $(id).hidden = false;
     if (first) open(views[location.hash.slice(1)] ? location.hash.slice(1) : feed.stories.length ? "stories" : "top");
     else render();
