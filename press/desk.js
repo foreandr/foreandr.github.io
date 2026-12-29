@@ -1,6 +1,6 @@
-import { data, element, link, localDate, market, number, pager } from "./ui.js?v=press-directory";
-import { clearTweets, tweet } from "./embeds.js?v=app-grid";
-import { allows, areaOf, nothingOn, passesAreas } from "./picker.js?v=2";
+import { ago, data, element, link, localDate, market, number, pager, whole } from "./ui.js?v=tags1";
+import { clearTweets, tweet } from "./embeds.js?v=tags1";
+import { allows, areaOf, areaTag, nothingOn, passesAreas } from "./picker.js?v=tags1";
 
 const $ = id => document.querySelector("#" + id);
 const [nation, query, sort, age, status, detail] =
@@ -12,6 +12,7 @@ const narrow = matchMedia("(max-width: 860px)");
 let feed;
 let view = "";
 let chosen = "";
+let live = true;
 
 const plural = (count, word, many = word + "s") => number.format(count) + " " + (count === 1 ? word : many);
 const place = code => (/^(US|GB|NL|PH|AE|DO|CZ)$/.test(code) ? "the " : "") + market(code);
@@ -167,7 +168,7 @@ function fillDetail(story) {
   for (const post of story.posts) {
     const row = element("div", null, "source");
     row.append(link(post.url, "@" + post.author), element("span", " " + plural(post.likes, "like") + (post.replies != null ? ", " + plural(post.replies, "comment") : "") + ", " + localDate(post.posted), "muted"),
-      tweet(post), element("p", post.excerpt + (post.excerpt.length >= 220 ? "…" : ""), "excerpt"));
+      tweet(post), element("p", whole(post.excerpt), "excerpt"));
     sources.append(row);
   }
   if (story.postCount > story.posts.length) {
@@ -193,7 +194,7 @@ function select(story, button) {
   button.setAttribute("aria-expanded", "true");
   fillDetail(story);
   detail.hidden = false;
-  if (narrow.matches) button.after(detail);
+  if (narrow.matches) button.parentElement.append(detail);
   else document.querySelector(".desk").append(detail);
 }
 
@@ -217,7 +218,7 @@ function row(story) {
   count.title = plural(story.reports, "article");
   button.append(count, text);
   button.addEventListener("click", () => select(story, button));
-  item.append(button);
+  item.append(button, areaTag(story.pickups));
   return item;
 }
 
@@ -225,7 +226,7 @@ const pages = pager({
   container: $("stories"), control: $("story-more"), pageSize: 20, row,
   onChange(displayed, total) {
     status.textContent = total
-      ? plural(total, "story", "stories") + (displayed < total ? ", showing " + number.format(displayed) : "") + ". The big number is how many articles we found."
+      ? plural(total, "story", "stories") + (!age.dataset.picked || Number(age.value) >= 96 ? " from the last four days" : "") + (displayed < total ? ", showing " + number.format(displayed) : "") + ". The big number is how many articles we found."
       : (nothingOn() ? "Nothing is turned on. Pick at least one coverage area and country." : "No stories match. Try another view or clear the filters.");
   },
 });
@@ -248,7 +249,7 @@ function passes(story) {
   // With one country picked, its own tabs decide what belongs. "Not found there" needs the others.
   const inPlace = nation.value ? story.pickups : story.pickups.filter(item => allows("countries", item.market));
   return inPlace.length > 0 && passesAreas(inPlace)
-    && (hours >= 96 || newest(story) >= feed.updatedAt - hours * HOUR)
+    && (hours >= 96 || newest(story) >= (live ? Date.now() / 1000 : feed.updatedAt) - hours * HOUR)
     && (!term || [...story.pickups.flatMap(item => [item.title, item.domain]), ...story.posts.flatMap(post => ["@" + post.author, post.excerpt])]
       .some(text => text.toLowerCase().includes(term)));
 }
@@ -276,7 +277,7 @@ export function renderDesk(id) {
 }
 
 export async function loadDesk() {
-  let live = true;
+  live = true;
   try {
     feed = await data("spread.json");
     // A new collector needs a few crawls before it has enough stories to be useful.
@@ -291,7 +292,7 @@ export async function loadDesk() {
   for (const story of feed.stories) {
     for (const item of [story, ...story.pickups]) item.title = item.title.replace(/<!--.*?-->/g, "").trim();
   }
-  $("edition").textContent = live ? "Stories collected " + localDate(feed.updatedAt) + "."
+  $("edition").textContent = live ? "Last collected " + ago(feed.updatedAt) + ", " + localDate(feed.updatedAt) + "."
     : "Live stories are still building up, so these tabs show a saved archive that ends " + localDate(feed.updatedAt) + ". Top posts is live.";
   return {
     live,

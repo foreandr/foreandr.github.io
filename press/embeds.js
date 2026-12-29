@@ -1,4 +1,4 @@
-import { element } from "./ui.js?v=press-directory";
+import { element } from "./ui.js?v=tags1";
 
 const provider = "https://platform.twitter.com";
 const minimumFrameWidth = 250;

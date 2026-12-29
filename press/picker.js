@@ -1,4 +1,4 @@
-import { element, market, number } from "./ui.js?v=press-directory";
+import { element, market, number } from "./ui.js?v=tags1";
 
 // Each filter is { mode, set }. "all" shows everything, "only" shows the set, "except" hides it.
 // Keeping the mode means areas and countries that first appear later land on the right side.
@@ -39,7 +39,7 @@ export const nothingOn = () => Object.values(filters).some(filter => filter.mode
 
 // General outlets file stories under sections, so use the link's section when it has one.
 const sections = [
-  ["Sports", /(?:^|-)(?:sports?|deportes?|esportes?|sporty?|spor|futbol|football|futebol|soccer|cricket|nfl|nba|nhl|mlb|ufc|tennis|hockey|rugby|golf)(?:-|$)/],
+  ["Sports", /(?:^|-)(?:sports?|deportes?|esportes?|desporto|sporty?|sporten|spor|futbol|football|futebol|fodbold|fotbal|fudbal|nogomet|voetbal|fussball|calcio|soccer|basketball|baseball|wwe|cricket|nfl|nba|nhl|mlb|ufc|tennis|hockey|rugby|golf)(?:-|$)/],
   ["Politics", /(?:^|-)(?:politics|politica|politique|politik|politika|polityka|elections?|elecciones)(?:-|$)/],
   ["Technology", /(?:^|-)(?:tech|technology|tecnologia|technologie|technik)(?:-|$)/],
   ["Film & TV", /(?:^|-)(?:entertainment|entretenimiento|bollywood|movies|cinema|television)(?:-|$)/],
@@ -57,15 +57,19 @@ export function areaOf(item) {
   }
 }
 
+// The area most of the coverage comes from. A named beat beats "World news" in a tie.
+export function mainArea(items) {
+  const tally = new Map();
+  for (const item of items) tally.set(areaOf(item), (tally.get(areaOf(item)) ?? 0) + 1);
+  return [...tally].sort((a, b) => b[1] - a[1] || (a[0] === "World news") - (b[0] === "World news") || a[0].localeCompare(b[0]))[0]?.[0];
+}
+
 // "Only tech": any tech coverage is enough. "All but sports": drop it when sports is its main area.
 export function passesAreas(items) {
   const { mode } = filters.areas;
   if (mode === "all") return true;
   if (mode === "only") return items.some(item => allows("areas", areaOf(item)));
-  const tally = new Map();
-  for (const item of items) tally.set(areaOf(item), (tally.get(areaOf(item)) ?? 0) + 1);
-  const most = Math.max(...tally.values());
-  return [...tally].some(([area, count]) => count === most && allows("areas", area));
+  return allows("areas", mainArea(items));
 }
 
 function summary(kind) {
@@ -89,12 +93,55 @@ function apply(kind, on) {
   if (all.every(value => on.has(value))) filters[kind] = { mode: "all", set: new Set() };
   else if (on.size > all.length / 2) filters[kind] = { mode: "except", set: new Set(all.filter(value => !on.has(value))) };
   else filters[kind] = { mode: "only", set: on };
+  save();
+  sync();
+  changed(kind);
+}
+
+function save() {
   try {
     localStorage.setItem(store, JSON.stringify(Object.fromEntries(Object.entries(filters)
       .map(([name, filter]) => [name, { mode: filter.mode, set: [...filter.set] }]))));
   } catch { /* not saved, still applied */ }
-  sync();
-  changed(kind);
+}
+
+const toast = document.querySelector("#undo");
+
+function hideArea(area) {
+  const before = filters.areas;
+  const next = current("areas");
+  next.delete(area);
+  apply("areas", next);
+  toast.querySelector("span").textContent = area + " is hidden.";
+  toast.querySelector("#undo-hide").onclick = () => {
+    toast.hidden = true;
+    filters.areas = before;
+    save();
+    sync();
+    changed("areas");
+  };
+  toast.hidden = false;
+}
+
+// Says which area an item is filed under, with a button to switch that whole area off.
+export function areaTag(items, onHide) {
+  const area = mainArea(items);
+  const tag = element("span", null, "area-tag");
+  tag.append(element("span", area));
+  if (allows("areas", area)) {
+    const button = element("button", "Hide");
+    button.type = "button";
+    button.setAttribute("aria-label", "Hide all " + area);
+    button.title = "Hide all " + area;
+    button.addEventListener("click", () => {
+      const settle = onHide?.(area);
+      hideArea(area);
+      settle?.();
+      toast.querySelector("#undo-hide").focus({ preventScroll: true });
+    });
+    tag.append(button);
+  }
+  return tag;
 }
 
 const current = kind => new Set(choices[kind].filter(value => allows(kind, value)));
@@ -144,6 +191,7 @@ function update(next, focus) {
 
 function show(kind) {
   open = kind;
+  toast.hidden = true;
   search.value = "";
   draw();
   if (!dialog.open) dialog.showModal();
@@ -171,5 +219,6 @@ for (const kind of Object.keys(filters)) {
 document.querySelector("#picker-all").addEventListener("click", () => update(new Set(choices[open])));
 document.querySelector("#picker-none").addEventListener("click", () => update(new Set()));
 search.addEventListener("input", draw);
+document.querySelector("#undo-close").addEventListener("click", () => { toast.hidden = true; });
 dialog.addEventListener("click", event => { if (event.target === dialog) dialog.close(); });
 sync();

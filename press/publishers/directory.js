@@ -1,4 +1,4 @@
-import { data, element, link, localDate, market, number, pager, setOptions, time } from "../ui.js?v=press-directory";
+import { data, element, link, localDate, market, number, pager, setOptions, time } from "../ui.js?v=tags1";
 
 const filters = document.querySelector("#directory-filters");
 const search = document.querySelector("#publisher-query");

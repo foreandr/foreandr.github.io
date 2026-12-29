@@ -1,4 +1,4 @@
-import { data, element, link, market, number, pager } from "./ui.js?v=press-directory";
+import { data, element, link, market, number, pager } from "./ui.js?v=tags1";
 
 const dialog = document.querySelector("#coverage-modal");
 const trigger = document.querySelector("#coverage-trigger");

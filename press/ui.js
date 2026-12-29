@@ -51,6 +51,22 @@ export function articleDate(raw) {
   return time(timestamp / 1000, "Published ");
 }
 
+// "2 hours ago", for telling readers how fresh the data is.
+export function ago(timestamp) {
+  const minutes = Math.max(0, Math.round((Date.now() / 1000 - timestamp) / 60));
+  if (minutes < 60) return minutes < 2 ? "just now" : minutes + " minutes ago";
+  const hours = Math.round(minutes / 60);
+  if (hours < 48) return hours + (hours === 1 ? " hour ago" : " hours ago");
+  return Math.round(hours / 24) + " days ago";
+}
+
+// Older data was cut at 220 characters, sometimes in the middle of a word.
+export function whole(text) {
+  if (text.length < 220 || text.endsWith("…")) return text;
+  const space = text.lastIndexOf(" ");
+  return (space > 130 ? text.slice(0, space) : text).replace(/[ ,.;:-]+$/, "") + "…";
+}
+
 export function market(code) {
   return /^[A-Z]{2}$/.test(code) ? regions.of(code) : code;
 }
@@ -84,11 +100,12 @@ export function pager({ container, control, pageSize, row, onChange }) {
   control.querySelector("button").addEventListener("click", append);
 
   return {
-    reset(next) {
+    // "keep" reopens the list at least that far, so a filter change does not lose the reader's place.
+    reset(next, keep = 0) {
       matches = next;
       shown = 0;
       container.replaceChildren();
-      append();
+      do append(); while (shown < Math.min(keep, matches.length));
     },
   };
 }
