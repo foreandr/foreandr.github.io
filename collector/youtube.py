@@ -11,6 +11,7 @@ If YouTube starts refusing requests, the run stops early and publishes what it h
 import collections
 import concurrent.futures
 import gzip
+import itertools
 import json
 import math
 import re
@@ -27,7 +28,7 @@ MIN_SUBSCRIBERS = 10_000
 MAX_CHANNELS = 80_000
 NEW_PER_RUN = 1500             # recommended channels added each run
 DISCOVER_EVERY = 3 * DAY
-WORKERS = 8
+PROCESSES, THREADS = 4, 3      # reading pages is mostly parsing, so one process is not enough
 SWEEP_SECONDS, DETAIL_SECONDS = 70 * 60, 20 * 60
 DETAILS = 6000                 # videos opened for exact numbers each run
 AGENT = "foreandr-youtube-trends/1.0 (https://foreandr.github.io)"
@@ -109,27 +110,56 @@ def read_details(page):
             "channels": set(re.findall(r'"browseId": "(UC[\w-]{22})"', page))}
 
 
-def spread_out(work, items, seconds):
-    """Run work over items in parallel. Stops at the time limit, or once YouTube keeps refusing."""
-    stop, refused, lock = time.monotonic() + seconds, [0], threading.Lock()
+SITE = None
 
-    def one(item):
-        if time.monotonic() > stop or refused[0] >= 20:
-            return "skipped"
-        try:
-            work(item)
-            return "read"
-        except Refused:
-            with lock:
-                refused[0] += 1
-            return "refused"
-        except Exception as problem:
-            return type(problem).__name__
-    with concurrent.futures.ThreadPoolExecutor(WORKERS) as pool:
-        tally = collections.Counter(pool.map(one, items))
-    if refused[0] >= 20:
+
+def read_one(site, kind, item):
+    try:
+        return item, "read", getattr(site, kind)(item)
+    except Refused:
+        return item, "refused", None
+    except Gone:
+        return item, "gone", None
+    except Exception as problem:
+        return item, type(problem).__name__, None
+
+
+def read_batch(kind, items):
+    """Runs in a helper process."""
+    global SITE
+    SITE = SITE or YouTube()
+    with concurrent.futures.ThreadPoolExecutor(THREADS) as pool:
+        return list(pool.map(lambda item: read_one(SITE, kind, item), items))
+
+
+def spread_out(site, kind, items, seconds, use):
+    """Read items in parallel and hand each page to use(). Stops at the time limit or when YouTube refuses."""
+    stop, tally = time.monotonic() + seconds, collections.Counter()
+
+    def take(rows):
+        for item, outcome, page in rows:
+            tally[outcome] += 1
+            if outcome in ("read", "gone"):
+                use(item, page)
+
+    if not isinstance(site, YouTube):  # tests
+        for item in items:
+            if tally["refused"] < 20:
+                take([read_one(site, kind, item)])
+        return dict(tally)
+    size = THREADS * 4
+    batches = iter([items[i:i + size] for i in range(0, len(items), size)])
+    with concurrent.futures.ProcessPoolExecutor(PROCESSES) as pool:
+        waiting = {pool.submit(read_batch, kind, batch) for batch in itertools.islice(batches, PROCESSES * 2)}
+        while waiting:
+            done, waiting = concurrent.futures.wait(waiting, return_when=concurrent.futures.FIRST_COMPLETED)
+            for job in done:
+                take(job.result())
+                if time.monotonic() < stop and tally["refused"] < 20 and (batch := next(batches, None)):
+                    waiting.add(pool.submit(read_batch, kind, batch))
+    if tally["refused"] >= 20:
         print("::warning::YouTube started refusing requests, so this part stopped early.")
-    return dict(tally)
+    return dict(tally, skipped=len(items) - sum(tally.values()))
 
 
 # ---------- 1. finding channels
@@ -191,28 +221,36 @@ def wikidata(query, opener=urllib.request.urlopen):
 
 
 def wikidata_channels(ask=wikidata):
-    found, kinds = {}, collections.defaultdict(set)
+    found, owners = {}, collections.defaultdict(list)
     bounds = [MIN_SUBSCRIBERS, 20_000, 50_000, 100_000, 200_000, 500_000, 1_500_000, 10 ** 12]
     for low, high in zip(bounds, bounds[1:]):
-        base = f"?i p:P2397 ?s. ?s ps:P2397 ?c; pq:P3744 ?n. FILTER(?n>={low} && ?n<{high})"
-        for row in ask(f"SELECT ?c ?n {{{base}}}"):
+        for row in ask(f"SELECT ?i ?c ?n {{?i p:P2397 ?s. ?s ps:P2397 ?c; pq:P3744 ?n. FILTER(?n>={low} && ?n<{high})}}"):
             if re.fullmatch(r"UC[\w-]{22}", row["c"]):
                 entry = found.setdefault(row["c"], {"s": 0, "c": "", "th": ""})
                 entry["s"] = max(entry["s"], int(float(row["n"])))
-        for row in ask(f"SELECT DISTINCT ?c ?co {{{base} ?i wdt:P17|wdt:P27|wdt:P495 ?x. ?x wdt:P297 ?co}}"):
-            if row["c"] in found:
-                found[row["c"]]["c"] = found[row["c"]]["c"] or row["co"]
-        for row in ask(f"SELECT DISTINCT ?c ?y {{{base} ?i wdt:P106|wdt:P31|wdt:P136|wdt:P452 ?y}}"):
-            kinds[row["c"]].add(row["y"].rsplit("/", 1)[-1])
-    every = sorted({kind for group in kinds.values() for kind in group if kind.startswith("Q")})
-    labels = {}
-    for start in range(0, len(every), 400):
-        values = " ".join("wd:" + kind for kind in every[start:start + 400])
-        for row in ask(f'SELECT ?y ?l {{VALUES ?y {{{values}}} ?y rdfs:label ?l. FILTER(LANG(?l)="en")}}'):
-            labels[row["y"].rsplit("/", 1)[-1]] = row["l"]
-    for channel, group in kinds.items():
-        if channel in found:
-            found[channel]["th"] = owner_theme(labels.get(kind, "") for kind in group)
+                owners[row["i"].rsplit("/", 1)[-1]].append(row["c"])
+
+    def chunked(items, query, size=400):
+        items = sorted(item for item in items if re.fullmatch(r"Q\d+", item))
+        for start in range(0, len(items), size):
+            yield from ask(query.replace("ITEMS", " ".join("wd:" + item for item in items[start:start + size])))
+
+    # Small batches, because Wikidata times out when asked about everyone at once.
+    kinds = collections.defaultdict(set)
+    for row in chunked(owners, "SELECT DISTINCT ?i ?co ?y {VALUES ?i {ITEMS} {?i wdt:P17|wdt:P27|wdt:P495 ?x. ?x wdt:P297 ?co} "
+                               "UNION {?i wdt:P106|wdt:P31|wdt:P136|wdt:P452 ?y}}"):
+        owner = row["i"].rsplit("/", 1)[-1]
+        if "co" in row:
+            for channel in owners[owner]:
+                found[channel]["c"] = found[channel]["c"] or row["co"]
+        elif "y" in row:
+            kinds[owner].add(row["y"].rsplit("/", 1)[-1])
+    labels = {row["y"].rsplit("/", 1)[-1]: row["l"] for row in chunked(
+        {kind for group in kinds.values() for kind in group}, 'SELECT ?y ?l {VALUES ?y {ITEMS} ?y rdfs:label ?l. FILTER(LANG(?l)="en")}')}
+    for owner, group in kinds.items():
+        for channel in owners[owner]:
+            found[channel]["th"] = found[channel]["th"] or owner_theme(labels.get(kind, "") for kind in group)
+    print(f"{sum(bool(e['th']) for e in found.values())} have a theme and {sum(bool(e['c']) for e in found.values())} a country.")
     return found
 
 
@@ -233,11 +271,9 @@ def due(entry, now):
 
 
 def sweep(site, state, now, seconds):
-    def read(channel):
+    def use(channel, page):
         entry = state["channels"][channel]
-        try:
-            page = site.uploads(channel)
-        except Gone:
+        if page is None:
             entry["gone"] = True
             return
         entry["k"], entry["t"] = now, page["name"] or entry["t"]
@@ -249,7 +285,7 @@ def sweep(site, state, now, seconds):
     queue = sorted((c for c, e in state["channels"].items() if due(e, now)),
                    key=lambda c: (state["channels"][c]["k"], -state["channels"][c]["s"]))
     print(f"Reading {len(queue)} of {len(state['channels'])} channels.", flush=True)
-    result = spread_out(read, queue, seconds)
+    result = spread_out(site, "uploads", queue, seconds, use)
     for channel in [c for c, e in state["channels"].items() if e.get("gone")]:
         del state["channels"][channel]
         state["gone"].append(channel)
@@ -277,20 +313,19 @@ def worth_opening(state, now, limit):
 
 
 def open_videos(site, state, now, seconds):
-    recommended, lock = collections.Counter(), threading.Lock()
+    recommended = collections.Counter()
 
-    def read(i):
-        video, page = state["videos"][i], site.details(i)
-        if page["views"] is None:
+    def use(i, page):
+        video = state["videos"][i]
+        if page is None or page["views"] is None:
             return
         if "e" in video and now - video["x"] >= HOUR / 2:
             video["g"] = round(max(0, page["views"] - video["e"]) * HOUR / (now - video["x"]))
         video.update(v=page["views"], e=page["views"], x=now, k=now, l=page["likes"], c=page["comments"])
         if page["subscribers"]:
             state["channels"].get(video["ch"], {})["s"] = page["subscribers"]
-        with lock:
-            recommended.update(page["channels"])
-    result = spread_out(read, worth_opening(state, now, DETAILS), seconds)
+        recommended.update(page["channels"])
+    result = spread_out(site, "details", worth_opening(state, now, DETAILS), seconds, use)
     new = [c for c, _ in recommended.most_common() if c not in state["channels"]][:NEW_PER_RUN]
     for channel in new:
         add_channel(state, channel)
@@ -304,13 +339,50 @@ its his her they them their our more most just about into over after before than
 shorts short episode part vs ft feat best top first last ever ive dont cant part2 trailer teaser highlights update news today breaking watch
 latest reaction review vlog music song audio lyrics lyric clip hd 4k 2025 2026 2027 que los las del por con para una como mas pero sin sobre
 este esta hoy der die das und ist mit von ein eine les des une est pour dans sur avec qui pas dos uma com não nao mais por video vídeo oficial
-yang dan ini itu dengan untuk viral""".split())
+yang dan ini itu dengan untuk viral know need needs far too details way collection special report says said good songs song kids cartoon lyrical
+nonstop jukebox hits party episodes season season1 clips compilation make makes made see really ever never every some back take again still
+think want going did does doing during while year years week month minutes hours days time end start look world people man woman life things
+december dec january jan monday tuesday wednesday thursday friday saturday sunday diciembre dezembro décembre aralık bölüm fragmanı
+hai hain mein aur kya film movie teaser scene bts explained interview podcast night morning evening tonight في من على""".split())
+# Letters, plus the vowel signs that Hindi, Bengali, Thai, Arabic and Hebrew write as separate marks.
+MARKS = "\u0300-\u036f\u0591-\u05c7\u0610-\u061a\u064b-\u065f\u0900-\u0903\u093a-\u094f\u0951-\u0957\u0962\u0963\u0981-\u0983\u09bc-\u09cd\u09d7\u0a01-\u0dff\u0e31-\u0e4e\u200c\u200d"
+WORD = re.compile(rf"[^\W_][\w'{MARKS}]*")
 
 
 def words(title):
     text = re.sub(r"https?://\S+|[#@]\w+", " ", title.lower()).replace("’", "'")
-    found = [re.sub(r"'s$|'", "", w) for w in re.findall(r"[^\W_][\w']*", text)]
-    return {w for w in found if (len(w) > 2 or not w.isascii()) and w not in STOP and not w.isdigit()}
+    found = [re.sub(r"'s$|'", "", w) for w in WORD.findall(text)]
+    return {w for w in found if len(w) > (2 if w[0].isascii() else 1) and w not in STOP and not w.isdigit()}
+
+
+def join(groups, bags, worth):
+    """Second pass: compare whole groups, so the pieces of one big story meet."""
+    vectors, by_word = {}, collections.defaultdict(list)
+    for lead in sorted((g for g in groups if len(groups[g]["ids"]) > 1), key=lambda g: -len(groups[g]["ids"])):
+        ids = groups[lead]["ids"]
+        # Only words most of the group shares.
+        tally = collections.Counter(w for i in ids for w in bags[i] if w in worth)
+        vector = {w: worth[w] * n / len(ids) for w, n in tally.items() if n > 1 and n >= len(ids) * .3}
+        size = math.sqrt(sum(x * x for x in vector.values()))
+        if len(vector) < 2:
+            continue
+        near = collections.Counter()
+        for w in vector:
+            for other in by_word[w]:
+                near[other] += 1
+        best, score = None, .5
+        for other, same in near.items():
+            if same > 1:
+                alike = sum(x * vectors[other][0].get(w, 0) for w, x in vector.items()) / (size * vectors[other][1])
+                if alike > score:
+                    best, score = other, alike
+        if best:
+            groups[best]["ids"] += ids
+            del groups[lead]
+        else:
+            vectors[lead] = vector, size
+            for w in vector:
+                by_word[w].append(lead)
 
 
 def find_stories(videos, now, hours=72):
@@ -323,7 +395,7 @@ def find_stories(videos, now, hours=72):
         for word in bag:
             users[word].add(recent[i]["ch"])
     total = max(2, len({v["ch"] for v in recent.values()}))
-    worth = {w: math.log(total / len(c)) for w, c in users.items() if 2 <= len(c) <= max(20, total * .05)}
+    worth = {w: math.log(total / len(c)) for w, c in users.items() if 2 <= len(c) <= max(20, total * .15)}
     leads, groups = collections.defaultdict(list), {}
     for i in sorted(recent, key=lambda i: -recent[i]["v"]):
         bag = {w for w in bags[i] if w in worth}
@@ -348,18 +420,21 @@ def find_stories(videos, now, hours=72):
             groups[i] = {"bag": bag, "size": size, "ids": [i]}
             for w in bag:
                 leads[w].append(i)
+    join(groups, bags, worth)
     stories = []
     for lead, group in groups.items():
         rows = [recent[i] for i in group["ids"]]
         channels = {r["ch"] for r in rows}
         if len(channels) < 3:
             continue
-        tally = collections.Counter(w for i in group["ids"] for w in group["bag"] & bags[i])
-        stories.append({"id": lead, "title": recent[lead]["t"], "words": sorted(tally, key=lambda w: (-tally[w], -worth[w], w))[:4],
+        tally = collections.Counter(w for i in group["ids"] for w in bags[i] if w in worth)
+        shared = {w for w, _ in tally.most_common(8)}
+        typical = max(group["ids"], key=lambda i: (len(shared & bags[i]) / (len(bags[i]) + 3), recent[i]["v"]))
+        stories.append({"id": lead, "title": recent[typical]["t"], "words": sorted(tally, key=lambda w: (-tally[w], -worth[w], w))[:4],
                         "theme": (collections.Counter(r["th"] for r in rows if r["th"] != "Other") or collections.Counter(["Other"])).most_common(1)[0][0],
                         "channels": len(channels), "count": len(rows), "views": sum(r["v"] for r in rows),
                         "comments": sum(r["c"] or 0 for r in rows), "gain": sum(r.get("g", 0) for r in rows),
-                        "newest": max(r["p"] for r in rows), "videos": group["ids"][:12]})
+                        "newest": max(r["p"] for r in rows), "videos": sorted(group["ids"], key=lambda i: -recent[i]["v"])[:12]})
     return sorted(stories, key=lambda s: (-s["channels"], -s["views"]))[:300]
 
 
@@ -398,7 +473,7 @@ def published(state, now):
 
 
 def collect(state, site, now, find=wikidata_channels, sweep_seconds=SWEEP_SECONDS, detail_seconds=DETAIL_SECONDS):
-    if now - state.get("discovered", 0) > DISCOVER_EVERY:
+    if now - state.get("discovered", 0) > DISCOVER_EVERY or not any(c["th"] for c in state["channels"].values()):
         found = find()
         for channel, known in found.items():
             add_channel(state, channel, **known)
