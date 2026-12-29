@@ -309,7 +309,7 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
     cam.x -= (dx * c - dy * tilt * s) * k; cam.y -= (dx * s + dy * tilt * c) * k;
     hold(); touch();
   }
-  function turn(dx, dy) { flight = null; cam.yaw -= dx * .006; cam.pitch = clamp(cam.pitch + dy * .006, -1.45, 1.45); touch(); }
+  function turn(dx, dy) { flight = null; cam.yaw += dx * .006; cam.pitch = clamp(cam.pitch - dy * .006, -1.45, 1.45); touch(); }
   function fly(to, ms = 900) {
     const end = { ...cam, ...to };
     if (still.matches) { Object.assign(cam, end); flight = null; return touch(); }
