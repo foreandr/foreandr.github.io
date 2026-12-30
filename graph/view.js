@@ -41,7 +41,7 @@ function paintShows(list) {
 
 const SHARED = `#version 300 es
 precision highp float;
-uniform vec3 uCam, uRight, uDown, uFwd; uniform vec2 uHalf, uMid; uniform float uLens, uDeep, uDist, uAlpha, uYear, uPaint, uDpr, uFog, uSize, uLong, uGrow, uTime, uFlow, uBend;
+uniform vec3 uCam, uRight, uDown, uFwd; uniform vec2 uHalf, uMid; uniform float uLens, uDeep, uDist, uAlpha, uYear, uPaint, uDpr, uFog, uSize, uLong, uGrow, uTime, uFlow, uBend, uFar;
 vec3 eye(vec3 p) { vec3 d = vec3(p.xy, p.z * uDeep) - uCam; return vec3(dot(d, uRight), dot(d, uDown), dot(d, uFwd)); }
 vec4 place(vec3 e, vec2 off) { vec2 s = (e.xy * uLens / e.z + off + uMid) / uHalf; return vec4(s.x * e.z, -s.y * e.z, (e.z - uDist * .5) * e.z / (e.z + uDist * 4.), e.z); }
 vec3 heat(float b) { if (b <= 0.) return vec3(.36, .39, .45); float t = clamp(log2(b) / 1.8, -1., 1.); vec3 mid = vec3(.46, .48, .53); return t < 0. ? mix(mid, vec3(.22, .56, 1.), -t) : mix(mid, vec3(1., .48, .16), t); }
@@ -51,7 +51,7 @@ const NODE_V = SHARED + `
 layout(location=0) in vec2 corner; layout(location=1) in vec3 pos; layout(location=2) in float size; layout(location=3) in vec4 tint; layout(location=4) in float boost; layout(location=5) in float born;
 out vec2 vAt; out vec3 vCol; out float vPx, vA;
 void main() {
-  vec3 e = eye(pos); float px = size * uSize * uGrow * clamp(uDist / e.z, .3, 3.2);
+  vec3 e = eye(pos); float px = size * uSize * uGrow * mix(1., pow(clamp(size / 36., .05, 1.), 1.9), uFar) * clamp(uDist / e.z, .3, 3.2);
   vPx = px; vAt = corner * (px + 1.5); vCol = mix(tint.rgb, heat(boost), uPaint); vA = uAlpha * (1. - .85 * fog(e.z));
   gl_Position = (e.z < uDist * .02 || born > uYear) ? vec4(2., 2., 2., 1.) : place(e, vAt * uDpr);
   gl_Position.z -= .007 * gl_Position.w;               // people sit in front of the lines that end on them
@@ -165,9 +165,13 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
   const NODE = [3, 1, 1, 1, 1], LINE = [3, 3, 1, 1, 1, 1, 1];
   const drop = made => { if (made) { gl.deleteVertexArray(made.vao); gl.deleteBuffer(made.buffer); } };
   const showSize = show => 12 + 2.7 * Math.sqrt(Math.sqrt(show.people + 1));
+  const areas = [...meta.areas ?? []].sort((a, b) => b[4] - a[4]);
+  const shade = new Map();
+  let away = 0;                                              // how far out we are, 0 to 1, on a map with hundreds of shows: the small ones shrink to points and the big ones stand out
+  const radius = (size, deep) => size * grow * (1 + away * (clamp(size / 36, .05, 1) ** 1.9 - 1)) * clamp(dist / deep, .3, 3.2);
   const crowd = clamp(Math.sqrt(34 / shows.length), .42, 1);      // 1 with a few dozen shows, less with hundreds: smaller dots and fewer lines from far out
   const roadList = (() => {                                 // each show's strongest ties, so far out it's a map and not a hairball
-    const by = new Map(shows.map(show => [show.p, show])), count = new Map(), out = [], top = crowd < .6 ? 2 : 3;
+    const by = new Map(shows.map(show => [show.p, show])), count = new Map(), out = [], top = crowd < .6 ? 1 : 3;
     for (const [a, b, shared, together] of meta.roads.map(r => [r, (r[2] + 3 * r[3]) / (crowd < 1 ? Math.sqrt((by.get(r[0])?.guests + 9) * (by.get(r[1])?.guests + 9)) : 1)]).sort((x, y) => y[1] - x[1]).map(x => x[0])) {
       const x = by.get(a), y = by.get(b);
       if (!x || !y || (count.get(a) ?? 0) >= top && (count.get(b) ?? 0) >= top) continue;
@@ -297,7 +301,7 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
     const t = (cam.z * cam.deep - eye[2]) / ray[2];
     return t > 0 && t < dist * 6 ? [eye[0] + ray[0] * t, eye[1] + ray[1] * t] : null;
   }
-  const fit = () => { const room = free(); return Math.max((meta.w + 60) / room.w, (meta.h + 60) / room.h) * (H / 2 / Math.tan(FOV / 2)); };
+  const fit = () => { const room = free(); return Math.max((meta.w + 60) / room.w, (meta.h + 60) / room.h) * (crowd < .6 ? 1.07 : 1) * (H / 2 / Math.tan(FOV / 2)); };
   const range = () => [22, fit() * 1.25];
   const touch = () => { dirty = true; };
   function zoom(by, sx = mid.x, sy = mid.y) {
@@ -412,7 +416,7 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     const far = smooth(.34, .75, cam.dist / fit()), quiet = chosen ? .1 : 1;
-    grow = 1 - (.42 + .3 * (1 - crowd)) * far;
+    grow = 1 - .42 * far; away = crowd < .6 ? far : 0;
     const use = kind => {
       gl.useProgram(kind.made);
       const at = kind.at;
@@ -420,33 +424,33 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
       gl.uniform2f(at.uHalf, canvas.width / 2, canvas.height / 2);
       gl.uniform1f(at.uLens, lens * dpr); gl.uniform1f(at.uDeep, cam.deep); gl.uniform1f(at.uDist, dist); gl.uniform1f(at.uYear, limit); gl.uniform1f(at.uPaint, paint); gl.uniform1f(at.uDpr, dpr); gl.uniform1f(at.uFog, cam.deep);
       gl.uniform2f(at.uMid, room.x * dpr, room.y * dpr);
-      gl.uniform1f(at.uAlpha, 1); gl.uniform1f(at.uSize, grow); gl.uniform1f(at.uGrow, 1); gl.uniform1f(at.uLong, 1); gl.uniform1f(at.uTime, clock); gl.uniform1f(at.uFlow, 0); gl.uniform1f(at.uBend, BEND);
+      gl.uniform1f(at.uAlpha, 1); gl.uniform1f(at.uSize, grow); gl.uniform1f(at.uGrow, 1); gl.uniform1f(at.uLong, 1); gl.uniform1f(at.uTime, clock); gl.uniform1f(at.uFlow, 0); gl.uniform1f(at.uBend, BEND); gl.uniform1f(at.uFar, away);
       return at;
     };
     const put = (made, at, alpha) => { if (!made?.count || alpha < .01) return; gl.uniform1f(at.uAlpha, alpha); gl.bindVertexArray(made.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, made.corners, made.count); };
 
-    if (cam.deep > .02) { const at = use(nodes); gl.disable(gl.DEPTH_TEST); gl.uniform1f(at.uFog, 0); gl.uniform1f(at.uPaint, 0); gl.uniform1f(at.uSize, 1); put(stars, at, cam.deep); }
+    if (cam.deep > .02) { const at = use(nodes); gl.disable(gl.DEPTH_TEST); gl.uniform1f(at.uFog, 0); gl.uniform1f(at.uPaint, 0); gl.uniform1f(at.uSize, 1); gl.uniform1f(at.uFar, 0); put(stars, at, cam.deep); }
     // each show's glow, then the light around people, both added on top of the dark
     drop(discs);
     let at = use(nodes);
     gl.disable(gl.DEPTH_TEST);
     gl.uniform1f(at.uSoft, 2);
     discs = batch(shows.filter(s => s.p >= 0).map(s => { const deep = project(s.at)[2]; return deep < dist * .05 ? [0, 0, 0, 0, [0, 0, 0, 0], 0, 1e5] : [...s.at, s.r * 1.12 * lens / deep / clamp(dist / deep, .3, 3.2) / grow, [...s.rgb, 255], 0, 0]; }), NODE);
-    gl.uniform1f(at.uPaint, 0);
+    gl.uniform1f(at.uPaint, 0); gl.uniform1f(at.uFar, 0);
     put(discs, at, chosen ? .4 : .55 + .45 * far);
     const halos = () => {
       const at = use(nodes);
       gl.uniform1f(at.uSoft, 1);
       gl.uniform1f(at.uGrow, 3.4);
       for (const tile of shown) put(tile.nodes, at, tile.alpha * (chosen ? .12 : .8 - .35 * cam.deep));
-      if (glow) put(glow.nodes, at, .9);
+      if (glow) put(glow.nodes, at, .9 * clamp(260 / glow.links.length, .06, 1));
     };
 
     const linesAll = () => {
       const at = use(lines);
       gl.uniform1f(at.uLong, 0);
       if (cam.deep > .02) { gl.uniform1f(at.uPaint, 0); gl.uniform1f(at.uBend, 0); put(rings, at, cam.deep * (chosen ? .35 : 1)); gl.uniform1f(at.uBend, BEND); gl.uniform1f(at.uPaint, paint); }
-      gl.uniform1f(at.uFlow, still.matches ? 0 : 1); put(roads, at, far * quiet * (limit < meta.years[1] ? .35 : 1)); gl.uniform1f(at.uLong, 1);
+      gl.uniform1f(at.uFlow, still.matches ? 0 : 1); put(roads, at, far * quiet * (1 - .55 * away) * (limit < meta.years[1] ? .35 : 1)); gl.uniform1f(at.uLong, 1);
       gl.uniform1f(at.uFlow, still.matches ? 0 : .3 * cam.deep);
       for (const tile of shown) put(tile.lines, at, tile.alpha * quiet * (1 - (.72 + .22 * (crowd < 1)) * far) * (1 - .4 * cam.deep));
       if (glow) { gl.disable(gl.DEPTH_TEST); gl.uniform1f(at.uFlow, still.matches ? 0 : glow.links.length > 60 ? .25 : 1); gl.uniform1f(at.uLong, glow.links.length > 40 ? .6 : 0); put(glow.lines, at, 1); }
@@ -497,23 +501,39 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
     list.sort((a, b) => a[0].id - b[0].id);
     const special = glow ? glow.people.slice(0, 40) : [];
     const pass = [...special.map(p => [p, 1, true]), ...list.map(([p, a]) => [p, chosen ? a * .3 : a, false])];
-    const most = W < 700 ? 34 : 95, around = far > .4 && crowd < 1, dots = [];
+    const most = W < 700 ? (away > .5 ? 22 : 34) : away > .5 ? 64 : 95, around = far > .4 && crowd < 1, dots = [];
     if (around) for (const show of shows) {                   // from far out a name never covers another show
-      const [x, y, deep] = project(show.at), r = showSize(show) * grow * clamp(dist / deep, .3, 3.2) - 1;
-      if (show.p >= 0 && deep > dist * .05) dots.push([x - r, y - r, x + r, y + r]);
+      const [x, y, deep] = project(show.at), r = radius(showSize(show), deep) - 1;
+      if (show.p >= 0 && deep > dist * .05 && (!away || r > 4.5)) dots.push([x - r, y - r, x + r, y + r]);
     }
     // Exact boxes, measured well past the edge of the screen, so moving the map moves the names and nothing else.
     // A name that's already up needs less room than a new one, so it doesn't flicker when things turn or zoom.
     const hits = (box, pad) => { for (const o of took) if (box[0] - pad < o[2] && box[2] + pad > o[0] && box[1] - pad < o[3] && box[3] + pad > o[1]) return true; return false; };
     const blocked = (box, pad) => { for (const o of dots) if (box[0] - pad < o[2] && box[2] + pad > o[0] && box[1] - pad < o[3] && box[3] + pad > o[1]) return true; return false; };
     let drawn = 0;
+    // the parts of the map, written over it from far out
+    if (away > .05) for (const [name, ax, ay, reach, count] of areas) {
+      const [x, y, deep] = project([ax, ay - (cam.deep > .5 ? 0 : reach), 0]), size = clamp(8 + 1.25 * Math.sqrt(count), 12, 21) * (W < 700 ? .72 : 1);
+      if (deep < dist * .05) continue;
+      pen.font = `600 ${size}px Geist, system-ui, sans-serif`;
+      const w = pen.measureText(name).width, top = y - size * .9, box = [x - w / 2 - 4, top - size * .6, x + w / 2 + 4, top + size * .6];
+      const up = shade.get(name) ?? 0, slack = up > .5 ? -6 : 3, clear = !took.some(o => box[0] - slack < o[2] && box[2] + slack > o[0] && box[1] - slack < o[3] && box[3] + slack > o[1]);
+      const now = clamp(up + (clear ? step : -step), 0, 1);      // they fade, and one that's up needs less room to stay
+      if (now !== up) dirty = true;
+      shade.set(name, now);
+      if (clear) took.push(box);
+      if (!now) continue;
+      pen.globalAlpha = now * away * (chosen ? .15 : .92) * clamp(Math.max((x - w / 2 - 130) / 40, (top - 70) / 24), 0, 1);
+      pen.lineWidth = 5; pen.strokeStyle = "rgba(9, 11, 16, .85)"; pen.fillStyle = "#f3d9a4";
+      pen.strokeText(name, x - w / 2, top); pen.fillText(name, x - w / 2, top);
+    }
     for (const [person, alpha, strong] of pass) {
       if (seen.has(person.id)) continue;
       const [x, y, deep] = project(person.p);
       if (deep < dist * .05 || x < -260 || x > W + 260 || y < -90 || y > H + 90) continue;
       const inside = x > -40 && x < W + 40 && y > 0 && y < H + 10, was = named.get(person.id);
       if (inside && drawn >= most * (was?.on ? 1.3 : 1)) continue;
-      const host = person.host, size = host ? 13 + Math.min(6, Math.sqrt(host.people) * .24) : strong ? 13 : 12, r = person.size * clamp(dist / deep, .3, 3.2) * grow;
+      const host = person.host, size = host ? 13 + Math.min(6, Math.sqrt(host.people) * .24) - 2 * (away > .5) : strong ? 13 : 12, r = radius(person.size, deep);
       const font = `${host || strong ? 600 : 450} ${size}px Geist, system-ui, sans-serif`;
       if (!person.width) { pen.font = font; person.width = pen.measureText(person.name).width; }
       const w = person.width, spots = host ? [[-w / 2, r + size * .85], ...(around ? [[r + 5, 0], [-w - r - 5, 0], [-w / 2, -r - size * .8]] : [])] : [[r + 4, 0]];
@@ -521,7 +541,7 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
       if (!was?.on && now - (named.rest.get(person.id) ?? -1e9) < 900) continue;                                        // one that just made way waits before coming back
       const box = k => [x + spots[k][0] - 2, y + spots[k][1] - size * .58, x + spots[k][0] + w + 2, y + spots[k][1] + size * .58];
       let spot = order.find(k => k < spots.length && !hits(box(k), pad) && !blocked(box(k), pad));
-      if (spot === undefined) { if (host && person.id < 5 && around) spot = 0; else continue; }          // the few biggest are always named
+      if (spot === undefined) { if (host && person.id < 5 && around && !away) spot = 0; else continue; }          // the few biggest are always named
       took.push(box(spot));
       seen.add(person.id);
       if (inside) drawn++;
@@ -537,7 +557,7 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
       name.fade = clamp(name.fade + (name.on ? step : -step), 0, 1);
       if (!name.on && !name.fade) { named.delete(id); continue; }
       if (name.fade < 1) dirty = true;
-      const { person, size } = name, [x, y, deep] = project(person.p), r = person.size * clamp(dist / deep, .3, 3.2) * grow, w = person.width;
+      const { person, size } = name, [x, y, deep] = project(person.p), r = radius(person.size, deep), w = person.width;
       if (deep < dist * .05 || x < -260 || x > W + 260 || y < -40 || y > H + 40) { if (!name.on) named.delete(id); continue; }
       const [dx, dy] = !person.host ? [r + 4, 0] : [[-w / 2, r + size * .85], [r + 5, 0], [-w - r - 5, 0], [-w / 2, -r - size * .8]][name.spot], left = x + dx, top = y + dy;
       const title = clamp(Math.max((left - 130) / 40, (top - 70) / 24), 0, 1);               // the page's own title stays readable
@@ -553,7 +573,7 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
     pen.textAlign = "center";
     pen.fillStyle = "#0b0d13";
     for (const show of shows) {
-      const [x, y, deep] = project(show.at), size = showSize(show) * grow * clamp(dist / deep, .3, 3.2);
+      const [x, y, deep] = project(show.at), size = radius(showSize(show), deep);
       if (show.p < 0 || size < 9 || deep < dist * .05 || x < -30 || x > W + 30 || y < -30 || y > H + 30) continue;
       pen.globalAlpha = chosen && !glow.people.some(p => p.id === show.p) ? .25 : 1;
       pen.font = `700 ${size * .82}px Geist, system-ui, sans-serif`;
@@ -570,7 +590,7 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
       if (person.born > limit) return;
       const [x, y, deep] = project(person.p);
       if (deep < dist * .05) return;
-      const d = Math.hypot(x - sx, y - sy) - person.size * grow * clamp(dist / deep, .3, 3.2);
+      const d = Math.hypot(x - sx, y - sy) - radius(person.size, deep);
       if (d < score - (d < 0 ? 0 : .01) && (d >= 0 || !best || deep < best.deep || score >= 0)) { score = Math.max(d, -1); best = { person, p: person.p, deep }; }
     };
     if (glow) glow.people.forEach(test);
@@ -599,7 +619,7 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
     return best;
   }
   const known = id => { for (const tile of shown) for (const person of tile.people) if (person.id === id) return person.name; return shows.find(show => show.p === id)?.host; };
-  const times = n => n === 1 ? "1 video together" : n.toLocaleString("en-CA") + " videos together";
+  const times = n => n === 1 ? "Together once" : "Together " + n.toLocaleString("en-CA") + " times";
   const boostText = b => !b ? "" : b >= 1.1 ? b.toFixed(1) + "× the usual views" : b <= .9 ? Math.round(100 - 100 * b) + "% fewer views than usual" : "about the usual views";
   let over = null;
   function hover(sx, sy) {
@@ -610,7 +630,7 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
     canvas.classList.toggle("hit", !!over);
     if (!over) { tip.hidden = true; return; }
     const title = document.createElement("b"), rest = [];
-    if (dot) { const p = dot.person; title.textContent = p.name; rest.push(p.host ? `${p.host.name}, ${p.host.guests.toLocaleString("en-CA")} guests` : `${p.count === 1 ? "1 video" : p.count + " videos"} on ${p.on === 1 ? shows[p.home].name : p.on + " shows"}`, boostText(p.boost)); }
+    if (dot) { const p = dot.person; title.textContent = p.name; rest.push(p.host ? p.host.fight ? `${p.host.guests.toLocaleString("en-CA")} fighters` : `${p.host.name}, ${p.host.guests.toLocaleString("en-CA")} guests` : `${p.count === 1 ? "Once" : p.count + " times"} on ${p.on === 1 ? shows[p.home].name : p.on + " shows"}`, boostText(p.boost)); }
     else if (link.road) { title.textContent = link.a.host + " and " + link.b.host; rest.push(`${link.shared} guests in common`, link.together ? times(link.together) : ""); }
     else { title.textContent = link.a.name + " and " + (link.name ?? known(link.id) ?? "someone off screen"); rest.push(times(link.n), boostText(link.boost)); }
     tip.replaceChildren(title, ...rest.filter(Boolean).flatMap((text, i) => i ? [document.createElement("br"), text] : [text]));
@@ -732,7 +752,8 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
       const made = people.map(([id, name, p, home, count]) => { const host = shows.find(show => show.p === id); return { id, name, p, home, count, host, on: 1, boost: 0, born: 0, width: 0, size: host ? showSize(host) : 4 + 1.5 * Math.log2(count || 1) }; });
       const ties = links.map(([a, b, n, boost]) => ({ a: made[a], id: made[b].id, name: made[b].name, p: made[a].p, q: made[b].p, n, boost, home: made[b].home, born: 0 }));
       made[0].size += 3;
-      glow = { people: made, links: ties, nodes: batch(made.map(m => [...m.p, m.size, [...shows[m.home].rgb, 255], m.boost, 0]), NODE), lines: batch(ties.map(l => [...l.p, ...l.q, 1.3 + Math.log2(l.n), [...shows[l.a.home].rgb, 175], [...shows[l.home].rgb, 0], l.boost, 0]), LINE) };
+      const thin = clamp(Math.sqrt(260 / ties.length), .3, 1);      // thousands of lines from one circle would be a solid blob
+      glow = { people: made, links: ties, nodes: batch(made.map(m => [...m.p, m.size, [...shows[m.home].rgb, 255], m.boost, 0]), NODE), lines: batch(ties.map(l => [...l.p, ...l.q, (1.3 + Math.log2(l.n)) * thin, [...shows[l.a.home].rgb, 175 * thin ** 1.6], [...shows[l.home].rgb, 0], l.boost, 0]), LINE) };
       if (frameIt) {
         const box = made.slice(0, frameIt === "pair" ? 2 : 40), xs = box.map(m => m.p[0]), ys = box.map(m => m.p[1]);
         let r, x, y, z = made[0].p[2];

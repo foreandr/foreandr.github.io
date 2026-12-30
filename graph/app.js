@@ -1,7 +1,7 @@
 // Colloquy. The map is cut into squares, and each depth splits a square in four. Only the squares
 // on screen and big enough to read are fetched, drawn and kept, so the size of the whole graph doesn't matter.
-import { view } from "./view.js?v=6";
-import { panels } from "./panel.js?v=3";
+import { view } from "./view.js?v=9";
+import { panels } from "./panel.js?v=5";
 
 const $ = id => document.getElementById(id);
 const DATA = new URLSearchParams(location.search).get("data") === "test" ? "test/" : "data/";
@@ -23,7 +23,8 @@ export async function load(path) {
 }
 let meta = null;
 
-const key = text => text.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ").trim();
+const LETTERS = { ł: "l", ø: "o", đ: "d", ß: "ss", æ: "ae", œ: "oe", ı: "i", ð: "d", þ: "th" };
+const key = text => text.toLowerCase().replace(/[łøđßæœıðþ]/g, c => LETTERS[c]).normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ").trim();
 async function find(text) {
   const words = key(text).split(/\s+/).filter(Boolean);
   const long = words.filter(word => word.length > 1).sort((a, b) => b.length - a.length)[0];
@@ -85,7 +86,7 @@ async function start() {
     if (+year.value >= last) year.value = first;
     show();
     $("play").textContent = "Pause";
-    playing = setInterval(() => { year.value = +year.value + 1; show(); if (+year.value >= last) stop(); }, 900);
+    playing = setInterval(() => { year.value = +year.value + 1; show(); if (+year.value >= last) stop(); }, last - first > 40 ? 180 : 900);
   };
   $("year-out").textContent = last;
   $("orbit").onclick = () => { const on = $("orbit").getAttribute("aria-pressed") !== "true"; $("orbit").setAttribute("aria-pressed", on); $("orbit").textContent = on ? "Stop turning" : "Turn slowly"; map.orbit(on); };
@@ -110,7 +111,7 @@ async function start() {
       const item = document.createElement("li"), count = document.createElement("span");
       item.id = "hit" + i;
       item.setAttribute("role", "option");
-      count.textContent = row[6] === 1 ? "1 video" : row[6].toLocaleString("en-CA") + " videos";
+      count.textContent = row[6] === 1 ? "once" : row[6].toLocaleString("en-CA") + " times";
       item.append(row[1], count);
       item.onpointerdown = event => { event.preventDefault(); go(row); };
       return item;

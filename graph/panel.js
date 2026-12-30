@@ -9,6 +9,7 @@ const mean = list => { const row = list.filter(Boolean); return row.length ? Mat
 const factor = b => !b ? "" : b >= 1 ? "×" + b.toFixed(1) : "×" + b.toFixed(2);
 const heat = b => b >= 1.1 ? "hot" : b && b <= .9 ? "cold" : "";
 const when = day => !day ? "" : Date.parse(meta_.made) / 864e5 - day > 360 ? "around " + new Date(day * 864e5).getUTCFullYear() : new Date(day * 864e5).toLocaleDateString("en-CA", { month: "short", year: "numeric", timeZone: "UTC" });
+const date = day => new Date(day * 864e5).toLocaleDateString("en-CA", { month: "short", year: "numeric", timeZone: "UTC" });
 let meta_ = null;
 const length = min => min >= 60 ? Math.floor(min / 60) + "h " + String(min % 60).padStart(2, "0") + "m" : min + "m";
 
@@ -64,6 +65,7 @@ export function panels({ meta, person, find, load, map, body }) {
 
   function video(row, names) {
     const [id, title, views, day, min, boost, show] = row;
+    if (!id) return el("div", { class: "bout" }, el("strong", {}, title), el("small", {}, [date(day), title.includes(shows[show].name) ? "" : shows[show].name].filter(Boolean).join(", ")));     // a fight that isn't on YouTube
     const image = el("img", { src: `https://i.ytimg.com/vi/${id}/mqdefault.jpg`, alt: "", loading: "lazy", decoding: "async" });
     image.onerror = () => image.remove();
     return el("button", { class: "video", onclick: event => {
@@ -73,7 +75,7 @@ export function panels({ meta, person, find, load, map, body }) {
       player.was = event.currentTarget;
       item.replaceChildren(player);
     } }, el("span", { class: "thumb" }, image, min ? el("span", {}, length(min)) : null),
-      el("span", {}, el("strong", {}, title), el("small", {}, views ? `${short(views)} views` : "Views not public", day ? ", " + when(day) : "", boost ? [", ", el("span", { class: heat(boost), title: "Views against what this show usually got around then" }, factor(boost) + " usual")] : null), el("small", {}, shows[show].name)));
+      el("span", {}, el("strong", {}, title), el("small", {}, views ? `${short(views)} views` : "Views not public", day ? ", " + (shows[show].fight ? date : when)(day) : "", boost ? [", ", el("span", { class: heat(boost), title: "Views against what this show usually got around then" }, factor(boost) + " usual")] : null), el("small", {}, shows[show].name)));
   }
   const videos = rows => {
     const box = el("div"), sorts = { "Most viewed": (a, b) => b[2] - a[2], "Newest": (a, b) => b[3] - a[3], "Beat the usual": (a, b) => b[5] - a[5] };
@@ -81,12 +83,18 @@ export function panels({ meta, person, find, load, map, body }) {
     box.append(...tabs(Object.entries(sorts).map(([label, by]) => [label, () => some([...rows].sort(by), video)])));
     return box;
   };
+  const fought = row => shows[row[6]].fight, talked = row => !fought(row);
+  /** Wins and losses in the fights on the map. */
+  function record(name, rows) {
+    const plain = name.replace(/ \((fighter|boxer)\)$/, ""), won = rows.filter(row => row[1].startsWith(plain + " beat ")).length, lost = rows.filter(row => row[1].includes(" beat " + plain)).length;
+    return [won, lost, rows.length - won - lost];
+  }
   function years(rows, title) {
     const by = new Map();
     for (const row of rows) if (row[3]) { const y = new Date(row[3] * 864e5).getUTCFullYear(); by.set(y, (by.get(y) ?? 0) + 1); }
     if (rows.length < 5 || by.size < 2) return null;
     const first = Math.min(...by.keys()), last = Math.max(...by.keys()), points = [];
-    for (let y = first; y <= last; y++) points.push({ label: String(y), value: by.get(y) ?? 0, text: plural(by.get(y) ?? 0, "video") });
+    for (let y = first; y <= last; y++) points.push({ label: String(y), value: by.get(y) ?? 0, text: rows.some(fought) ? num(by.get(y) ?? 0) : plural(by.get(y) ?? 0, "video") });
     return columns(points, { title, ends: [String(first), String(last)] });
   }
 
@@ -99,20 +107,22 @@ export function panels({ meta, person, find, load, map, body }) {
     link(null);
     const charts = el("div");
     put(el("h2", {}, "Who talks to whom"),
-      el("p", {}, `${num(meta.people)} people and ${num(meta.links)} links between them, from ${num(meta.videos)} videos on ${meta.shows.length} podcast channels with ${short(meta.views)} views. Click a person or a line.`),
+      el("p", {}, `${num(meta.people)} people and ${num(meta.links)} links between them, from ${num(meta.videos)} videos on ${num(shows.filter(show => !show.fight).length)} podcasts and ${num(meta.fights)} fights in ${shows.filter(show => show.fight).length} promotions. Click a person or a line.`),
       el("button", { class: "more", onclick: () => six() }, "Six degrees: connect any two people"),
       tabs([
         ["Top pairs", () => [el("p", {}, "Pairs whose long videos beat what the same show usually got around that time. At least three videos each."), ...some(meta.best, pairRow, 12)]],
         ["Top guests", () => [el("p", {}, "Guests on four or more shows, by how their episodes do against each show's usual."), ...some(meta.draw, manRow, 12)]],
         ["Connected", () => [el("p", {}, "Guests who have been on the most different shows."), ...some(meta.bridges, manRow, 12)]],
+        ["Rivals", () => [el("p", {}, "Who fought each other the most."), ...some(meta.rivals, ([a, nameA, b, nameB, n]) => el("button", { class: "row", onclick: () => pair(a, b, true) }, el("strong", {}, `${nameA} and ${nameB}`), el("em", {}, num(n)), el("small", {}, "fights")), 12)]],
         ["Regulars", () => [el("p", {}, "Pairs with the most videos."), ...some(meta.most, pairRow, 12)]],
       ]),
-      bars("Biggest circles", "Different guests found on each show.", [...shows].sort((a, b) => b.guests - a.guests).slice(0, 12).map(show => ({ label: show.host, value: show.guests, show })), row => one(row.show.p, true)),
+      bars("Biggest circles", "Different guests found on each podcast.", shows.filter(show => !show.fight).sort((a, b) => b.guests - a.guests).slice(0, 12).map(show => ({ label: show.host, value: show.guests, show })), row => one(row.show.p, true)),
       charts,
       el("details", { class: "about" }, el("summary", {}, "How this works"),
         el("p", {}, "A Python script lists every video on each channel. A name-finding model picks people out of titles and descriptions, and rules decide whether each one is a guest or only talked about. Videos where that isn't clear are left out, so some guests are missing and a few are wrong."),
         el("p", {}, "“Usual” is the middle view count of the 40 nearest uploads of the same kind on the same channel, so an old video isn't compared with a new one. It shows what went together, not what caused it: a big week in the news lifts views too. Rogan's numbers swing the most, since many of his 2020 to 2024 episodes have few views on YouTube and the famous ones have millions."),
         el("p", {}, "Apart from Lex Fridman's channel, only videos over 20 minutes count. YouTube gives rough upload dates in these lists, so older videos can be a year off."),
+        el("p", {}, "Fights come from the record tables on fighters' Wikipedia pages and the UFC's own results, with videos from the promotions' YouTube channels where the fight is up. Boxing only has bouts where both fighters have a Wikipedia page. Someone who shares a name with a podcast guest is kept apart, marked “(fighter)” or “(boxer)”, unless it's clearly the same person."),
         el("p", {}, "Data collected " + new Date(meta.made).toLocaleString("en-CA", { dateStyle: "long", timeStyle: "short" }) + ".")));
     storageChart("graph").then(chart => charts.append(chart), () => charts.append(el("p", {}, "Map data: " + (meta.bytes / 1e6).toFixed(1) + " MB.")));
   }
@@ -142,18 +152,18 @@ export function panels({ meta, person, find, load, map, body }) {
     if (!mine()) return;
     const [from, to] = ends;
     const random = () => {                                  // two people worth guessing about: known enough, and not next to each other
-      const pool = Math.min(all.length, 900);
+      const pool = [...shows].filter(show => !show.fight && show.p >= 0).sort((p, q) => q.guests - p.guests).slice(0, 250).map(show => show.p);
+      for (let i = shows.length; i < Math.min(all.length, shows.length + 900); i++) pool.push(i);
       for (let tries = 0; ; tries++) {
-        const x = Math.floor(Math.random() * pool), steps = reach(all, x), far = [];
-        for (let i = 0; i < pool; i++) if (steps[i] >= 3) far.push(i);
-        if (far.length || tries > 20) return six(x, far.length ? far[Math.floor(Math.random() * far.length)] : (x + 1) % pool);
+        const x = pool[Math.floor(Math.random() * pool.length)], steps = reach(all, x), far = pool.filter(i => steps[i] >= 3);
+        if (far.length || tries > 20) return six(x, far.length ? far[Math.floor(Math.random() * far.length)] : pool.find(i => i !== x));
       }
     };
     const form = [chooser("From", from?.n ?? "", id => six(id, b === id ? null : b)), chooser("To", to?.n ?? "", id => six(a === id ? null : a, id)),
       el("div", { class: "pair" }, el("button", { class: "more", onclick: random }, "Random pair"), from && to ? el("button", { class: "more", onclick: () => six(b, a, avoid) }, "Swap") : null)];
     if (!from || !to) {
       map.clear();
-      put(back(), title, el("p", {}, "Pick two people and see how few conversations it takes to get from one to the other."), form);
+      put(back(), title, el("p", {}, "Pick two people and see how few conversations or fights it takes to get from one to the other."), form);
       return body.querySelector(from ? "#six-to" : "#six-from")?.focus({ preventScroll: true });
     }
     const { steps, path } = chain(all, a, b, new Set(avoid));
@@ -163,7 +173,7 @@ export function panels({ meta, person, find, load, map, body }) {
     if (!mine()) return;
     link([from.n, to.n], "to");
     const around = skipped.length ? el("p", {}, "Going around ", ...skipped.flatMap(([id, name], i) => [i ? ", " : "", el("button", { class: "text", title: "Allow " + name + " again", onclick: () => six(a, b, avoid.filter(x => x !== id)) }, name)]), ". Click a name to allow it again.") : null;
-    if (!path) { map.clear(); return put(back(), title, form, el("p", { class: "verdict" }, `There's no way from ${from.n} to ${to.n} without going through someone you've ruled out.`), around); }
+    if (!path) { map.clear(); return put(back(), title, form, el("p", { class: "verdict" }, avoid.length ? `There's no way from ${from.n} to ${to.n} without going through someone you've ruled out.` : `Nothing on the map links ${from.n} to ${to.n}.`), around); }
     const shared = people.slice(1).map((who, i) => {
       const other = people[i], [small, id] = who.v.length < other.v.length ? [who, path[i]] : [other, path[i + 1]];
       return small.v.filter(row => row[7].includes(id));
@@ -172,11 +182,11 @@ export function panels({ meta, person, find, load, map, body }) {
     const n = path.length - 1, rows = people.flatMap((who, i) => [
       el("li", { class: "stop" }, el("i", { style: `background:rgb(${map.shows[who.h].rgb})` }), el("button", { class: "text", onclick: () => one(path[i], true) }, who.n),
         i && i < n ? el("button", { class: "around", onclick: () => six(a, b, [...avoid, path[i]]) }, "Go around") : null),
-      i < n ? el("li", { class: "leg" }, video(shared[i][0]), shared[i].length > 1 ? el("button", { class: "back", onclick: () => pair(path[i], path[i + 1], true) }, `All ${num(shared[i].length)} videos together`) : null) : null]);
+      i < n ? el("li", { class: "leg" }, video(shared[i][0]), shared[i].length > 1 ? el("button", { class: "back", onclick: () => pair(path[i], path[i + 1], true) }, `All ${num(shared[i].length)} times together`) : null) : null]);
     const count = [];
     for (const d of steps) if (d > 0) count[d] = (count[d] ?? 0) + 1;
     put(back(), title, form,
-      el("p", { class: "verdict" }, n === 1 ? `${from.n} and ${to.n} have been in a video together.` : `${from.n} is ${STEPS[n] ?? n + " steps"} from ${to.n}.`), around,
+      el("p", { class: "verdict" }, n === 1 ? `${from.n} and ${to.n} are directly linked.` : `${from.n} is ${STEPS[n] ?? n + " steps"} from ${to.n}.`), around,
       el("ol", { class: "chain" }, rows),
       columns(count.slice(1).map((value, i) => ({ label: plural(i + 1, "step"), value: value ?? 0, text: plural(value ?? 0, "person", "people") })), { title: `How far everyone is from ${from.n}`, ends: ["1 step", plural(count.length - 1, "step")] }),
       el("p", {}, `${num((count[1] ?? 0) + (count[2] ?? 0) + (count[3] ?? 0))} of ${num(all.length - 1)} people are within three steps. The furthest is ${count.length - 1}.`));
@@ -191,18 +201,20 @@ export function panels({ meta, person, find, load, map, body }) {
     const ties = who.l, slot = showOf(id), show = shows[slot], near = ties.slice(0, 1500);
     map.light([[id, who.n, who.at, who.h, who.v.length], ...near.map(t => [t[0], t[1], [t[5], t[6], t[7]], t[8], t[2]])], near.map((t, i) => [0, i + 1, t[2], t[3]]), frame && "person");
     link([who.n]);
-    const guest = who.v.filter(row => row[6] !== slot), rated = guest.filter(row => row[5]), boost = mean(rated.map(row => row[5])), on = new Set(guest.map(row => row[6]));
-    const tie = t => el("button", { class: "row", onclick: () => pair(id, t[0], true) }, el("strong", {}, t[1]), el("em", { class: heat(t[3]) }, factor(t[3])), el("small", {}, `${plural(t[2], "video")}, ${short(t[4])} views in total`));
+    const bouts = who.v.filter(fought), [won, lost, other] = record(who.n, bouts), ring = show?.fight;
+    const guest = who.v.filter(row => row[6] !== slot && talked(row)), rated = guest.filter(row => row[5]), boost = mean(rated.map(row => row[5])), on = new Set(guest.map(row => row[6]));
+    const tie = t => el("button", { class: "row", onclick: () => pair(id, t[0], true) }, el("strong", {}, t[1]), el("em", { class: heat(t[3]) }, factor(t[3])), el("small", {}, `${plural(t[2], ring || shows.some(s => s.fight && s.p === t[0]) ? "fight" : bouts.length ? "time" : "video")}${t[4] ? `, ${short(t[4])} views in total` : ""}`));
     const better = ties.filter(t => t[2] >= 2 && t[3]).sort((a, b) => b[3] - a[3]);
     put(back(), el("h2", {}, who.n),
-      show ? el("p", {}, `Hosts ${show.name}. Guests were found in ${num(show.videos)} of its ${num(show.all)} videos checked.`) : null,
+      ring ? el("p", {}, `${num(show.videos)} fights between ${num(show.guests)} fighters. The ${num(who.v.length)} ${who.v.length < show.videos ? "with the most views or the newest are" : "are all"} listed here.`) : show ? el("p", {}, `${show.host === show.name ? "" : `Hosts ${show.name}. `} Guests were found in ${num(show.videos)} of its ${num(show.all)} videos checked.`) : null,
       guest.length ? verdict(boost, rated.length, show ? "As a guest elsewhere, " + who.n : "An episode with " + who.n, false, guest.length) : null,
-      facts(show ? [["guests", num(ties.length)], ["shows visited", num(on.size)], ["videos", num(show.videos + guest.length)]] : [["videos", num(who.v.length)], ["shows", num(on.size)], ["total views", short(who.v.reduce((sum, row) => sum + row[2], 0))]]),
-      years(who.v, show ? "Videos found by year" : "Appearances by year"),
-      el("button", { class: "more", onclick: () => six(id) }, "How far from someone else?"),
-      el("h3", {}, show ? "Guests" : "Appeared with"),
+      facts(ring ? [["fights", num(show.videos)], ["fighters", num(show.guests)], ["with video", num(who.v.filter(row => row[0]).length)]] : bouts.length ? [[won ? "wins" : "wins", num(won)], ["losses", num(lost)], other ? ["draws or unknown", num(other)] : ["fights here", num(bouts.length)], ...(guest.length ? [["podcast videos", num(guest.length)]] : [])] : show ? [["guests", num(ties.length)], ["shows visited", num(on.size)], ["videos", num(show.videos + guest.length)]] : [["videos", num(who.v.length)], ["shows", num(on.size)], ["total views", short(who.v.reduce((sum, row) => sum + row[2], 0))]]),
+      years(who.v, ring ? "Listed fights by year" : show ? "Videos found by year" : bouts.length === who.v.length ? "Fights by year" : "Appearances by year"),
+      ring ? null : el("button", { class: "more", onclick: () => six(id) }, "How far from someone else?"),
+      el("h3", {}, ring ? "Fighters" : show ? "Guests" : bouts.length === who.v.length ? "Fought" : bouts.length ? "Fought or appeared with" : "Appeared with"),
       better.length > 2 ? tabs([["Most together", () => some(ties, tie, 8)], ["Best for views", () => [el("p", {}, "Two or more videos together."), ...some(better, tie, 8)]], ["Most views", () => some([...ties].sort((a, b) => b[4] - a[4]), tie, 8)]]) : some(ties, tie, 8),
-      el("h3", {}, "Videos"), videos(who.v));
+      bouts.length ? [el("h3", {}, "Fights"), ...some([...bouts].sort((a, b) => ring ? b[2] - a[2] || b[3] - a[3] : b[3] - a[3]), video)] : null,
+      bouts.length < who.v.length ? [el("h3", {}, "Videos"), videos(bouts.length ? who.v.filter(talked) : who.v)] : null);
   }
 
   // ---- two people
@@ -212,7 +224,7 @@ export function panels({ meta, person, find, load, map, body }) {
     try { [x, y] = await Promise.all([person(a), person(b)]); } catch { return mine() && failed(); }
     if (!mine() || !x || !y) return;
     if (showOf(b) >= 0 && showOf(a) < 0) { [a, b] = [b, a]; [x, y] = [y, x]; }
-    const small = x.v.length < y.v.length ? [x, b] : [y, a], rows = small[0].v.filter(row => row[7].includes(small[1])), rated = rows.filter(row => row[5]), boost = mean(rated.map(row => row[5]));
+    const small = x.v.length < y.v.length ? [x, b] : [y, a], rows = small[0].v.filter(row => row[7].includes(small[1])).sort((p, q) => fought(q) - fought(p)), bouts = rows.filter(fought), both = bouts.length === rows.length, rated = rows.filter(row => row[5]), boost = mean(rated.map(row => row[5]));
     const other = new Map(y.l.map(t => [t[0], t])), common = x.l.filter(t => other.has(t[0]) && t[0] !== a && t[0] !== b).map(t => ({ t, sum: t[4] + other.get(t[0])[4], n: t[2] + other.get(t[0])[2] })).sort((p, q) => q.sum - p.sum);
     const extra = common.slice(0, 60);
     map.light([[a, x.n, x.at, x.h, x.v.length], [b, y.n, y.at, y.h, y.v.length], ...extra.map(({ t }) => [t[0], t[1], [t[5], t[6], t[7]], t[8], t[2]])],
@@ -220,7 +232,8 @@ export function panels({ meta, person, find, load, map, body }) {
     link([x.n, y.n]);
     const views = rows.map(row => row[2]).filter(Boolean);
     put(back(), el("h2", {}, el("button", { class: "text", onclick: () => one(a, true) }, x.n), " and ", el("button", { class: "text", onclick: () => one(b, true) }, y.n)),
-      rows.length ? [verdict(boost, rated.length, "Videos with both", true, rows.length), facts([["videos together", num(rows.length)], ["views, typical video", short(middle(views))], ["total views", short(views.reduce((s, v) => s + v, 0))]]), years(rows, "Together by year"), el("h3", {}, "Videos together"), videos(rows)].flat()
+      rows.length && bouts.length ? [facts([[bouts.length === 1 ? "fight" : "fights", num(bouts.length)], ...(showOf(a) >= 0 || showOf(b) >= 0 ? [] : [["won by " + x.n.split(" ").pop(), num(record(x.n, bouts)[0])], ["won by " + y.n.split(" ").pop(), num(record(y.n, bouts)[0])]])]), el("h3", {}, "Fights"), ...some(bouts.sort((p, q) => q[3] - p[3]), video), both ? null : [el("h3", {}, "Videos together"), videos(rows.filter(talked))]].flat()
+        : rows.length ? [verdict(boost, rated.length, "Videos with both", true, rows.length), facts([["videos together", num(rows.length)], ["views, typical video", short(middle(views))], ["total views", short(views.reduce((s, v) => s + v, 0))]]), years(rows, "Together by year"), el("h3", {}, "Videos together"), videos(rows)].flat()
         : el("p", {}, "No video with both of them was found. They're linked through the guests they share."),
       common.length ? [el("h3", {}, showOf(a) >= 0 && showOf(b) >= 0 ? `${plural(common.length, "guest")} in common` : `${plural(common.length, "person", "people")} in common`),
         ...some(common, ({ t, n, sum }) => el("button", { class: "row", onclick: () => one(t[0], true) }, el("strong", {}, t[1]), el("em", {}, short(sum)), el("small", {}, `${plural(n, "video")} between the two, by total views`)), 10)] : null);
