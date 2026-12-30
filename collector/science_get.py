@@ -70,10 +70,11 @@ def totals():
             d = api(filter=f"publication_year:{y},{types}", group_by=g); T.setdefault(g, {})[y] = {(short(r["key"]) if "." in g and g[0] == "a" else r["key_display_name"]): r["count"] for r in d["group_by"]}
     (RAW / "totals.json").write_text(json.dumps(T)); print("totals", {k: len(v) for k, v in T.items()}, list(T["authorships.countries"][2020].items())[:3], list(T["primary_topic.field.id"][2020].items())[:3])
 if __name__ == "__main__":
+    KEPT = {"works": "works.json.gz", "totals": "totals.json", "watch": "rw.csv"}
     for f in (watch, works, bulk, totals):
-        if f.__name__ in sys.argv[2:] or len(sys.argv) == 2: t = time.time()
-            try: f(); print(f.__name__, round(time.time() - t), "s", flush=True)
-            except Exception as e:                      # the free daily allowance can run out: carry on with the last copy
-                kept = {"works": "works.json.gz", "totals": "totals.json", "watch": "rw.csv"}.get(f.__name__)
-                if not kept or not (RAW / kept).exists(): raise
-                print("::warning::kept the last", kept, repr(e)[:120], flush=True)
+        if f.__name__ not in sys.argv[2:] and len(sys.argv) > 2: continue
+        t = time.time()
+        try: f(); print(f.__name__, round(time.time() - t), "s", flush=True)
+        except Exception as e:                      # the free daily allowance can run out: carry on with the last copy
+            if not (RAW / KEPT.get(f.__name__, "none")).exists(): raise
+            print("::warning::kept the last", KEPT[f.__name__], repr(e)[:120], flush=True)
