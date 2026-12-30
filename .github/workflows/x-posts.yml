@@ -1,6 +1,6 @@
 name: X posts
 # Posts one finding a day to X through its official API and tracks how each does. See poster/post.py.
-# Off until the four X_ secrets exist and the repository variable X_LIVE is set to on.
+# Off until the three X_ secrets exist and the repository variable X_LIVE is set to on.
 on:
   schedule:
     - cron: "17 14 * * *"      # post, after the news desk has run
@@ -20,23 +20,26 @@ jobs:
         with:
           python-version: '3.13'
       - run: |
-          pip install -q matplotlib requests requests-oauthlib
+          pip install -q matplotlib requests cryptography
           git clone -q --depth 1 -b x-posts "https://github.com/$GITHUB_REPOSITORY" x-out && rm -rf x-out/.git || mkdir -p x-out
-      - name: Post or measure
-        run: python poster/post.py ${{ github.event.schedule == '47 */3 * * *' && 'watch' || 'post' }}
-        env:
-          X_API_KEY: ${{ secrets.X_API_KEY }}
-          X_API_SECRET: ${{ secrets.X_API_SECRET }}
-          X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN }}
-          X_ACCESS_SECRET: ${{ secrets.X_ACCESS_SECRET }}
+          echo "JOB=${{ github.event.schedule == '47 */3 * * *' && 'watch' || 'post' }}" >> "$GITHUB_ENV"
+      - id: due
+        run: python poster/post.py due "$JOB" >> "$GITHUB_OUTPUT"
+        env: &x
+          X_CLIENT_ID: ${{ secrets.X_CLIENT_ID }}
+          X_CLIENT_SECRET: ${{ secrets.X_CLIENT_SECRET }}
+          X_REFRESH_TOKEN: ${{ secrets.X_REFRESH_TOKEN }}
           X_LIVE: ${{ vars.X_LIVE }}
+          TOKEN: ${{ github.token }}
+      - name: Sign in, and save the new token before using it
+        if: steps.due.outputs.signin == 'yes'
+        run: python poster/post.py login && bash poster/save.sh
+        env: *x
+      - name: Post or measure
+        run: python poster/post.py "$JOB"
+        env: *x
       - name: Remember what was posted
-        run: |
-          cd x-out && test -n "$(ls)" || exit 0
-          git init -q -b x-posts
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -A && git commit -qm 'X posts'
-          for i in 1 2 3; do git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)" push -qf "https://github.com/$GITHUB_REPOSITORY" x-posts && exit 0; sleep 10; done; exit 1
+        if: always()
+        run: bash poster/save.sh
         env:
           TOKEN: ${{ github.token }}
