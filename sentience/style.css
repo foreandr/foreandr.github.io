@@ -35,7 +35,7 @@ h1{font:500 29px/1.1 News,Georgia,serif;margin:2px 0 12px;letter-spacing:-.02em}
 body.space #sky{pointer-events:auto;touch-action:none;z-index:1;background:var(--sky)}
 body.space #map{visibility:hidden}
 .fall{margin:0 0 16px}
-#layers{display:flex;flex-wrap:wrap;gap:6px;pointer-events:auto;width:fit-content}
+#layers{display:flex;flex-wrap:wrap;gap:6px;pointer-events:auto;width:fit-content;max-height:132px;overflow:auto}
 #layers button{border:1px solid #cfd6cb;background:#f8f7f1;color:#5b6d64;padding:6px 11px;border-radius:6px;font-size:14px}
 #layers button[aria-pressed=true]{background:var(--deep);border-color:var(--deep);color:#fff}
 #layers button[data-state=down]{border-style:dashed}
@@ -85,6 +85,12 @@ summary{cursor:pointer;font-weight:650}
 .src li{padding:7px 0;border-top:1px solid var(--line)}
 .src small{display:block;color:var(--soft)}
 .src .bad{color:var(--hot)}
+details.files{margin:0;padding:0}
+.files summary{padding:10px 4px;font-weight:600;list-style-position:outside;margin-left:16px}
+.files summary small{float:right;font-weight:400;color:var(--soft);font-size:13px}
+.files .rows{margin:0 0 12px}
+.files:last-of-type{border-bottom:1px solid var(--line)}
+.find{width:100%;padding:9px 10px;border:1px solid #b9c4ba;border-radius:6px;background:#fff;margin-bottom:10px}
 #panel a{color:var(--deep);text-underline-offset:3px}
 #tip{position:fixed;z-index:4;pointer-events:none;background:var(--ink);color:#fff;padding:6px 10px;border-radius:5px;font-size:13.5px;max-width:260px}
 #tip small{display:block;opacity:.85}

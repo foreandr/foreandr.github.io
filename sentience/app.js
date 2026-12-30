@@ -105,7 +105,7 @@ const LAYERS={
  world:[['quakes','Earthquakes','#ff7a4d'],['events','Storms, fires, volcanoes','#ffd166'],['stations','Space stations','#ffb45e'],['night','Night side','#33505a']],
  country:[['alerts','Weather alerts','#d9381e'],['quakes','Earthquakes','#ff7a4d'],['stations','Space stations','#ffb45e']],
  sky:[['planes','Planes','#d1601a'],['radar','Rain radar','#4aa3df'],['alerts','Weather alerts','#d9381e'],['quakes','Earthquakes','#ff7a4d']],
- city:[['hoods','Neighbourhood crime rates','#2f7d6b',1],['ttc','TTC vehicles','#c8102e',1],['bikes','Bike share','#2e8b57'],['calls','Police calls','#2456a6',1],['planes','Planes','#d1601a'],['radar','Rain radar','#4aa3df']],
+ city:[['hoods','Neighbourhoods','#2f7d6b',1],['ttc','TTC vehicles','#c8102e',1],['bikes','Bike share','#2e8b57'],['calls','Police calls','#2456a6',1],['planes','Planes','#d1601a'],['radar','Rain radar','#4aa3df']],
  street:[['wiki','Landmarks','#7a4b9a'],['ttc','TTC vehicles','#c8102e',1],['bikes','Bike share','#2e8b57',1],['calls','Police calls','#2456a6',1],['planes','Planes','#d1601a']]
 };
 const inToronto=()=>{const c=map.getCenter();return c.lat>43.45&&c.lat<43.98&&c.lng>-79.8&&c.lng<-78.95};
@@ -198,8 +198,9 @@ async function hoods(){
  if(!Hoods){Hoods=await Feeds.hoods();map.getSource('hoods').setData(new URL('data/toronto.json',location.href).href)}
  const k=S.crime+'_RATE_',q=quant([...new Set(Hoods.features.flatMap(f=>[2019,2021,2023,2025].map(y=>f.properties[k+y])).filter(v=>v>0))]);S.hoodCuts=q;
  map.setPaintProperty('hood-fill','fill-color',['step',['coalesce',['get',k+S.crimeYear],0],LIGHT[0],...q.flatMap((v,i)=>[Math.max(v,1e-6*(i+1)),LIGHT[i+1]])].filter((v,i,a)=>true));
+ if(S.am&&window.Atlas?.ix)map.setPaintProperty('hood-fill','fill-color',Atlas.colour());
  const show=ON.hoods&&S.b.id==='city';
- map.setPaintProperty('hood-fill','fill-opacity',show?['interpolate',['linear'],['zoom'],8.5,0,9.6,.82,13,.6,14.5,0]:0);
+ map.setPaintProperty('hood-fill','fill-opacity',show?['interpolate',['linear'],['zoom'],8.5,0,9.6,window.Atlas?.busy()?.42:.82,13,window.Atlas?.busy()?.3:.6,14.5,0]:0);
  map.setPaintProperty('hood-line','line-opacity',show?.6:0);
  return Hoods;
 }
@@ -468,9 +469,10 @@ const VIEW={
  },
  async city(){
   const c=map.getCenter(),TO=inToronto(),n=TO?['','','Toronto']:nearCity([c.lng,c.lat],60),out=[el('h2',{},n?n[2]:S.homeState?.name||'Between towns')];
-  if(TO&&Hoods&&ON.hoods){
+  if(TO&&Hoods&&ON.hoods&&S.am&&window.Atlas?.ix)out.push(...Atlas.metric());
+  else if(TO&&Hoods&&ON.hoods){
    const y=S.crimeYear,a=cityTotal(y),ys=Array.from({length:12},(_,i)=>2014+i),t=ys.map(cityTotal),pk=ys[t.indexOf(Math.max(...t))],k=S.crime,rk=Hoods.features.map(f=>f.properties).sort((p,q)=>q[k+'_RATE_'+y]-p[k+'_RATE_'+y]);
-   const sel=el('select',{'aria-label':'Crime type','data-k':'crime'},Object.entries(CR).map(([v,l])=>el('option',{value:v},l)));sel.value=k;sel.onchange=()=>{S.crime=sel.value;S.force=1;hoods().then(refresh)};
+   const sel=Atlas.chooser();
    const o=el('output',{},y),rg=el('input',{type:'range',min:2014,max:2025,value:y,'aria-label':'Year','data-k':'cy'});rg.oninput=()=>{S.crimeYear=+rg.value;o.textContent=rg.value;hoods()};rg.onchange=()=>{S.force=1;refresh()};
    const ch=Math.round((a/Math.max(...t)-1)*100),top3=rk.slice(0,3).reduce((s,p)=>s+p[k+'_'+y],0)/a*100;
    out.push(P(y===pk?`${CR[k]} peaked in ${y}, with ${nf(a)} reported across Toronto.`:`${CR[k]}: ${nf(a)} reported in ${y}, ${Math.abs(ch)}% below the ${pk} peak of ${nf(Math.max(...t))}.`,'lead'),sel,el('div',{class:'time'},rg,o),
@@ -478,8 +480,8 @@ const VIEW={
     rows(rk.slice(0,6).map((p,i)=>row(`${i+1}. ${p.AREA_NAME}`,nf(p[k+'_RATE_'+y]),{sub:nf(p[k+'_'+y])+' reported',spark:ys.map(z=>p[k+'_RATE_'+z]),on:()=>pick({kind:'hood',p})}))),
     rk[0][k+'_'+y]<6?P('These ranks rest on a handful of cases each. One incident moves a neighbourhood many places, so do not read this as a ranking of danger.','note'):P(`The top three hold ${top3.toFixed(0)}% of the city's total. A high rate where few people live or many people visit is not the same as high risk for residents.`,'note'));
   }
-  if(TO&&Hoods&&ON.hoods)out.push(csv('toronto-'+slug(CR[S.crime]),['neighbourhood','id','residents 2025',...Array.from({length:12},(_,i)=>[`reports ${2014+i}`,`rate per 100k ${2014+i}`]).flat()],()=>Hoods.features.map(f=>f.properties).map(p=>[p.AREA_NAME,p.HOOD_ID,p.POPULATION_2025,...Array.from({length:12},(_,i)=>[p[S.crime+'_'+(2014+i)],p[S.crime+'_RATE_'+(2014+i)]]).flat()])));
-  if(TO)out.push(H('Look inside a building'),el('button',{class:'go',on:()=>openBuilding([-79.37437,43.64236])},'1 Yonge St, the old Toronto Star building',el('small',{},'What the city has on file for it')),P('Or go down to Street and click any building.','note'));
+  if(TO&&Hoods&&ON.hoods&&!S.am)out.push(csv('toronto-'+slug(CR[S.crime]),['neighbourhood','id','residents 2025',...Array.from({length:12},(_,i)=>[`reports ${2014+i}`,`rate per 100k ${2014+i}`]).flat()],()=>Hoods.features.map(f=>f.properties).map(p=>[p.AREA_NAME,p.HOOD_ID,p.POPULATION_2025,...Array.from({length:12},(_,i)=>[p[S.crime+'_'+(2014+i)],p[S.crime+'_RATE_'+(2014+i)]]).flat()])));
+  if(TO)out.push(...Atlas.list(),...Atlas.figures(),H('Look inside a building'),el('button',{class:'go',on:()=>openBuilding([-79.37437,43.64236])},'1 Yonge St, the old Toronto Star building',el('small',{},'What the city has on file for it')),P('Or go down to Street and click any building.','note'));
   else out.push(el('button',{class:'go',on:()=>{const c=n&&FALL[n[2]]||[map.getCenter().lng,map.getCenter().lat,0];fly([c[0],c[1]],1.5,{bearing:c[2]})}},'Go down to the street'));
   if(TO){const v=LIVE.ttc,m=v.filter(x=>x.kmh>0),live=[];
    if(ON.ttc&&v.length){const sc=v.filter(x=>/^[35]\d\d$/.test(x.route));live.push(row('TTC vehicles reporting',nf(v.length),{sub:`${sc.length} streetcars, ${v.length-sc.length} buses. ${m.length} moving.`}))}
@@ -495,16 +497,16 @@ const VIEW={
   if(!w)out.push(P('The weather source is not answering right now.','note'));
   if(!TO&&!e&&n){const k=await Feeds.wiki(n[2]).catch(()=>null);if(k?.type==='standard'&&k.coordinates&&Math.hypot(k.coordinates.lat-n[1],k.coordinates.lon-n[0])<.6)out.push(H('About'),P(k.extract))}
   if(!TO&&!e)out.push(P('Local jobs, rent and price data is only wired up for big Canadian cities so far. Neighbourhood and transit data is Toronto only.','note'));
-  out.push(sources([...(TO?['hoods','ttc','bikes','calls']:[]),...(e?['statcan']:[]),...(LDN?['tube']:[]),...(!TO&&LIVE.bikes.length?['citybikes']:[]),'weather','air','planes','osm']));return out;
+  out.push(sources([...(TO?['atlas','hoods','ttc','bikes','calls']:[]),...(e?['statcan']:[]),...(LDN?['tube']:[]),...(!TO&&LIVE.bikes.length?['citybikes']:[]),'weather','air','planes','osm']));return out;
  },
  async street(){
-  const c=map.getCenter(),poi=pois(),w=LIVE.wiki,[wx,q]=await Promise.all([Feeds.weather(c.lat,c.lng).catch(()=>null),Feeds.air(c.lat,c.lng).catch(()=>null)]);
+  const c=map.getCenter(),poi=pois(),w=LIVE.wiki,[wx,q,cf]=await Promise.all([Feeds.weather(c.lat,c.lng).catch(()=>null),Feeds.air(c.lat,c.lng).catch(()=>null),inToronto()?Atlas.street(c):[]]);
   const hood=Hoods&&map.queryRenderedFeatures(mid(),{layers:['hood-fill']})[0]?.properties;
   return[el('h2',{},hood?.AREA_NAME||nearCity([c.lng,c.lat],25)?.[2]||'Street level'),P('Click any building. Right-drag to look around.','sub'),
-   hood&&el('button',{class:'back',on:()=>pick({kind:'hood',p:hood})},'Crime rates in this neighbourhood'),
+   hood&&el('button',{class:'back',on:()=>pick({kind:'hood',p:hood})},'Everything about this neighbourhood'),...cf,
    w.length&&H('Landmarks here'),w.length&&rows(w.slice(0,9).map(x=>row(x.title,'',{img:x.img,sub:cap(x.desc),on:()=>pick({kind:'wiki',w:x})}))),
    poi.length&&H('On these streets'),poi.length&&rows(poi.map(([k,n])=>row(k,nf(n)))),poi.length&&P('Counts what is mapped in the current view.','note'),
-   wx&&H('Right now'),wx&&rows(...sky2(wx,q)),sources(['wiki','osm','weather','air',...(inToronto()?['ttc','bikes','calls']:[])])];
+   wx&&H('Right now'),wx&&rows(...sky2(wx,q)),sources(['wiki','osm','weather','air',...(inToronto()?['atlas','ttc','bikes','calls']:[])])];
  }
 };
 const WC=c=>c===0?'Clear':c<3?'Partly cloudy':c===3?'Overcast':c<50?'Fog':c<58?'Drizzle':c<68?'Rain':c<78?'Snow':c<83?'Showers':c<87?'Snow showers':'Thunderstorm';
@@ -599,8 +601,9 @@ const CARD={
    ON.calls&&near.length&&H('Police calls within 300 m'),ON.calls&&near.length&&rows(near.slice(0,5).map(s=>row(cap(s.what.toLowerCase()),ago(s.t)))),
    TO&&(!cf?P('The city records did not load. Try again in a minute.'):!cf.addr.length&&P('No permits, applications, rental registration or food inspections on file here. Permits on private houses are left out on purpose.','note')),
    !TO&&!facts.length&&!inn.at.length&&!osm?.name&&P('The address is all anyone has mapped for this one. Names come from OpenStreetMap volunteers.'),!TO&&P('City records like permits and inspections are only wired up for Toronto so far.','note'),
+   ...(TO?await Atlas.building(o):[]),
    cf?.addr.length&&csv('toronto-'+slug(cf.addr[0]),['record','date','type','status','declared cost','details'],()=>[...cf.a.map(p=>['application',p[0],APP[p[1]]||p[1],p[3],'',p[2]]),...cf.p.map(p=>['permit '+p[5],p[0],p[1],p[3],p[4]||'',p[2]]),...cf.d.flatMap(d=>d[1].map(v=>['food inspection',v[0],d[0],v[1],'',v[2]+' infractions, '+v[3]+' crucial']))]),
-   sources([...(TO?['city','calls']:[]),'nominatim','osm'])];
+   sources([...(TO?['city','atlas','calls']:[]),'nominatim','osm'])];
  },
  body({name}){const b=Space.B[name],t=Clock.now();Space.update(t);const E=Space.B.Earth.p,d=near5(b.p,E),s=near5(b.p,[0,0,0]);let sky='';if(name!=='Earth')try{const q=Astronomy.Equator(name,new Date(t),new Astronomy.Observer(43.65,-79.38,76),true,true);sky=Astronomy.Constellation(q.ra,q.dec).name}catch{}
   return[back(),el('h2',{},name),rows(name!=='Earth'&&row('From Earth',dist(d),{sub:'Light takes '+light(d)}),name!=='Sun'&&row('From the Sun',dist(s)),row('Width',nf(b.r*2)+' km',{sub:name==='Earth'?'':(b.r/6371>=1?nf(b.r/6371,1)+' times Earth':nf(b.r/6371*100)+'% of Earth')}),sky&&row('In the sky',sky,{sub:'The constellation it is in front of'})),el('p'),name==='Earth'?el('button',{class:'go',on:()=>{S.pick=null;fly([Space.under().lng,20],45000)}},'Go home'):there(name,b.r*(name==='Saturn'?16:9)),sources(['ae','hyg'])]},
@@ -648,7 +651,7 @@ const CARD={
  quake({q}){return[back(),el('h2',{},'Magnitude '+q.m.toFixed(1)),P(q.place,'sub'),rows(row('When',ago(q.t)),row('Depth',nf(q.km)+' km')),link('USGS event page',q.url),sources(['quakes'])]},
  event({e}){return[back(),el('h2',{},e.title),P(e.kind,'sub'),rows(row('Last update',ago(e.t)),e.mag&&row(e.cat==='severeStorms'?'Wind':'Size',e.mag+' '+e.unit)),e.url&&link('Source report',e.url),sources(['events'])]},
  hood({p}){const ys=Array.from({length:12},(_,i)=>2014+i),city=k=>Hoods.features.reduce((a,f)=>a+(f.properties[k+'_2025']||0),0)/Hoods.features.reduce((a,f)=>a+f.properties.POPULATION_2025,0)*1e5;
-  return[back('All neighbourhoods'),el('h2',{},p.AREA_NAME),P(`${nf(p.POPULATION_2025)} residents. Neighbourhood ${p.HOOD_ID}.`,'sub'),rows(Feeds.KINDS.map(k=>row(CR[k],nf(p[k+'_2025']),{sub:`Rate ${nf(p[k+'_RATE_2025'])}, city ${nf(city(k))}`,spark:ys.map(y=>p[k+'_'+y]),pressed:S.crime===k,on:()=>{S.crime=k;hoods().then(refresh)}}))),P('Big number: reports in 2025. Rate: per 100,000 residents. Lines run 2014 to 2025.','note'),sources(['hoods'])]},
+  return[back('All neighbourhoods'),el('h2',{},p.AREA_NAME),P(`${nf(p.POPULATION_2025)} residents. Neighbourhood ${p.HOOD_ID}.`,'sub'),rows(Feeds.KINDS.map(k=>row(CR[k],nf(p[k+'_2025']),{sub:`Rate ${nf(p[k+'_RATE_2025'])}, city ${nf(city(k))}`,spark:ys.map(y=>p[k+'_'+y]),pressed:!S.am&&S.crime===k,on:()=>{S.crime=k;S.am=null;hoods().then(refresh)}}))),P('Big number: reports in 2025. Rate: per 100,000 residents. Lines run 2014 to 2025.','note'),...Atlas.hood(p),sources(['hoods','atlas'])]},
  ttc({v}){const n=LIVE.ttc.find(x=>x.id===v.id)||v;return[back(),el('h2',{},'Route '+n.route),P('Vehicle '+n.id,'sub'),rows(row('Speed',nf(n.kmh)+' km/h'),row('Last report',ago(n.at)),row('On this route now',LIVE.ttc.filter(x=>x.route===n.route).length)),sources(['ttc'])]},
  bike({s}){return[back(),el('h2',{},s.name),rows(row('Bikes free',s.n),row('Empty docks',s.docks)),sources(['bikes'])]},
  call({s}){return[back(),el('h2',{},cap(s.what.toLowerCase())),P(s.where.split(' - ').map(x=>x.toLowerCase().replace(/\b\w/g,m=>m.toUpperCase())).join(' at '),'sub'),rows(row('Reported',ago(s.t))),P('This is what the caller reported. It has not been confirmed.','note'),sources(['calls'])]},
@@ -684,6 +687,7 @@ function pick(o,go=true){
 map.on('click',e=>{
  const o=Sky.near(e.point.x,e.point.y,innerWidth<820?10:5);
  if(o){if(o.kind==='town'){S.pick=null;fly([o.c[0],o.c[1]],42)}else pick(o,false);return}
+ const at=['city','street'].includes(S.b.id)&&Atlas.at(e.point);if(at)return pick(at,false);
  const q=l=>map.getLayer(l)&&map.queryRenderedFeatures(e.point,{layers:[l]})[0]?.properties;
  const b=S.b.id;
  if(b==='street'||b==='city'&&map.getZoom()>=14){const at=[e.lngLat.lng,e.lngLat.lat],n=sight([e.point.x,e.point.y],at);if(n)pickBuilding(n,at);else if(b==='street')pickSpot(at,14,!inToronto());if(n||b==='street')return}
@@ -693,13 +697,14 @@ map.on('click',e=>{
 });
 const tip=$('#tip');
 const hover=e=>{
- const o=Sky.near(e.point.x,e.point.y);let a='',b='';
+ const o=Sky.near(e.point.x,e.point.y);let a='',b='',o2;
  if(o)[a,b]={sat:()=>[o.s.name,Sats.GROUPS.find(x=>x[0]===o.s.k)[1]],plane:()=>[o.a.flight||o.a.id.toUpperCase(),nf(o.a.alt)+' ft at '+Reel.time(Reel.t)],quake:()=>['Magnitude '+o.q.m.toFixed(1),o.q.place],event:()=>[o.e.title,o.e.kind],ttc:()=>['Route '+o.v.route,nf(o.v.kmh)+' km/h'],bike:()=>[o.s.name,o.s.n+' bikes'],call:()=>[cap(o.s.what.toLowerCase()),ago(o.s.t)],wiki:()=>[o.w.title,cap(o.w.desc)],town:()=>[o.c[2],'Click to go down'],body:()=>[o.name,''],craft:()=>[o.name,'Spacecraft'],star:()=>[o.s.title,nf(Math.hypot(o.s[0],o.s[1],o.s[2]),1)+' light years away'],xp:()=>[o.s.title+' '+o.p[0],Space.kind(o.p)[0]],rock:()=>[o.r[0]||'Asteroid',o.r[9]?o.r[9]+' km across':'']}[o.kind]();
  else if(!Space.on){const q=l=>map.getLayer(l)&&map.queryRenderedFeatures(e.point,{layers:[l]})[0]?.properties,id=S.b.id;
   if(id==='world'){const c=q(map.getZoom()<3.3?'land-far':'land');if(c){a=c.name;const d=S.metric&&W0;if(d&&c.iso)b=fmt(d.v[c.iso]?.[d.years.indexOf(S.year)],title(S.metric))}}
   else if(id==='country'){const s=q('state-hit');if(s){a=s.name;b=s.country==='Canada'&&provData?.[s.name]?.[S.pm]!=null?PM[S.pm][0]+' '+(PM[S.pm][1]==='$'?'$'+nf(provData[s.name][S.pm]):provData[s.name][S.pm].toFixed(1)+'%'):s.kind}}
   else if(id==='sky'){const s=q('local-fill');if(s){a=s.name;b=s.kind}}
-  else if(id==='city'&&ON.hoods){const h=q('hood-fill');if(h){a=h.AREA_NAME;b=`${CR[S.crime]}: ${nf(h[S.crime+'_RATE_'+S.crimeYear])} per 100,000`}}}
+  else if((id==='city'||id==='street')&&(o2=Atlas.at(e.point))){a=o2.kind==='tree'?cap(o2.n):o2.r[2];b=o2.kind==='tree'?'Street tree':o2.r[3]}
+  else if(id==='city'&&ON.hoods){const h=q('hood-fill');if(h&&S.am&&Atlas.ix)[a,b]=Atlas.label(h);else if(h){a=h.AREA_NAME;b=`${CR[S.crime]}: ${nf(h[S.crime+'_RATE_'+S.crimeYear])} per 100,000`}}}
  document.body.style.cursor=map.getCanvas().style.cursor=o||a?'pointer':'';
  tip.hidden=!a;if(a){tip.replaceChildren(a,b?el('small',{},b):'');tip.style.left=Math.min(e.point.x+14,innerWidth-(wide()?660:270))+'px';tip.style.top=e.point.y+14+'px'}
 };
@@ -710,7 +715,7 @@ let W0=null;const pw=paintWorld;paintWorld=async()=>W0=await pw();
 /* ---- layers bar ---- */
 function bar(){
  const TO=inToronto();
- $('#layers').replaceChildren(...LAYERS[S.b.id].filter(l=>!l[3]||TO).map(([k,n,c])=>el('button',{'aria-pressed':String(!!ON[k]),on:e=>{if(k==='bikes')S.bikeSet=1;ON[k]=ON[k]?0:1;e.currentTarget.setAttribute('aria-pressed',String(!!ON[k]));S.force=1;feeds().then(refresh)}},el('i',{style:'background:'+c}),n)));
+ $('#layers').replaceChildren(...LAYERS[S.b.id].filter(l=>!l[3]||TO).map(([k,n,c])=>el('button',{'aria-pressed':String(!!ON[k]),on:e=>{if(k==='bikes')S.bikeSet=1;ON[k]=ON[k]?0:1;e.currentTarget.setAttribute('aria-pressed',String(!!ON[k]));S.force=1;feeds().then(refresh)}},el('i',{style:'background:'+c}),n)),...(TO&&['city','street'].includes(S.b.id)&&window.Atlas?Atlas.chips():[]));
 }
 /* Provinces are the heaviest file here, so they wait until you are low enough to see them. */
 let loadStates=()=>{};
@@ -723,10 +728,10 @@ function onMove(){
  nowDot.style.top=(Space.on&&Space.focus!=='auto'?(BANDS.indexOf(b)+.5)/BANDS.length*100:yOf(km))+'%';document.body.classList.toggle('day',!Space.on&&map.getZoom()>6.2);
  $('#credit').textContent=(Space.on&&Space.focus!=='auto'?'Distance from '+(Space.focus==='free'?'where you are looking':(w=>w?w.s.title+' '+w.p[0]:Space.byId.get(Space.focus)?.title||Space.focus)(Space.world(Space.focus)))+' ':['sun','outer','stars'].includes(b.id)?'Distance from the Sun ':'Height ')+kmText(km)+(Space.on?' · Dots are enlarged, distances are real':km>6000?' · Imagery NASA':km<70?' · © OpenStreetMap contributors, OpenFreeMap':'');
  if(km<9000)loadStates();
- if(b!==S.b||!was){S.b=b;was=b.id;if(S.pick&&!((S.pick.kind==='country'&&['world','orbit','country'].includes(b.id))||['plane','sat','body','craft','star','rock','xp'].includes(S.pick.kind)&&(Space.on||S.pick.kind==='plane'||S.pick.kind==='sat')||S.pick.kind==='bldg'&&['street','city'].includes(b.id)))S.pick=null;
+ if(b!==S.b||!was){S.b=b;was=b.id;if(S.pick&&!((S.pick.kind==='country'&&['world','orbit','country'].includes(b.id))||['plane','sat','body','craft','star','rock','xp'].includes(S.pick.kind)&&(Space.on||S.pick.kind==='plane'||S.pick.kind==='sat')||['bldg','atlas','tree'].includes(S.pick.kind)&&['street','city'].includes(b.id)))S.pick=null;
   for(const x of BANDS)x.btn.setAttribute('aria-current',String(x===b));bar();if(!map.isMoving())settle()}
 }
-let sT=0;const settle=()=>{clearTimeout(sT);sT=setTimeout(()=>{if(!Space.on)locate();bar();feeds();refresh();const c=Space.on?Space.under():map.getCenter();history.replaceState(null,'','#'+[c.lat.toFixed(4),c.lng.toFixed(4),(S.km||1).toPrecision(3)].join(','))},160)};
+let sT=0;const settle=()=>{clearTimeout(sT);sT=setTimeout(()=>{if(!Space.on)locate();bar();feeds();refresh();Atlas.settle(!Space.on&&inToronto()&&['city','street'].includes(S.b.id));const c=Space.on?Space.under():map.getCenter();history.replaceState(null,'','#'+[c.lat.toFixed(4),c.lng.toFixed(4),(S.km||1).toPrecision(3)].join(','))},160)};
 map.on('move',onMove);map.on('move',redraw);map.on('resize',redraw);map.on('moveend',()=>{if(S.auto)return;settle();if(timers.bikes&&S.bikeAt){const c=map.getCenter();if(Math.hypot(c.lng-S.bikeAt[0],c.lat-S.bikeAt[1])>.2)getBikes()}});
 addEventListener('feed',refresh);
 
@@ -748,7 +753,7 @@ q.oninput=()=>{clearTimeout(qT);const v=q.value.trim();if(v.length<2){hits.hidde
  const s=Slist.filter(c=>c.name.toLowerCase().startsWith(n)).slice(0,2).map(c=>[c.name,`${c.kind}, ${c.country}`,()=>{fly(c.at,Math.min(3000,Math.max(300,Math.sqrt(c.area)*150)));}]);
  const r=await Feeds.find(v).catch(()=>[]);if(q.value.trim()!==v)return;
  const d=[...['Sun','Moon','Mercury','Venus','Mars','Jupiter','Saturn','Uranus','Neptune','Pluto'].filter(b=>b.toLowerCase().startsWith(n)).map(b=>[b,'Solar system',()=>spaceTo('body',b)]),...Object.keys(Space.craft).filter(b=>b.toLowerCase().includes(n)).slice(0,2).map(b=>[b,'Spacecraft',()=>spaceTo('craft',b)]),...Space.stars.filter(x=>x[5]?.toLowerCase().startsWith(n)||x.host?.toLowerCase().startsWith(n)).sort((a,b)=>a.title.length-b.title.length).slice(0,3).map(x=>[x.title,x.sys?`Star, ${x.sys.length} known planet${x.sys.length>1?'s':''}`:'Star',()=>spaceTo('star',x)]),
-  ...Object.entries(CR).filter(([,t])=>t.toLowerCase().includes(n)).map(([k,t])=>[t,'Toronto, by neighbourhood',()=>{S.crime=k;hoods();fly([-79.385,43.7],42)}]),...(/^(rent|hous|apart)/.test(n)?[['Average rent','Toronto, in Money',()=>fly([-79.385,43.7],42)]]:[]),...Object.entries(PM).filter(([,t])=>t[0].toLowerCase().includes(n)).map(([k,t])=>[t[0],'Canada, by province',()=>{S.pm=k;fly([-92,56],3900);paintStates()}]),...wdiIndex.filter(x=>x[1].toLowerCase().includes(n)).slice(0,3).map(x=>[x[1],'World, by country',()=>{S.metric=x[0];S.year=null;fly([-30,25],13000).then(refresh)}])].slice(0,5);
+  ...Atlas.find(n),...Object.entries(CR).filter(([,t])=>t.toLowerCase().includes(n)).map(([k,t])=>[t,'Toronto, by neighbourhood',()=>{S.crime=k;S.am=null;hoods();fly([-79.385,43.7],42)}]),...(/^(rent|hous|apart)/.test(n)?[['Average rent','Toronto, in Money',()=>fly([-79.385,43.7],42)]]:[]),...Object.entries(PM).filter(([,t])=>t[0].toLowerCase().includes(n)).map(([k,t])=>[t[0],'Canada, by province',()=>{S.pm=k;fly([-92,56],3900);paintStates()}]),...wdiIndex.filter(x=>x[1].toLowerCase().includes(n)).slice(0,3).map(x=>[x[1],'World, by country',()=>{S.metric=x[0];S.year=null;fly([-30,25],13000).then(refresh)}])].slice(0,7);
  const l=[...d,...a,...s,...r.map(x=>[x.name,[x.admin1,x.country].filter(Boolean).join(', '),()=>fly([x.longitude,x.latitude],/^PPLX/.test(x.feature_code)?3:42)])].slice(0,9);
  hits.replaceChildren(...l.map(([t,u,go])=>el('li',{},el('button',{type:'button',on:()=>{hits.hidden=true;q.value=t;S.pick=null;go()}},t,el('small',{},u)))));hits.hidden=!l.length},250)};
 $('#search').onsubmit=async e=>{e.preventDefault();const v=q.value.trim();if(/^\d+\s+\S/.test(v)){const near=S.b.id==='street'||S.b.id==='city',r=await Feeds.address(v,near&&!inToronto()?map.getCenter():{lat:43.7,lng:-79.38}).catch(()=>[]);if(r[0]){hits.hidden=true;return openBuilding([+r[0].lon,+r[0].lat])}}hits.querySelector('button')?.click()};
