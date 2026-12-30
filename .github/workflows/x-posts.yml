@@ -1,6 +1,6 @@
 name: X posts
 # Posts one finding a day to X through its official API and tracks how each does. See poster/post.py.
-# Off until the three X_ secrets exist and the repository variable X_LIVE is set to on.
+# Off until the secret X_REFRESH_TOKEN exists and the repository variable X_LIVE is set to on.
 on:
   schedule:
     - cron: "17 14 * * *"      # post, after the news desk has run
@@ -26,8 +26,6 @@ jobs:
       - id: due
         run: python poster/post.py due "$JOB" >> "$GITHUB_OUTPUT"
         env: &x
-          X_CLIENT_ID: ${{ secrets.X_CLIENT_ID }}
-          X_CLIENT_SECRET: ${{ secrets.X_CLIENT_SECRET }}
           X_REFRESH_TOKEN: ${{ secrets.X_REFRESH_TOKEN }}
           X_LIVE: ${{ vars.X_LIVE }}
           TOKEN: ${{ github.token }}

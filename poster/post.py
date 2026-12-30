@@ -6,15 +6,16 @@
   python poster/post.py login   swap the saved sign-in for a two-hour pass
 
 X replaces the sign-in token every time it is used, so the newest one is kept in the x-posts branch, encrypted
-with the app's secret, and pushed before anything else happens. It posts only when the three X_ secrets exist and X_LIVE is "on". What may be posted is a short list: official
+with the first one, and pushed before anything else happens. It posts only when the secret X_REFRESH_TOKEN exists and X_LIVE is "on". What may be posted is a short list: official
 Toronto and Canadian statistics that passed the news desk's tests. Nothing about a named person, a company
 or one address. How well a post did can nudge the order. It can never let a finding past the rules.
 """
 import base64, hashlib, json, math, os, random, re, statistics, sys, time, urllib.request
 OUT = os.environ.get("OUT", "x-out"); STATE = f"{OUT}/state.json"; API = "https://api.x.com/2"
-CLIENT, SECRET, SEED = KEYS = [os.environ.get(k, "").strip() for k in ("X_CLIENT_ID", "X_CLIENT_SECRET", "X_REFRESH_TOKEN")]
+CLIENT = "VG1PSTNuZ0VVX0lGX0NpbnlyRVM6MTpjaQ"   # public: it only names the app. The app is a public client, so there is no app secret
+SEED = os.environ.get("X_REFRESH_TOKEN", "").strip()
 PASS = os.path.join(os.environ.get("RUNNER_TEMP", "/tmp"), "x-pass"); TOKEN = f"{OUT}/token.enc"
-LIVE = all(KEYS) and os.environ.get("X_LIVE", "").strip().lower() == "on"
+LIVE = bool(SEED) and os.environ.get("X_LIVE", "").strip().lower() == "on"
 FAMILIES = {"hood", "dash", "cma", "slide", "world", "reg"}   # "spot" is left out: it points at one address
 MIN_SCORE, DAY, LIMIT = .5, 86400, 280
 
@@ -31,11 +32,11 @@ def x(method, path, **kw):
 def login():
     import requests
     from cryptography.fernet import Fernet
-    box = Fernet(base64.urlsafe_b64encode(hashlib.sha256(b"x-posts:" + SECRET.encode()).digest())); seed = hashlib.sha256(SEED.encode()).hexdigest(); token = SEED
+    box = Fernet(base64.urlsafe_b64encode(hashlib.sha256(b"x-posts:" + SEED.encode()).digest())); seed = hashlib.sha256(SEED.encode()).hexdigest(); token = SEED
     if os.path.exists(TOKEN):
         try: old = json.loads(box.decrypt(open(TOKEN, "rb").read())); token = old["token"] if old["seed"] == seed else SEED   # a newly pasted token wins
         except Exception: pass
-    r = requests.post(API + "/oauth2/token", auth=(CLIENT, SECRET), data={"grant_type": "refresh_token", "refresh_token": token, "client_id": CLIENT}, timeout=60)
+    r = requests.post(API + "/oauth2/token", data={"grant_type": "refresh_token", "refresh_token": token, "client_id": CLIENT}, timeout=60)
     if not r.ok: raise SystemExit(f"X refused the sign-in ({r.status_code}). Run the sign-in tool again and replace X_REFRESH_TOKEN.")
     d = r.json(); print("::add-mask::" + d["access_token"]); os.makedirs(OUT, exist_ok=True)
     open(TOKEN, "wb").write(box.encrypt(json.dumps({"token": d.get("refresh_token", token), "seed": seed}).encode()))
@@ -123,7 +124,7 @@ def post():
     f = choose(d["f"], s["posts"])
     if not f: return print("Nothing passed the rules today.")
     text = words(f); os.makedirs(OUT, exist_ok=True); draw(f, f"{OUT}/latest.png"); open(f"{OUT}/latest.txt", "w").write(text); print(text)
-    if not LIVE: return print("\nPreview only: the keys are missing or X_LIVE is not on.")
+    if not LIVE: return print("\nPreview only: X_REFRESH_TOKEN is missing or X_LIVE is not on.")
     m = x("POST", "/media/upload", json={"media": base64.b64encode(open(f"{OUT}/latest.png", "rb").read()).decode(), "media_category": "tweet_image", "media_type": "image/png"})
     r = x("POST", "/tweets", json={"text": text, "media": {"media_ids": [str(m["data"]["id"])]}})
     s["posts"].append({"x": r["data"]["id"], "id": f["id"], "topic": topic(f), "family": family(f), "score": f["s"], "text": text, "at": int(time.time()), "seen": []}); save(s); print("Posted", r["data"]["id"])
