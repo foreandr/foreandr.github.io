@@ -94,7 +94,7 @@ async function fly(c,km,o={}){
 }
 
 /* ---- state ---- */
-const S={desk:(()=>{try{return localStorage.getItem('sentience-desk')==='0'?0:1}catch{return 1}})(),rm:null,ry:null,sat:'',b:BANDS[0],pick:null,metric:'NY.GDP.PCAP.CD',year:null,ind:null,crime:'AUTOTHEFT',crimeYear:2025,play:null};
+const S={desk:(()=>{if(innerWidth<=1000)return 0;try{return localStorage.getItem('sentience-desk')==='0'?0:1}catch{return 1}})(),rm:null,ry:null,sat:'',b:BANDS[0],pick:null,metric:'NY.GDP.PCAP.CD',year:null,ind:null,crime:'AUTOTHEFT',crimeYear:2025,play:null};
 const ON={stars:1,starnames:1,hz:1,orbits:1,craft:1,rocks:1,stations:1,'gps-ops':1,geo:1,visual:1,starlink:1,night:1,quakes:1,events:1,alerts:0,'p:minerals':1,'p:power':0,'p:airports':0,'p:volcanoes':1,'p:bigquakes':0,'p:heritage':0,'p:ports':0,planes:1,radar:0,ttc:1,bikes:0,calls:0,hoods:1,wiki:1};
 const LIVE={planes:[],ttc:[],quakes:[],events:[],bikes:[],calls:[],wiki:[]};
 const PLACES=[['p:power','Power','#ffd166'],['p:minerals','Minerals','#c79bff'],['p:airports','Airports','#9fd3ff'],['p:volcanoes','Volcanoes','#ff6b57'],['p:bigquakes','Past quakes','#ff9d6b'],['p:heritage','Heritage','#ff9ec7'],['p:ports','Ports','#7fd4c1']];
@@ -684,7 +684,7 @@ const shown=(pt,l)=>{try{const p=map.project(pt),e=map.getCanvas();return p.x<0|
 const boxed=f=>{if(f.box)return f.box;const b=[180,90,-180,-90];for(const y of f.geometry.type==='Polygon'?[f.geometry.coordinates]:f.geometry.coordinates)for(const[u,v]of y[0]){b[0]=Math.min(b[0],u);b[1]=Math.min(b[1],v);b[2]=Math.max(b[2],u);b[3]=Math.max(b[3],v)}return f.box=b};
 const landAt=pt=>{const n=map.getZoom()>3.3&&shown(pt,'land')?.name;return n||CF.find(f=>{const b=boxed(f);return pt[0]>=b[0]&&pt[0]<=b[2]&&pt[1]>=b[1]&&pt[1]<=b[3]&&inside(pt,f.geometry)})?.properties.name||null};
 function locate(){
- const c=map.getCenter(),pt=[c.lng,c.lat],z=map.getZoom();let h=z>9.6?S.home||landAt(pt):landAt(pt);
+ const c=map.getCenter(),pt=[c.lng,c.lat],z=map.getZoom();const here=S.home&&CF.some(f=>{if(f.properties.name!==S.home)return false;const b=boxed(f);return pt[0]>=b[0]-.3&&pt[0]<=b[2]+.3&&pt[1]>=b[1]-.3&&pt[1]<=b[3]+.3});let h=z>9.6&&here?S.home:landAt(pt);
  if(!h&&S.b.id==='country'){const n={},m=mid(),r=Math.min(innerWidth,innerHeight)*.3;for(let i=0;i<24;i++){const t=i*Math.PI/6,k=i<12?r:r*.5,u=map.unproject([m.x+k*Math.cos(t),m.y+k*Math.sin(t)]),q=landAt([u.lng,u.lat]);if(q)n[q]=(n[q]||0)+1}h=Object.entries(n).sort((x,y)=>y[1]-x[1])[0]?.[0]||null}
  const v=h&&Slist.length&&z>3.3&&shown(pt,'state-hit'),s=v?Slist.find(q=>q.name===v.name&&q.country===v.country):null;
  if(h!==S.home){S.home=h;paintStates()}S.homeState=s||null;if(s&&S.km<900)loadLocal();

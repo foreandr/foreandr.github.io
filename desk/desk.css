@@ -47,5 +47,5 @@
 .desk-side{border-top:1px solid var(--line);padding:18px 0 8px}
 .desk-side>.charts{border:0;margin:0 0 14px;padding:0}
 @media(min-width:1080px){.desk-side{position:fixed;right:0;top:0;bottom:0;width:400px;overflow:auto;border-top:0;border-left:1px solid var(--line);padding:20px 22px 40px;background:#fbfaf4;overscroll-behavior:contain;scrollbar-width:thin}body.with-desk{padding-right:400px}}
-@media(max-width:1079px){.desk-side:not(.open) .desk-list,.desk-side:not(.open) .desk-more,.desk-side:not(.open) .desk-filter{display:none}}
-.desk-open{display:none}@media(max-width:1079px){.desk-side:not(.open) .desk-open{display:inline-block;border:1px solid var(--line);background:none;border-radius:5px;padding:6px 12px}}
+@media(max-width:1079px){.desk-side{display:none}.desk-side.open{display:block;position:fixed;inset:0;z-index:50;overflow:auto;border:0;background:#fbfaf4;padding:18px 18px 60px;overscroll-behavior:contain}.desk-shown{overflow:hidden}}
+.page-desk{display:none}@media(max-width:1079px){.page-desk{display:block;position:fixed;right:14px;bottom:14px;z-index:40;border:0;background:#1d4f3f;color:#fff;border-radius:7px;padding:11px 16px;font:600 15px/1 inherit;font-family:inherit;box-shadow:0 2px 10px #0004}}
