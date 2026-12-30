@@ -29,7 +29,7 @@ jobs:
       - name: Build
         run: |
           git clone -q --depth 1 -b desk-data "https://github.com/$GITHUB_REPOSITORY" before
-          mkdir -p found && cp before/*.json found/ && cp -r before/c found/
+          mkdir -p found && cp before/*.* found/ && cp -r before/c found/
           python -W ignore collector/science.py raw out found
           mkdir -p out/raw && cp raw/works.json.gz raw/totals.json raw/real.json out/raw/
       - name: Publish

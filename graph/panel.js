@@ -1,5 +1,5 @@
 // The side panel: what stands out, one person, one pair, or two shows.
-import { bars, columns, storageChart } from "/charts.js?v=2";
+import { bars, columns, storageChart } from "/charts.js?v=3";
 
 const num = value => Math.round(value).toLocaleString("en-CA");
 const short = value => value >= 1e9 ? (value / 1e9).toFixed(1) + "B" : value >= 1e6 ? (value / 1e6).toFixed(value < 1e7 ? 1 : 0) + "M" : value >= 1e3 ? Math.round(value / 1e3) + "K" : String(value);
@@ -26,12 +26,13 @@ function el(name, attrs, ...kids) {
 }
 
 import { network, reach, chain } from "./degrees.js?v=1";
+import { spreading } from "./spread.js?v=1";
 
 export function panels({ meta, person, find, load, map, body }) {
   meta_ = meta;                                             // for when()
-  let turn = 0;
+  let turn = 0, waves = null;
   const shows = meta.shows, showOf = id => shows.findIndex(show => show.p === id);
-  const wait = () => { const mine = ++turn; return () => mine === turn; };
+  const wait = () => { waves?.stop(); const mine = ++turn; return () => mine === turn; };
   const put = (...kids) => { body.replaceChildren(...kids.flat().filter(Boolean)); body.scrollTop = 0; };
   const areas = map.areas, spot = area => el("i", { class: "spot", style: `background:rgb(${area.rgb})` });
   const out = () => { home(); map.home(); };
@@ -115,6 +116,7 @@ export function panels({ meta, person, find, load, map, body }) {
       el("p", {}, "Pick a topic to zoom in, then click a person to see everyone they've talked to or fought."),
       el("ul", { class: "rows" }, areas.filter(area => area.name).sort((a, b) => (b.hue >= 0) - (a.hue >= 0) || b.count - a.count).map(area => el("li", {}, topicRow(area)))),
       el("button", { class: "more", onclick: () => six() }, "Six degrees: connect any two people"),
+      el("button", { class: "more", onclick: () => waves.list() }, "What's spreading: watch a subject jump between shows"),
       el("h3", {}, "What stands out"),
       tabs([
         ["Top pairs", () => [el("p", {}, "Pairs whose long videos beat what the same show usually got around that time. At least three videos each."), ...some(meta.best, pairRow, 12)]],
@@ -265,5 +267,7 @@ export function panels({ meta, person, find, load, map, body }) {
       common.length ? [el("h3", {}, showOf(a) >= 0 && showOf(b) >= 0 ? `${plural(common.length, "guest")} in common` : `${plural(common.length, "person", "people")} in common`),
         ...some(common, ({ t, n, sum }) => el("button", { class: "row", onclick: () => one(t[0], true) }, el("strong", {}, t[1]), el("em", {}, short(sum)), el("small", {}, `${plural(n, "video")} between the two, by total views`)), 10)] : null);
   }
-  return { home, topic, person: one, pair, six };
+  const setLink = name => { link(null); if (!name) return; const q = new URLSearchParams(location.search); q.set("spread", name); history.replaceState(null, "", location.pathname + "?" + q); document.title = name + ", spreading | Colloquy"; };
+  waves = spreading({ meta, map, el, put, tabs, some, wait, video, areas, setLink, showOn: { person: one, facts, home: out } });
+  return { home, topic, person: one, pair, six, waves };
 }

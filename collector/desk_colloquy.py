@@ -3,7 +3,7 @@ import collections, json, math, sys
 from pathlib import Path
 import numpy as np
 sys.path.insert(0, str(Path(__file__).parent)); from desk import *
-OUT = Path(sys.argv[1]); D = Desk("colloquy"); G = Path(__file__).resolve().parent.parent / "graph/data"; meta = json.loads((G / "meta.json").read_text()); SHOW = dict(enumerate(meta["shows"])); SRC = "Colloquy, public YouTube pages"
+OUT = Path(sys.argv[1]); D = Desk("colloquy"); G = Path(__file__).resolve().parent.parent / "graph/data"; meta = json.loads((G / "meta.json").read_text()); SHOW = S0 = dict(enumerate(meta["shows"])); SRC = "Colloquy, public YouTube pages"
 N, vids, app = {}, {}, collections.defaultdict(list)
 for f in G.glob("p/*.json"):
     for k, v in json.loads(f.read_text()).items():
@@ -67,4 +67,9 @@ if len(mv) > 20:
         s_, r, a, b, h = mv[j]
         if abs(z[j]) < 1.8: continue
         D.add(f"show:{s_}", "better" if r > 1 else "worse", show(s_), f"{show(s_)} {'is drawing ' + format(r, '.1f') + ' times' if r > 1 else 'is down to ' + format(r * 100, '.0f') + '% of'} the views it used to", f"{num(a)} for the middle episode in {y1}, against {num(b)} in the two years before. The usual show sits at {usual * 100:.0f}%.", {"k": "line", "x0": YS[0], "u": "", "s": [{"n": show(s_), "v": [h.get(y) for y in YS], "hi": 1}]}, smooth(abs(z[j]), 2.6) * .85, f"Compared with {len(mv)} shows.", "New episodes have had less time to collect views, so rises are more solid than falls.", SRC, "show" + ("up" if r > 1 else "down"), go={"show": SHOW[s_]["p"]})
+if (OUT / "topics.json").exists():                           # waves of one topic crossing many shows, from spread.py
+    Q = json.loads((OUT / "topics.json").read_text()); D.tested("phrases tested for a wave", Q["tested"]); iso = lambda d: __import__("datetime").date.fromordinal(719163 + d); say = lambda d: f"{iso(d):%B} {iso(d).day}, {iso(d).year}"
+    for t in [t for t in Q["T"] if not t["season"]][:24]:
+        k0 = max(0, t["d0"] // 7 - Q["wk0"] - 8); k1 = min(len(t["c"]), t["d1"] // 7 - Q["wk0"] + 5); fresh = t["left"] >= .35 and t["d1"] >= Q["wk0"] * 7 + len(t["c"]) * 7 - 21; a0 = S0[t["path"][0][0]]["name"]
+        D.add(f"wave:{t['n'].lower()}", "trend", "Spreading now" if fresh else "Spread between shows", f"“{t['n']}” went from one show to {t['shows']} in {max(1, round((t['path'][-1][1] - t['d0']) / 7))} weeks", f"{a0} had it first, on {say(t['d0'])}. Ten shows had it within {t['ten']} days.", {"k": "line", "x0": iso((Q["wk0"] + k0) * 7 + 3).toordinal() / 365.2425, "step": 7 / 365.2425, "u": "shows a week", "s": [{"n": t["n"], "v": t["c"][k0:k1], "hi": 1}]}, .42 + min(.4, t["shows"] / 110 + math.log(t["times"]) / 14) + (.12 if fresh else 0), f"One of {Q['tested']:,} phrases tested. It ran {t['times']:.0f} times above its own past.", "Read from episode titles, so earlier mentions inside an episode are missed. First here means first among the shows on this map.", SRC, "wave", go={"topic": t["n"]})
 D.stamp(old("colloquy")); f = D.ranked(limit=60); dump(OUT / "colloquy.json", D.file(f)); print(len(f), "findings"); [print(x["s"], x["k"], x["h"]) for x in f[:30]]

@@ -28,6 +28,11 @@ jobs:
         run: |
           pip install -q numpy
           git clone -q --depth 1 -b desk-data "https://github.com/$GITHUB_REPOSITORY" out && rm -rf out/.git || mkdir -p out
+      - name: Topics spreading between podcasts
+        run: |
+          # exact upload days for a slice of episodes each run, newest first, then the waves
+          python collector/dates.py out/dates.json.gz 14 16 || echo "::warning::no new dates"
+          python -W ignore collector/spread.py topics out/dates.json.gz && mv topics/topics.json out/topics.json || echo "::warning::topics kept their last run"
       - name: Provenance, Groundswell and Colloquy
         run: |
           for a in provenance groundswell colloquy; do python -W ignore collector/desk_$a.py out || echo "::warning::$a kept its last findings"; done

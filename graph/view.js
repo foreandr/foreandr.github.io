@@ -769,7 +769,7 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
       if (glow) { drop(glow.nodes); drop(glow.lines); }
       chosen = [people, links];
       links = links.filter(([a, b]) => !rings_.has(people[a][0]) && !rings_.has(people[b][0]));
-      const made = people.map(([id, name, p, home, count]) => { const host = shows.find(show => show.p === id); return { id, name, p, home, count, host, on: 1, boost: 0, born: 0, width: 0, size: host ? showSize(host) : 4 + 1.5 * Math.log2(count || 1) }; });
+      const made = people.map(([id, name, p, home, count, swell = 1]) => { const host = shows.find(show => show.p === id); return { id, name, p, home, count, host, on: 1, boost: 0, born: 0, width: 0, size: (host ? showSize(host) : 4 + 1.5 * Math.log2(count || 1)) * swell }; });
       const ties = links.map(([a, b, n, boost]) => ({ a: made[a], id: made[b].id, name: made[b].name, p: made[a].p, q: made[b].p, n, boost, home: made[b].home, born: 0 }));
       made[0].size += 3;
       const thin = clamp(Math.sqrt(260 / ties.length), .3, 1);      // thousands of lines from one circle would be a solid blob

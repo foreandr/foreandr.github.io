@@ -133,3 +133,8 @@ details.about { margin-top: 1.6rem; border-top: 1px solid var(--line); padding-t
 @media (min-width: 1181px) { .desk-on #dock { max-width: calc(100vw - 2 * var(--panel) - 5rem); } .desk-on.folded #dock { max-width: calc(100vw - var(--panel) - 3rem); } }
 @media (max-width: 860px) { #desk { inset: 3.6rem 0 0 0; width: auto; border-radius: 0; background: #11141b; z-index: 6; } #desk-open { top: auto; bottom: calc(46dvh + 4rem); } .folded #desk-open { bottom: 4rem; } }
 @media (min-width: 1181px) and (max-width: 1750px) { .desk-on:not(.folded) #status { bottom: 8.6rem; } .desk-on:not(.folded) #keys { bottom: 7.45rem; } }
+
+/* topics moving between shows */
+.wave { width: 96px; height: 22px; display: block; } .wave rect { fill: var(--accent); }
+.player-bar { display: flex; align-items: center; gap: .9rem; margin: .2rem 0 1rem; } .player-bar .play { margin: 0; width: auto; padding-inline: 1.2rem; background: var(--ink); color: #0b0d13; font-weight: 600; } .clock { font-size: .95rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.path .spot { margin-right: .45rem; } .path .via { color: var(--accent); } .path li.on > .row { background: var(--lift); border-radius: 9px; } .path .hold { padding: .3rem 0 .8rem; } .path .hold .back { margin: .4rem 0 0; }

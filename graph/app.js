@@ -1,7 +1,7 @@
 // Colloquy. The map is cut into squares, and each depth splits a square in four. Only the squares
 // on screen and big enough to read are fetched, drawn and kept, so the size of the whole graph doesn't matter.
-import { view } from "./view.js?v=12";
-import { panels } from "./panel.js?v=7";
+import { view } from "./view.js?v=13";
+import { panels } from "./panel.js?v=8";
 
 const $ = id => document.getElementById(id);
 const DATA = new URLSearchParams(location.search).get("data") === "test" ? "test/" : "data/";
@@ -91,6 +91,7 @@ async function start() {
   };
   $("year-out").textContent = last;
   $("orbit").onclick = () => { const on = $("orbit").getAttribute("aria-pressed") !== "true"; $("orbit").setAttribute("aria-pressed", on); $("orbit").textContent = on ? "Stop turning" : "Turn slowly"; map.orbit(on); };
+  $("spread").onclick = () => { unfold(); panel.waves.list(); };
   $("six").onclick = () => { unfold(); panel.six(); };
   $("whole").onclick = () => { panel.home(); map.home(); };
   $("in").onclick = () => map.zoom(.6);
@@ -142,15 +143,17 @@ async function start() {
   if (who && end) panel.six(who[0], end[0]);
   else if (who && other) panel.pair(who[0], other[0], true);
   else if (who) panel.person(who[0], true);
+  else if (asked.get("spread")) panel.waves.one(asked.get("spread"));
   else if (topic >= 0) panel.topic(topic, true);
   else panel.home();
   // the news desk, shared with the other apps
   const deskSide = $("desk"), openDesk = on => { document.body.classList.toggle("desk-on", on); $("desk-open").hidden = on; try { localStorage.setItem("colloquy-desk", on ? "1" : "0"); } catch { /* private window */ } map.room(); };
-  const desk = Desk.mount(deskSide, { app: "colloquy", theme: "dark", scroll: deskSide, src: "https://raw.githubusercontent.com/foreandr/foreandr.github.io/desk-data/colloquy.json", close: () => openDesk(false), goText: () => "Show on the map",
-    can: story => story.go?.who || story.go?.show !== undefined,
+  const desk = Desk.mount(deskSide, { app: "colloquy", theme: "dark", scroll: deskSide, src: "https://raw.githubusercontent.com/foreandr/foreandr.github.io/desk-data/colloquy.json", close: () => openDesk(false), goText: story => story.go?.topic ? "Watch it spread" : "Show on the map",
+    can: story => story.go?.who || story.go?.topic || story.go?.show !== undefined,
     async go(story) {
       if (innerWidth <= 1180) openDesk(false);
       unfold();
+      if (story.go.topic) return panel.waves.one(story.go.topic);
       if (story.go.show !== undefined) return panel.person(story.go.show, true);
       const [a, b] = await Promise.all(story.go.who.map(exact));
       if (a && b) panel.pair(a[0], b[0], true); else if (a) panel.person(a[0], true);
