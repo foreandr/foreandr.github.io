@@ -57,8 +57,26 @@ for i, r in enumerate(P):
     r["after"] = sum(n for y, n in w["y"].items() if int(y) > r["r"].year) if w else 0; r["c"] = w["c"] if w else 0
 DAY0 = dt.date(1970, 1, 1); flat = lambda k: [x for r in P for x in r[k]]
 for r in P: r["R"] = [RE(x) for x in r["why"]]
-(OUT / "r.bin").write_bytes(points([[(r["r"] - DAY0).days for r in P], [r["lag"] for r in P], [r["g"] for r in P], [r["F"] for r in P], [r["J"] for r in P], [r["after"] for r in P], [r["c"] for r in P], [r["y"] for r in P], [int(r["ok"]) for r in P], *[[len(r[k]) for r in P] for k in "LIMR"]]))
-for k in "LIMR": (OUT / f"{k}.bin").write_bytes(points([flat(k)]))
+def common_first(t, k, keep=0):
+    """Number things by how common they are, so the ids that turn up most take one byte."""
+    n = C(flat(k) if isinstance(P[0][k], list) else (r[k] for r in P)); order = list(range(keep)) + sorted(range(keep, len(t.v)), key=lambda i: -n[i]); new = {o: i for i, o in enumerate(order)}
+    t.v = [t.v[o] for o in order]; t.ix = {q: new[i] for q, i in t.ix.items()}
+    for r in P: r[k] = [new[i] for i in r[k]] if isinstance(r[k], list) else new[r[k]]
+for t, k, keep in ((LA, "L", 0), (IN, "I", 0), (FU, "M", 0), (RE, "R", 0), (J, "J", 0), (FI, "F", 1)): common_first(t, k, keep)
+def pack(path, cols):
+    """Columns of whole numbers. mode 1: stored as changes (sorted columns). mode 0: as they are."""
+    o = []
+    for mode, c in cols:
+        b = bytearray()
+        for x in ([a - q for a, q in zip(c, [0] + c[:-1])] if mode else c):
+            assert x >= 0
+            while x > 127: b.append(x & 127 | 128); x >>= 7
+            b.append(x)
+        o.append((mode, len(c), bytes(b)))
+    import struct; (OUT / path).write_bytes(squeeze(struct.pack("<I", len(o)) + b"".join(struct.pack("<III", len(b), n, m) for m, n, b in o) + b"".join(b for _, _, b in o)))
+one = lambda k: (0, [r[k] for r in P])
+pack("a.bin", [(1, [(r["r"] - DAY0).days + 100000 for r in P]), (0, [r["lag"] + 1 for r in P]), one("g"), one("after")])                    # all the first screen draws
+pack("b.bin", [one("F"), one("J"), *[(0, [len(r[k]) for r in P]) for k in "LIMR"], *[(0, flat(k)) for k in "LIMR"]])              # the rest, right behind it
 def tally(k, table):
     n = C(x for r in P if r["y"] in WIN and not r["ok"] for x in (set(r[k]) if isinstance(r[k], list) else [r[k]]))
     for i, v in enumerate(table.v): v.append(n[i])          # last number: retracted papers from the same ten years
@@ -123,7 +141,10 @@ now = sorted(flagged(scan(LAST), LAST), key=lambda j: -j[1] * math.log(1 + j[2])
 WATCH = [[SRC[j[0]]["display_name"], SRC[j[0]]["host_organization_name"] or "", round(j[1], 1), j[2], j[-1], J.ix.get(j[0], -1)] for j in now]
 # ---- flagged and left hanging ----
 done = {r["doi"] for r in P}; EOC = [o for o in other if o["RetractionNature"] == "Expression of concern" and o["doi"] and o["doi"] not in done]; stale = [o for o in EOC if (TODAY - o["r"]).days > 5 * 365]
-dump(OUT / "meta.json", {"made": time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime()), "n": N, "newest": str(P[-1]["r"]), "win": [WIN[0], WIN[-1]], "kinds": [k for k, _ in KINDSOF] + ["Not explained or other"], "J": J.v, "P": PUB.v, "I": IN.v, "M": FU.v, "F": FI.v, "L": LA.v, "R": RE.v, "groups": groups, "still": {"y": YRS, "v": cited, "rows": [r["i"] for r in zombies], "last": [recent(r) for r in zombies], "t": [clean(r["Title"])[:160] for r in zombies]}, "watch": {"now": WATCH, "test": test, "y": [LAST - 4, LAST - 2, LAST]}})
+top5 = lambda k, skip=(): [[i, n] for i, n in C(x for r in P for x in (set(r[k]) if isinstance(r[k], list) else [r[k]]) if x not in skip).most_common(5)]
+table = lambda t: ["\n".join(str(v[0]).replace("\n", " ") for v in t.v)] + [[v[c] for v in t.v] for c in range(1, len(t.v[0]))]
+dump(OUT / "core.json", {"made": time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime()), "n": N, "newest": str(P[-1]["r"]), "win": [WIN[0], WIN[-1]], "kinds": [k for k, _ in KINDSOF] + ["Not explained or other"], "F": FI.v, "L": LA.v, "top": {"F": top5("F", (0,)), "L": top5("L"), "M": top5("M")}, "Mn": [[i, FU.v[i][0]] for i, _ in top5("M")], "last": cited[-2], "lastY": YRS[-2]})
+dump(OUT / "rest.json", {"J": table(J), "P": PUB.v, "I": table(IN), "M": table(FU), "R": RE.v, "groups": groups, "still": {"y": YRS, "v": cited, "rows": [r["i"] for r in zombies], "last": [recent(r) for r in zombies], "t": [clean(r["Title"])[:160] for r in zombies]}, "watch": {"now": WATCH, "test": test, "y": [LAST - 4, LAST - 2, LAST]}})
 
 # ================= the hunt =================
 rate = lambda n, t: n / t * 1e4; W10 = f"Papers published {WIN[0]} to {WIN[-1]}."; FLAG = "A retraction is not proof of fraud. Some are honest errors, and places that check harder retract more."
