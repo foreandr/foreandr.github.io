@@ -1,0 +1,42 @@
+name: Erratum
+# Every retraction, packed for /science, and its news desk. No AI: see collector/science.py.
+on:
+  schedule:
+    - cron: "50 9 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: news-desk
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Download
+        run: |
+          pip install -q numpy networkx scipy
+          git clone -q --depth 1 -b science-data "https://github.com/$GITHUB_REPOSITORY" old
+          mkdir -p raw out && cp old/raw/* raw/
+          python collector/science_get.py raw watch
+          python collector/science_get.py raw bulk
+          # Fields, funders and citations: once a week, to stay inside the free allowance
+          if [ "$(date +%u)" = 7 ] || [ "${{ github.event_name }}" = workflow_dispatch ]; then python collector/science_get.py raw works; python collector/science_get.py raw totals; fi
+      - name: Build
+        run: |
+          git clone -q --depth 1 -b desk-data "https://github.com/$GITHUB_REPOSITORY" before
+          mkdir desk && cp before/*.json desk/ && find before -mindepth 1 -maxdepth 1 -type d ! -name .git -exec cp -r {} desk/ \;
+          python -W ignore collector/science.py raw out desk
+          mkdir -p out/raw && cp raw/works.json.gz raw/totals.json raw/real.json out/raw/
+      - name: Publish
+        run: |
+          test -s out/meta.json && test -s out/r.bin && test -s desk/erratum.json && test -s desk/sentience.json
+          push() { cd "$1"; git init -q -b "$2"; git config user.name 'github-actions[bot]'; git config user.email '41898282+github-actions[bot]@users.noreply.github.com'; git add -A; git commit -qm "$3"; git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)" push -qf "https://github.com/$GITHUB_REPOSITORY" "$2"; cd ..; }
+          push out science-data 'Erratum'
+          push desk desk-data 'News desk'
+        env:
+          TOKEN: ${{ github.token }}

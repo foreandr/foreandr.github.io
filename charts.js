@@ -89,6 +89,7 @@ export function fileSize(bytes) {
 
 const REPO = "https://api.github.com/repos/foreandr/foreandr.github.io/git/trees/";
 export const STORES = {
+  science: [["science-data", { "p/": "Titles and links", "": "Retractions" }]],
   press: [["press-data", { "archive/articles/": "Every article read", "archive/posts/": "Every X post cited", "archive/": "Best posts and totals", "history/": "Past rankings", "spread-history/": "Past stories", "": "Latest data" }]],
   youtube: [["youtube-data", { state: "Channels and videos followed", "": "What this page shows" }]],
   sentience: [["sky-data", { sats: "Satellite orbits", "": "Recorded flights" }], ["main", { "sentience/data/": "Saved maps and figures", "sentience/": "The app itself" }]],
