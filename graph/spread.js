@@ -41,7 +41,7 @@ export function spreading({ meta, map, el, put, tabs, some, wait, video, showOn,
     setLink(t.n);
     const path = t.path, seat = new Map(), people = [], links = [];
     path.forEach(([s, d, , via], i) => { const o = show(s); if (o.p < 0 || !o.at) return; seat.set(s, people.length); people.push([o.p, o.host, o.at, s, o.videos, 1, i]); if (via >= 0 && seat.has(via)) links.push([seat.get(via), people.length - 1, 4, 1, i]); });
-    const big = Math.min(2.1, Math.max(1.15, 9 / Math.sqrt(path.length)));
+    const big = Math.min(2.1, Math.max(1.6, 9 / Math.sqrt(path.length)));
     const upTo = (i, live) => map.light(people.filter(p => p[6] <= i).map(p => p.with(5, live && p[6] === i ? 2.2 * big : p[6] ? big : 1.5 * big)), links.filter(l => l[4] <= i), false);     // the newest one swells
     const clock = el("output", { class: "clock" }), play = el("button", { class: "more play" }, "Play it"), rows = el("ul", { class: "rows path" });
     const all = () => { if (people.length) upTo(path.length); clock.textContent = ""; play.textContent = "Play it"; };
