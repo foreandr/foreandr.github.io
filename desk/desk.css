@@ -1,0 +1,51 @@
+/* The news desk panel, shared by every app. Two looks: dark over a map, light on a page. */
+.newsdesk{--bg:#0b1d1aee;--ink:#eef2ea;--soft:#a9bdb3;--line:#27433c;--card:#12302a;--hot:#f08a3c;--cool:#7fc7b2;--mute:#62807669;--mark:#6f8f85;--good:#74c98f;--bad:#ff8a6b;color:var(--ink);font-size:14.5px;line-height:1.42}
+.newsdesk[data-theme=light]{--bg:transparent;--ink:#17302a;--soft:#5a6d65;--line:#d5dad0;--card:#fff;--hot:#c2540f;--cool:#2f7d6b;--mute:#8fa69c66;--mark:#8fa69c;--good:#1f7a45;--bad:#b3341a}
+.newsdesk button{font:inherit;color:inherit;cursor:pointer}
+.desk-title{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.newsdesk h2{font:500 25px/1.1 News,Newsreader,Georgia,serif;letter-spacing:-.015em;margin:0}
+.desk-sub{margin:4px 0 10px;color:var(--soft);font-size:13.5px}
+.desk-filter{display:flex;flex-wrap:wrap;gap:5px;margin:0 0 6px}
+.desk-filter button{border:1px solid var(--line);background:none;border-radius:999px;padding:3px 10px;font-size:13px;color:var(--soft)}
+.desk-filter button:hover{color:var(--ink);border-color:var(--soft)}
+.desk-filter button[aria-pressed=true]{background:var(--hot);border-color:var(--hot);color:#fff}
+.newsdesk:not([data-theme=light]) .desk-filter button[aria-pressed=true]{color:#1a0d02}
+.desk-undo,.desk-x{border:0;background:none;padding:0;font-size:13px;color:var(--soft)!important;text-decoration:underline;text-underline-offset:3px}
+.desk-list{list-style:none;margin:8px 0 0;padding:0}
+.desk-card{padding:14px 0 12px;border-top:1px solid var(--line);content-visibility:auto;contain-intrinsic-size:auto 380px;transition:opacity .16s,transform .16s}
+.desk-card.gone{opacity:0;transform:translateX(24px)}
+.desk-kind{margin:0 0 3px;font-size:12.5px;color:var(--soft);display:flex;gap:6px;align-items:baseline}
+.desk-kind i{font-style:normal;font-size:10px;color:var(--cool)}.k-worse .desk-kind i{color:var(--bad)}.k-better .desk-kind i{color:var(--good)}.k-odd .desk-kind i,.k-record .desk-kind i{color:var(--hot)}
+.desk-kind span::before{content:"";display:inline-block;width:3px;height:3px;border-radius:50%;background:currentColor;margin-right:6px;vertical-align:3px}
+.desk-kind em{margin-left:auto;font-style:normal;font-weight:650;color:var(--hot)}
+.newsdesk h3{font:500 19px/1.22 News,Newsreader,Georgia,serif;letter-spacing:-.008em;margin:0 0 5px;text-wrap:balance}
+.desk-text{margin:0 0 6px;color:var(--soft)}
+.desk-why{margin:0 0 8px;padding:7px 10px;background:var(--card);border-radius:5px;font-weight:550}
+.desk-slot{margin:8px 0 6px}
+.desk-chart svg{display:block;width:100%;height:auto;overflow:visible;touch-action:pan-y}
+.desk-chart text{font:500 11px Schib,"Schibsted Grotesk",system-ui,sans-serif;fill:var(--ink)}
+.desk-chart .a{fill:var(--soft);font-size:10.5px}.desk-chart .l{fill:var(--soft);font-size:11.5px}.desk-chart .h{font-weight:650;font-size:11.5px;paint-order:stroke;stroke:var(--halo,#0b1d1a);stroke-width:3px;stroke-linejoin:round}.newsdesk[data-theme=light] .h{--halo:#f8f7f1}
+.desk-chart .n{font-weight:700;font-size:16px}.desk-chart .v{font-size:11.5px}.desk-chart .r{text-anchor:end}.desk-chart .m{text-anchor:middle}
+.desk-chart path{fill:none}.desk-chart .g{stroke:var(--line);stroke-width:1}.desk-chart .x{stroke:var(--soft);stroke-width:1}
+.desk-chart .s1{stroke:var(--hot);stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round}.desk-chart .s2{stroke:var(--cool);stroke-width:1.8;stroke-linejoin:round}.desk-chart .ft{stroke:var(--mark);stroke-width:1;opacity:.55}.desk-chart .bg{stroke:var(--mute);stroke-width:1}.desk-chart .fit{stroke:var(--cool);stroke-width:1.5;stroke-dasharray:4 3}.desk-chart .lnk{stroke:var(--hot);stroke-width:1.5;opacity:.6}
+.desk-chart .d1{fill:var(--hot);stroke:var(--halo,#0b1d1a);stroke-width:1.5}.newsdesk[data-theme=light] .d1{stroke:#f8f7f1}.desk-chart .d2{fill:var(--cool)}.desk-chart .p2{fill:var(--mark);opacity:.72}
+.desk-chart .b1{fill:var(--hot)}.desk-chart .b2{fill:var(--mark)}.desk-chart .b3{fill:var(--cool)}.desk-chart .hit{fill:transparent}.desk-chart g[data-i]:hover .b2{fill:var(--cool)}
+.key{display:flex;flex-wrap:wrap;gap:3px 12px;margin:0 0 4px;font-size:12px;color:var(--soft)}.key span::before{content:"";display:inline-block;width:12px;height:3px;border-radius:2px;margin-right:5px;vertical-align:3px;background:var(--mark)}.key .k1::before{background:var(--hot)}.key .k2::before{background:var(--cool)}
+.desk-maps{display:grid;grid-template-columns:repeat(4,1fr);gap:6px 4px}.desk-maps figure{margin:0}.desk-maps canvas{display:block;width:100%}.desk-maps figcaption{font-size:11px;color:var(--soft);text-align:center}
+.desk-acts{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}
+.desk-acts button,.desk-more-info button,.desk-more{border:1px solid var(--line);background:none;border-radius:5px;padding:4px 10px;font-size:13px}
+.desk-acts button:hover,.desk-more:hover,.desk-more-info button:hover{border-color:var(--soft)}
+.desk-acts .keep{background:var(--card);font-weight:650}.desk-acts .keep[aria-pressed=true]{background:var(--hot);border-color:var(--hot);color:#1a0d02}.newsdesk[data-theme=light] .keep[aria-pressed=true]{color:#fff}
+.desk-acts .dots{margin-left:auto;border-color:transparent;color:var(--soft)}
+.desk-more{width:100%;padding:9px;margin:10px 0}.desk-more[hidden]{display:none}
+.desk-more-info{margin-top:10px;font-size:13.5px;color:var(--soft)}.desk-more-info p{margin:0 0 7px}.desk-more-info b{color:var(--ink)}
+.desk-checks{list-style:none;margin:0 0 8px;padding:0}.desk-checks li::before{content:"✓";color:var(--good);margin-right:7px;font-weight:700}.desk-checks .n::before{content:"✕";color:var(--bad)}
+.desk-none{padding:20px 0;color:var(--soft)}
+.desk-tip{position:fixed;z-index:99;pointer-events:none;background:#04100e;color:#fff;border-radius:5px;padding:6px 9px;font:13px/1.35 Schib,"Schibsted Grotesk",system-ui,sans-serif;max-width:270px}.desk-tip b,.desk-tip span{display:block}.desk-tip[hidden]{display:none}
+@media(prefers-reduced-motion:reduce){.desk-card{transition:none}}
+/* on an ordinary page: a column down the right side */
+.desk-side{border-top:1px solid var(--line);padding:18px 0 8px}
+.desk-side>.charts{border:0;margin:0 0 14px;padding:0}
+@media(min-width:1080px){.desk-side{position:fixed;right:0;top:0;bottom:0;width:400px;overflow:auto;border-top:0;border-left:1px solid var(--line);padding:20px 22px 40px;background:#fbfaf4;overscroll-behavior:contain;scrollbar-width:thin}body.with-desk{padding-right:400px}}
+@media(max-width:1079px){.desk-side:not(.open) .desk-list,.desk-side:not(.open) .desk-more,.desk-side:not(.open) .desk-filter{display:none}}
+.desk-open{display:none}@media(max-width:1079px){.desk-side:not(.open) .desk-open{display:inline-block;border:1px solid var(--line);background:none;border-radius:5px;padding:6px 12px}}

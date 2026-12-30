@@ -119,3 +119,17 @@ details.about { margin-top: 1.6rem; border-top: 1px solid var(--line); padding-t
 .row.topic { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .7rem; font-size: .95rem; }
 .row.topic em { color: var(--muted); }
 .titled { display: flex; align-items: center; gap: .6rem; } .titled .spot { width: 1rem; height: 1rem; }
+
+/* details on the left, the news desk on the right, as in the other apps */
+@media (min-width: 861px) {
+  #panel { right: auto; left: 1rem; top: 5.2rem; } #fold { right: auto; left: 100%; margin: 0 0 0 .5rem; }
+  #dock, .folded #dock { left: calc(var(--panel) + 2rem); max-width: calc(100vw - var(--panel) - 3rem); } .folded #dock { left: 1rem; }
+  #status, #keys { left: calc(var(--panel) + 2.3rem); } .folded #status, .folded #keys { left: 1.3rem; }
+}
+#desk { --hot: #8fb4ff; --cool: #ffb27a; --mark: #7c869c; --mute: #7c869c55; --line: #ffffff17; --card: #ffffff0f; --soft: #9aa3b2; --ink: #f2f4f8; --halo: #11141b; font-family: Geist, system-ui, sans-serif; position: fixed; z-index: 2; top: 4.6rem; right: 1rem; bottom: 1rem; width: var(--panel, 23rem); overflow: auto; padding: 1.1rem 1.2rem 2rem; border-radius: 18px; background: #11141be6; border: 1px solid var(--line); backdrop-filter: blur(18px); overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #ffffff30 transparent; visibility: hidden; transform: translateX(1.5rem); opacity: 0; transition: opacity .18s, transform .18s; }
+.desk-on #desk { visibility: visible; opacity: 1; transform: none; }
+#desk h2, #desk h3 { font-family: Geist, system-ui, sans-serif; font-weight: 600; letter-spacing: -.02em; } #desk h3 { font-size: 1.05rem; } #desk h2 { font-size: 1.35rem; } #desk text { font-family: Geist, system-ui, sans-serif; }
+#desk-open { position: fixed; z-index: 2; right: 1rem; top: 4.8rem; background: var(--card); border: 1px solid var(--line); color: var(--ink); border-radius: 99px; padding: .5rem 1rem; font: inherit; font-size: .85rem; font-weight: 550; cursor: pointer; } #desk-open[hidden] { display: none; }
+@media (min-width: 1181px) { .desk-on #dock { max-width: calc(100vw - 2 * var(--panel) - 5rem); } .desk-on.folded #dock { max-width: calc(100vw - var(--panel) - 3rem); } }
+@media (max-width: 860px) { #desk { inset: 3.6rem 0 0 0; width: auto; border-radius: 0; background: #11141b; z-index: 6; } #desk-open { top: auto; bottom: calc(46dvh + 4rem); } .folded #desk-open { bottom: 4rem; } }
+@media (min-width: 1181px) and (max-width: 1750px) { .desk-on:not(.folded) #status { bottom: 8.6rem; } .desk-on:not(.folded) #keys { bottom: 7.45rem; } }

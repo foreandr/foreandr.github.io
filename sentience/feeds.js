@@ -52,6 +52,8 @@ const Feeds=(()=>{
  /* Orbits are saved once a day by the job in the repository. CelesTrak refuses a second download
     from one network inside two hours, so visitors only ask it when the saved copy is missing. */
  async function sats(group){
+  try{const n='n',[id,ep,mm,ec,inc,ra,ap,ma,bs,name,info]=await Pack.points('https://raw.githubusercontent.com/foreandr/foreandr.github.io/sky-data/sats-'+group+'.bin',[n,n,n,n,n,n,n,n,n,'t','t']),at=+info[0];
+   if(Date.now()/1000-at<6*86400){mark('sats',true,at*1000);return name.map((t,i)=>({OBJECT_NAME:info[1]+t,NORAD_CAT_ID:id[i],EPOCH:new Date(ep[i]*6e4).toISOString().slice(0,-1),MEAN_MOTION:mm[i]/1e6,ECCENTRICITY:ec[i]/1e6,INCLINATION:inc[i]/100,RA_OF_ASC_NODE:ra[i]/100,ARG_OF_PERICENTER:ap[i]/100,MEAN_ANOMALY:ma[i]/100,BSTAR:bs[i]/1e6,MEAN_MOTION_DOT:0,MEAN_MOTION_DDOT:0}))}}catch{}
   try{const r=await fetch('https://raw.githubusercontent.com/foreandr/foreandr.github.io/sky-data/sats-'+group+'.json');if(!r.ok)throw 0;const j=await r.json();
    if(Date.now()/1000-j.at<6*86400){mark('sats',true,j.at*1000);return j.rows.map(v=>Object.fromEntries(j.fields.map((k,i)=>[k,v[i]])))}}catch{}
   return get('sats','https://celestrak.org/NORAD/elements/gp.php?GROUP='+group+'&FORMAT=json',{},40000);

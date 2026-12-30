@@ -1,0 +1,50 @@
+name: News desk
+# Hunts every app's data for trends and oddities. No AI: see collector/desk.py.
+on:
+  schedule:
+    - cron: "35 11 * * *"      # everything, before Toronto wakes up
+    - cron: "35 17,23 * * *"   # the fast-moving apps again
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: news-desk
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Keep the slow-moving downloads for a week
+        run: echo "WEEK=$(date +%G-%V)" >> "$GITHUB_ENV"
+      - uses: actions/cache@v4
+        with:
+          path: raw
+          key: desk-${{ env.WEEK }}
+      - name: Start from the last findings
+        run: |
+          pip install -q numpy
+          git clone -q --depth 1 -b desk-data "https://github.com/$GITHUB_REPOSITORY" out && rm -rf out/.git || mkdir -p out
+      - name: Provenance, Groundswell and Colloquy
+        run: |
+          for a in provenance groundswell colloquy; do python -W ignore collector/desk_$a.py out || echo "::warning::$a kept its last findings"; done
+      - name: Sentience
+        if: github.event.schedule != '35 17,23 * * *'
+        run: |
+          git clone -q --depth 1 -b world-data "https://github.com/$GITHUB_REPOSITORY" world
+          python -W ignore collector/desk_sentience.py out world raw --fresh || echo "::warning::sentience kept its last findings"
+      - name: Publish
+        run: |
+          test -s out/sentience.json
+          cd out
+          git init -q -b desk-data
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git commit -qm 'News desk'
+          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)" push -qf "https://github.com/$GITHUB_REPOSITORY" desk-data
+        env:
+          TOKEN: ${{ github.token }}

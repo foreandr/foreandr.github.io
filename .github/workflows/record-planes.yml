@@ -23,8 +23,12 @@ jobs:
           if git fetch --depth 1 origin sky-data; then git archive FETCH_HEAD | tar x -C out; fi
       - name: Spacecraft and asteroids
         run: python -u collector/space.py out || echo 'kept the last file'
-      - name: Record one hour
-        run: python -u collector/planes.py out 60
+      - name: Record one hour, busy cities in detail and the whole world in laps
+        run: |
+          python -u collector/flights.py out 6 > world.log 2>&1 &
+          python -u collector/planes.py out 60
+          wait || true
+          tail -5 world.log
       - name: Publish
         run: |
           cd out

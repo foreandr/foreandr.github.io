@@ -44,7 +44,7 @@ const Space=(()=>{
  function aim(focus,az,el,dist,w){ // w leans the frame from Earth's axis to the plane of the planets
   const c=Math.cos(EPS*w),s=Math.sin(EPS*w),f=v=>[v[0],v[1]*c-v[2]*s,v[1]*s+v[2]*c];
   const dir=f([Math.cos(el)*Math.cos(az),Math.cos(el)*Math.sin(az),Math.sin(el)]),right=unit(cross(f([0,0,1]),dir)),up=cross(dir,right);
-  return{C:[focus[0]+dir[0]*dist,focus[1]+dir[1]*dist,focus[2]+dir[2]*dist],dir,right,up,f:camPx(),cx:wide()?190+(Sky.W-570)/2:Sky.W/2,cy:wide()?Sky.H/2:50+(Sky.H*.54-50)/2};
+  return{C:[focus[0]+dir[0]*dist,focus[1]+dir[1]*dist,focus[2]+dir[2]*dist],dir,right,up,f:camPx(),cx:LEFT()+(Sky.W-LEFT()-RIGHT())/2,cy:wide()?Sky.H/2:50+(Sky.H*.54-50)/2};
  }
  const proj=P=>{const x=P[0]-cam.C[0],y=P[1]-cam.C[1],z=P[2]-cam.C[2],d=-(x*cam.dir[0]+y*cam.dir[1]+z*cam.dir[2]);if(d<=0)return null;const k=cam.f/d;return[cam.cx+k*(x*cam.right[0]+y*cam.right[1]+z*cam.right[2]),cam.cy-k*(x*cam.up[0]+y*cam.up[1]+z*cam.up[2]),d]};
  X.proj=proj;
@@ -108,7 +108,7 @@ const Space=(()=>{
  const line=(g,pts,c,w)=>{g.strokeStyle=c;g.lineWidth=w||1;g.beginPath();let pen=0;for(const P of pts){const p=proj(P);if(!p||Math.abs(p[0])>2e4||Math.abs(p[1])>2e4){pen=0;continue}pen?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]);pen=1}g.stroke()};
  X.lean=()=>smooth(Math.log(4e6),Math.log(2.5e8),Math.log(X.H));
  let lean1=null;const tilt=()=>{const t=X.focus==='auto'?X.lean():1;if(lean1==null||X.H<6e5&&X.focus==='auto')lean1=t;lean1+=(t-lean1)*.14;if(Math.abs(t-lean1)>.002)redraw();else lean1=t;return lean1};
- X.draw=()=>{
+ X.draw=()=>{if(X.H>2e11&&!X.askedP){X.wantP=1;X.planets?.()}
   const g=Sky.g,ms=Clock.now(),b=S.b.id;update(ms);X.pictures();
   const f=X.spot(X.focus);cam=aim(f,X.az,X.el,(X.H+(X.focus==='auto'?6371*(1-X.lean()):X.size(X.focus)))/AU,tilt());
   if(ON.stars)starfield(g,ON.starnames&&(b==='stars'||X.H>5e6));
@@ -164,8 +164,8 @@ const Space=(()=>{
  cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
  cv.addEventListener('wheel',e=>{if(!X.on)return;e.preventDefault();gone++;X.flying=0;X.zoom(Math.exp((e.deltaMode?e.deltaY*30:e.deltaY)*.0035));settle()},{passive:false});
  X.load=()=>{if(X.asked)return;X.asked=1;
-  Feeds.data('stars.json').then(l=>{for(const s of l){s.c=tint(s[4]);s.M=s[3]-5*Math.log10(Math.hypot(s[0],s[1],s[2])/32.616)}X.stars=l;Feeds.log.hyg={ok:true,saved:1};known();redraw();
-   Feeds.data('systems.json').then(h=>{for(const[i,n,x,y,z,m,teff,rad,mass,type,sys]of h){let s=l[i];if(!s){const t=teff||4500,ci=t<3700?1.55:Math.max(-.3,Math.min(1.39,(8540-t)/5000));s=[x,y,z,m??12,ci,n,type];s.c=tint(ci);s.M=s[3]-5*Math.log10(Math.hypot(x,y,z)/32.616);l.push(s)}s.sys=sys;s.host=n;s.rad=rad;s.teff=teff;s.mass=mass}Feeds.log.exo={ok:true,saved:1};known();redraw();refresh()}).catch(()=>{})}).catch(()=>{});
+  Pack.points('data/stars.bin',['n','n','n','n','n','t','t']).then(([x,y,z,m,c,n,k])=>{const l=n.map((t,i)=>[x[i]/100,y[i]/100,z[i]/100,m[i]/100,c[i]/100,t,k[i]]);for(const s of l){s.c=tint(s[4]);s.M=s[3]-5*Math.log10(Math.hypot(s[0],s[1],s[2])/32.616)}X.stars=l;Feeds.log.hyg={ok:true,saved:1};known();redraw();X.planets=()=>{if(X.askedP)return;X.askedP=1;
+   Feeds.data('systems.json').then(h=>{for(const[i,n,x,y,z,m,teff,rad,mass,type,sys]of h){let s=l[i];if(!s){const t=teff||4500,ci=t<3700?1.55:Math.max(-.3,Math.min(1.39,(8540-t)/5000));s=[x,y,z,m??12,ci,n,type];s.c=tint(ci);s.M=s[3]-5*Math.log10(Math.hypot(x,y,z)/32.616);l.push(s)}s.sys=sys;s.host=n;s.rad=rad;s.teff=teff;s.mass=mass}Feeds.log.exo={ok:true,saved:1};known();redraw();refresh()}).catch(()=>{X.askedP=0})};if(X.wantP)X.planets()}).catch(()=>{});
   Feeds.space().then(j=>{X.craft=j.craft;X.near=j.near;redraw();refresh()}).catch(()=>{})};
  /* names to fly to, and how big and bright each star is */
  function known(){X.byId.clear();X.stars.forEach((s,i)=>{const T=s.teff||4600*(1/(.92*s[4]+1.7)+1/(.92*s[4]+.62));s.id=s[5]||s.host||'Star '+i;while(X.byId.has(s.id)||B[s.id])s.id+=' ';if(s.host==='KOI-351')s[5]=s.id='Kepler-90';s.title=s[5]||s.host||'Unnamed star';s.T=T;s.L=10**((4.74-s.M+(T<4000?(4000-T)/900:0))/2.5);if(s.rad)s.L=s.rad**2*(T/5772)**4;s.R=695700*(s.rad||Math.max(.1,Math.min(900,Math.sqrt(s.L)*(5772/T)**2)));X.byId.set(s.id,s)})}

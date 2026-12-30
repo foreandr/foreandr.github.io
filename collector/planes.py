@@ -6,6 +6,8 @@ Usage: python collector/planes.py OUT_FOLDER MINUTES
 """
 import json, sys, time, urllib.request
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).parent))
+from pack import orbits
 
 RADIUS_NM = 250
 STEP = 60
@@ -77,6 +79,7 @@ def satellites(out):
                 rows = [[o[f] for f in FIELDS] for o in json.load(r)]
             if not rows: raise ValueError("empty")
             (out / f"sats-{g}.json").write_text(json.dumps({"at": round(time.time()), "fields": FIELDS, "rows": rows}, separators=(",", ":")))
+            (out / f"sats-{g}.bin").write_bytes(orbits([dict(zip(FIELDS, r)) for r in rows], time.time()))
             print("orbits saved:", g, len(rows), flush=True)
         except Exception as e:
             print("kept the old orbits for", g, type(e).__name__, e, flush=True)

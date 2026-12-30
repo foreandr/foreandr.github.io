@@ -8,10 +8,13 @@
   <link rel="stylesheet" href="/style.css?v=yt1">
   <link rel="stylesheet" href="/press/desk.css?v=angles1">
   <link rel="stylesheet" href="/charts.css?v=1">
-  <link rel="stylesheet" href="/youtube/youtube.css?v=4">
+  <link rel="stylesheet" href="/youtube/youtube.css?v=5">
+  <link rel="stylesheet" href="/desk/desk.css?v=1">
+  <script src="/desk/desk.js?v=1" defer></script>
+  <script src="/desk/pages.js?v=1" defer data-app="groundswell"></script>
   <script src="/youtube/youtube.js?v=3" type="module"></script>
 </head>
-<body>
+<body class="with-desk">
   <header class="site-header"><div class="shell header-inner">
     <a class="wordmark" href="/">Andre Foreman</a>
     <nav aria-label="Main"><a href="/">Home</a></nav>
@@ -42,7 +45,7 @@
       <div class="load-more" id="more" hidden><button type="button" class="secondary-button">Load more</button></div>
     </section>
     </div>
-    <details class="charts" id="charts" open hidden><summary>Charts and storage</summary><div class="chart-grid"></div></details>
+    
     </div>
     <details class="method">
       <summary>How this works</summary>
@@ -52,5 +55,6 @@
       <p>It does not see all of YouTube, and it skips Shorts and finished live streams. Only the most promising videos get exact views, likes and comments. The rest show YouTube’s rounded view count. Upload times are to the nearest hour or day.</p>
     </details>
   </main>
+  <aside class="desk-side" id="newsdesk" aria-label="News desk"><div id="desk-app"></div><details class="charts" id="charts" hidden><summary>Charts and storage</summary><div class="chart-grid"></div></details></aside>
 </body>
 </html>

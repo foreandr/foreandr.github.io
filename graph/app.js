@@ -1,6 +1,6 @@
 // Colloquy. The map is cut into squares, and each depth splits a square in four. Only the squares
 // on screen and big enough to read are fetched, drawn and kept, so the size of the whole graph doesn't matter.
-import { view } from "./view.js?v=10";
+import { view } from "./view.js?v=11";
 import { panels } from "./panel.js?v=6";
 
 const $ = id => document.getElementById(id);
@@ -144,6 +144,20 @@ async function start() {
   else if (who) panel.person(who[0], true);
   else if (topic >= 0) panel.topic(topic, true);
   else panel.home();
+  // the news desk, shared with the other apps
+  const deskSide = $("desk"), openDesk = on => { document.body.classList.toggle("desk-on", on); $("desk-open").hidden = on; try { localStorage.setItem("colloquy-desk", on ? "1" : "0"); } catch { /* private window */ } map.room(); };
+  const desk = Desk.mount(deskSide, { app: "colloquy", theme: "dark", scroll: deskSide, src: "https://raw.githubusercontent.com/foreandr/foreandr.github.io/desk-data/colloquy.json", close: () => openDesk(false), goText: () => "Show on the map",
+    can: story => story.go?.who || story.go?.show !== undefined,
+    async go(story) {
+      if (innerWidth <= 1180) openDesk(false);
+      unfold();
+      if (story.go.show !== undefined) return panel.person(story.go.show, true);
+      const [a, b] = await Promise.all(story.go.who.map(exact));
+      if (a && b) panel.pair(a[0], b[0], true); else if (a) panel.person(a[0], true);
+    } });
+  $("desk-open").onclick = () => openDesk(true);
+  let kept = "1"; try { kept = localStorage.getItem("colloquy-desk") ?? "1"; } catch { /* private window */ }
+  openDesk(innerWidth > 1180 && kept === "1"); desk.load();
   window.graph = map;                                  // for tests
 }
 

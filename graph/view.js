@@ -277,7 +277,9 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
   }
   const free = () => {                                      // the part of the window the side panel doesn't cover
     const folded = document.body.classList.contains("folded"), phone = innerWidth <= 860;
-    return folded ? { x: 0, y: -14, w: W, h: H - 70 } : phone ? { x: 0, y: -H * .23, w: W, h: H * .54 } : { x: -196, y: -14, w: W - 392, h: H - 70 };
+    if (phone) return folded ? { x: 0, y: -14, w: W, h: H - 70 } : { x: 0, y: -H * .23, w: W, h: H * .54 };
+    const left = folded ? 0 : 392, desk = document.body.classList.contains("desk-on") && innerWidth > 1180 ? 392 : 0;
+    return { x: (left - desk) / 2, y: -14, w: W - left - desk, h: H - 70 };
   };
   const out = [0, 0, 0];
   function project(p) {

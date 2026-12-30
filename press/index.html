@@ -8,9 +8,12 @@
   <link rel="stylesheet" href="/style.css?v=yt1">
   <link rel="stylesheet" href="/press/desk.css?v=angles1">
   <link rel="stylesheet" href="/charts.css?v=1">
+  <link rel="stylesheet" href="/desk/desk.css?v=1">
+  <script src="/desk/desk.js?v=1" defer></script>
+  <script src="/desk/pages.js?v=1" defer data-app="provenance"></script>
   <script src="/press/feed.js?v=posts1" type="module"></script>
 </head>
-<body>
+<body class="with-desk">
   <header class="site-header"><div class="shell header-inner">
     <a class="wordmark" href="/">Andre Foreman</a>
     <nav aria-label="Main"><a href="/">Home</a></nav>
@@ -31,7 +34,7 @@
       </label>
       <label>Sort by <select id="post-sort"><option value="likes">Most likes</option></select></label>
     </div>
-    <details class="charts" id="charts" open hidden><summary>Charts and storage</summary><div class="chart-grid"><div id="chart-accounts"></div><div id="chart-areas"></div><div id="chart-countries"></div><div id="chart-storage"></div></div></details>
+    
     <div class="views" id="views" role="group" aria-label="View"></div>
     <section class="panel" id="post-panel" aria-label="Top posts">
       <p class="feed-summary" id="feed-summary" hidden></p>
@@ -65,6 +68,7 @@
       <p>Comments are the replies X shows on the post. Comments per like is replies for every 100 likes on the most replied-to post, and needs at least 100 replies.</p>
     </details>
   </main>
+  <aside class="desk-side" id="newsdesk" aria-label="News desk"><div id="desk-app"></div><details class="charts" id="charts" hidden><summary>Charts and storage</summary><div class="chart-grid"><div id="chart-accounts"></div><div id="chart-areas"></div><div id="chart-countries"></div><div id="chart-storage"></div></div></details></aside>
   <div class="undo" id="undo" role="status" hidden><span></span><button type="button" id="undo-hide">Undo</button><button type="button" id="undo-close" aria-label="Dismiss">✕</button></div>
   <dialog class="coverage-modal" id="picker" aria-labelledby="picker-title">
     <div class="modal-panel">

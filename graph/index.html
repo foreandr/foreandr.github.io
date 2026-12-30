@@ -8,7 +8,8 @@
 <meta name="theme-color" content="#090b10">
 <link rel="preload" href="geist.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/charts.css?v=1">
-<link rel="stylesheet" href="graph.css?v=6">
+<link rel="stylesheet" href="/desk/desk.css?v=1">
+<link rel="stylesheet" href="graph.css?v=7">
 </head>
 <body>
 <canvas id="gl" tabindex="0" aria-label="Map of people. Drag or use W A S D to move, scroll to zoom. The search box and side panel give the same information as text."></canvas>
@@ -25,6 +26,7 @@
 
 <aside id="panel" aria-label="Details"><button id="fold" aria-expanded="true" aria-controls="body">Hide</button><div id="body" tabindex="-1"></div></aside>
 
+<aside id="desk" aria-label="News desk"></aside><button id="desk-open" hidden>News desk</button>
 <div id="dock">
   <div class="tool" id="zoom" role="group" aria-label="Zoom"><button id="out" aria-label="Zoom out">−</button><button id="in" aria-label="Zoom in">+</button><button id="whole">Whole map</button><button id="six">Six degrees</button><button id="orbit" aria-pressed="true" hidden>Stop turning</button></div>
   <div class="tool"><span id="paint-label">Colour by</span><div id="paint" class="switch" role="group" aria-labelledby="paint-label"><button data-v="0" aria-pressed="true">Topic</button><button data-v="1" aria-pressed="false">Views</button></div><span id="scale" hidden><i></i><span>fewer than usual</span><span>more</span></span></div>
@@ -35,6 +37,7 @@
 <p id="keys"></p>
 <div id="tip" hidden></div>
 <noscript>This map needs JavaScript.</noscript>
-<script type="module" src="app.js?v=11"></script>
+<script src="/desk/desk.js?v=1"></script>
+<script type="module" src="app.js?v=12"></script>
 </body>
 </html>
