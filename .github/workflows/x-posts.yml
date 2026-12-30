@@ -6,6 +6,8 @@ on:
     - cron: "17 14 * * *"      # post, after the news desk has run
     - cron: "47 */3 * * *"     # read the numbers
   workflow_dispatch:
+    inputs:
+      job: {type: choice, options: [post, watch], default: post, description: post one finding or read the numbers}
 permissions:
   contents: write
 concurrency:
@@ -22,7 +24,7 @@ jobs:
       - run: |
           pip install -q matplotlib requests cryptography
           git clone -q --depth 1 -b x-posts "https://github.com/$GITHUB_REPOSITORY" x-out && rm -rf x-out/.git || mkdir -p x-out
-          echo "JOB=${{ github.event.schedule == '47 */3 * * *' && 'watch' || 'post' }}" >> "$GITHUB_ENV"
+          echo "JOB=${{ github.event.schedule == '47 */3 * * *' && 'watch' || inputs.job || 'post' }}" >> "$GITHUB_ENV"
       - id: due
         run: python poster/post.py due "$JOB" >> "$GITHUB_OUTPUT"
         env: &x
