@@ -1,9 +1,10 @@
 name: X posts
-# Posts one finding a day to X through its official API and tracks how each does. See poster/post.py.
+# Posts two findings a day to X through its official API and tracks how each does. See poster/post.py.
 # Off until the secret X_REFRESH_TOKEN exists and the repository variable X_LIVE is set to on.
 on:
   schedule:
-    - cron: "17 14 * * *"      # post, after the news desk has run
+    - cron: "17 14 * * *"      # post in the morning, after the news desk has run
+    - cron: "17 22 * * *"      # and again in the late afternoon
     - cron: "47 */3 * * *"     # read the numbers
   workflow_dispatch:
     inputs:

@@ -1,4 +1,4 @@
-"""Posts one finding a day to X through its official API, then records how each post does. No AI.
+"""Posts two findings a day to X through its official API, then records how each post does. No AI.
 
   python poster/post.py post    pick a finding, draw it, post it (or only preview it when not live)
   python poster/post.py watch   read the numbers for recent posts
@@ -21,6 +21,9 @@ PASS = os.path.join(os.environ.get("RUNNER_TEMP", "/tmp"), "x-pass"); TOKEN = f"
 LIVE = bool(SEED) and os.environ.get("X_LIVE", "").strip().lower() == "on"
 FAMILIES = {"hood", "dash", "cma", "slide", "world", "reg"}   # "spot" is left out: it points at one address
 MIN_SCORE, DAY, LIMIT = .5, 86400, 280
+
+PER_DAY, GAP = 2, DAY / 4      # at most two a day, never closer than six hours
+def full(posts, now): return any(now - p["at"] < GAP for p in posts) or sum(now - p["at"] < .8 * DAY for p in posts) >= PER_DAY
 
 def load():
     try: return json.load(open(STATE))
@@ -134,7 +137,7 @@ def draw(f, path):
 def post():
     s = load(); d = json.load(open(os.environ["FINDINGS"])) if os.environ.get("FINDINGS") else json.load(urllib.request.urlopen(f"https://raw.githubusercontent.com/{os.environ['GITHUB_REPOSITORY']}/desk-data/sentience.json", timeout=60))
     if time.time() - time.mktime(time.strptime(d["made"][:16], "%Y-%m-%dT%H:%M")) > 4 * DAY: raise SystemExit("The findings are over four days old. Not posting.")
-    if any(time.time() - p["at"] < .8 * DAY for p in s["posts"]): return print("Already posted today.")
+    if full(s["posts"], time.time()): return print("Already posted enough for now.")
     f = choose(d["f"], s["posts"])
     if not f: return print("Nothing passed the rules today.")
     text = words(f); os.makedirs(OUT, exist_ok=True); draw(f, f"{OUT}/latest.png"); open(f"{OUT}/latest.txt", "w").write(text); print(text)
@@ -145,7 +148,7 @@ def post():
 
 def waiting(s, now): return [p for p in s["posts"] if not p.get("deleted") and (a := now - p["at"]) < 14 * DAY and (not p["seen"] or now - p["seen"][-1]["t"] > (2.5 * 3600 if a < 2 * DAY else 23 * 3600))]
 def due():
-    s = load(); yes = LIVE and (bool(waiting(s, time.time())) if sys.argv[2] == "watch" else not any(time.time() - p["at"] < .8 * DAY for p in s["posts"]))
+    s = load(); yes = LIVE and (bool(waiting(s, time.time())) if sys.argv[2] == "watch" else not full(s["posts"], time.time()))
     print("signin=" + ("yes" if yes else "no"))
 
 def watch():
