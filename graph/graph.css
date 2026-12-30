@@ -112,3 +112,10 @@ details.about { margin-top: 1.6rem; border-top: 1px solid var(--line); padding-t
 .bout { padding: .5rem .6rem; }
 .bout strong { display: block; font-size: .84rem; line-height: 1.32; font-weight: 550; }
 .bout small { color: var(--muted); font-size: .77rem; }
+
+.spot { display: inline-block; width: .7rem; height: .7rem; border-radius: 50%; flex: none; }
+.crumbs { display: flex; flex-wrap: wrap; gap: 0 1rem; }
+.back .spot { width: .55rem; height: .55rem; margin-right: .4rem; }
+.row.topic { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .7rem; font-size: .95rem; }
+.row.topic em { color: var(--muted); }
+.titled { display: flex; align-items: center; gap: .6rem; } .titled .spot { width: 1rem; height: 1rem; }

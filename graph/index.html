@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#090b10">
 <link rel="preload" href="geist.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/charts.css?v=1">
-<link rel="stylesheet" href="graph.css?v=5">
+<link rel="stylesheet" href="graph.css?v=6">
 </head>
 <body>
 <canvas id="gl" tabindex="0" aria-label="Map of people. Drag or use W A S D to move, scroll to zoom. The search box and side panel give the same information as text."></canvas>
@@ -27,7 +27,7 @@
 
 <div id="dock">
   <div class="tool" id="zoom" role="group" aria-label="Zoom"><button id="out" aria-label="Zoom out">−</button><button id="in" aria-label="Zoom in">+</button><button id="whole">Whole map</button><button id="six">Six degrees</button><button id="orbit" aria-pressed="true" hidden>Stop turning</button></div>
-  <div class="tool"><span id="paint-label">Colour by</span><div id="paint" class="switch" role="group" aria-labelledby="paint-label"><button data-v="0" aria-pressed="true">Show</button><button data-v="1" aria-pressed="false">Views</button></div><span id="scale" hidden><i></i><span>fewer than usual</span><span>more</span></span></div>
+  <div class="tool"><span id="paint-label">Colour by</span><div id="paint" class="switch" role="group" aria-labelledby="paint-label"><button data-v="0" aria-pressed="true">Topic</button><button data-v="1" aria-pressed="false">Views</button></div><span id="scale" hidden><i></i><span>fewer than usual</span><span>more</span></span></div>
   <div class="tool"><button id="play" aria-label="Play through the years">Play</button><input id="year" type="range" step="1" aria-label="Show links up to this year"><output id="year-out" for="year"></output></div>
   <label class="tool" id="detail-tool">Detail <input id="detail" type="range" min="0" max="1" step=".05" value=".5"></label>
 </div>
@@ -35,6 +35,6 @@
 <p id="keys"></p>
 <div id="tip" hidden></div>
 <noscript>This map needs JavaScript.</noscript>
-<script type="module" src="app.js?v=10"></script>
+<script type="module" src="app.js?v=11"></script>
 </body>
 </html>

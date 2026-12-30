@@ -11,32 +11,21 @@ function colour(light, a, b) {
   const rgb = [4.0767416621 * l - 3.3077115913 * m + .2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - .3413193965 * s, -.0041960863 * l - .7034186147 * m + 1.707614701 * s];
   return rgb.some(v => v < -.002 || v > 1.002) ? null : rgb.map(v => Math.round(255 * LINEAR(clamp(v, 0, 1))));
 }
-/** Every show gets a colour nobody else has. The palette is spread as far apart as it goes, and close neighbours get the least alike ones. */
-function paintShows(list) {
-  const all = [];
-  for (let light = .6; light < .9; light += .035) for (let chroma = .075; chroma < .27; chroma += .025) for (let hue = 0; hue < 360; hue += 6) {
-    const a = chroma * Math.cos(hue * Math.PI / 180), b = chroma * Math.sin(hue * Math.PI / 180), rgb = colour(light, a, b);
-    if (rgb) all.push({ at: [light * .8, a, b], rgb, far: 1e9 });
-  }
-  const apart = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]), picks = [];
-  for (let next = all.reduce((x, y) => Math.hypot(y.at[1], y.at[2]) > Math.hypot(x.at[1], x.at[2]) ? y : x); picks.length < list.length;) {
-    picks.push(next); next.far = -1;
-    for (const c of all) if (c.far >= 0) c.far = Math.min(c.far, apart(c.at, next.at));
-    next = all.reduce((x, y) => y.far > x.far ? y : x);
-  }
-  const done = [], left = new Set(picks), room = 1 + Math.max(...list.map(s => Math.hypot(...s.at.slice(0, 2)))) / 5;
-  for (const show of [...list].sort((a, b) => b.r - a.r)) {
-    const near = done.map(d => [d.tone, Math.hypot(d.at[0] - show.at[0], d.at[1] - show.at[1]) / room]).sort((a, b) => a[1] - b[1]).slice(0, 14);
-    let best = null, score = -1;
-    for (const c of left) {
-      const least = near.reduce((m, [tone, d]) => Math.min(m, apart(tone, c.at) * (.35 + d)), 1e9);
-      if (least > score) { score = least; best = c; }
+const fits = (light, chroma, hue) => { for (let c = chroma; ; c -= .01) { const rgb = colour(light, c * Math.cos(hue), c * Math.sin(hue)); if (rgb || c <= 0) return rgb ?? [128, 128, 128]; } };
+/** The colour of a place on the map. Every topic has a stretch of the colour wheel next to its neighbours' stretches, and colours run into each other in between.
+ *  So nobody's colour is picked: it comes from where their connections put them, and people close together look alike. */
+function painter(areas) {
+  const tinted = areas.filter(area => area.hue >= 0).map(area => ({ ...area, turn: area.hue * Math.PI / 180 }));
+  return (p, alone, id = 0) => {
+    const speck = ((id * 2654435761 >>> 0) % 1000 / 1000 - .5) * .07;      // a little of their own
+    if (alone || !tinted.length) return fits(.6 + speck, .018, 4.6);
+    let sum = 0, a = 0, b = 0, light = 0;
+    for (const { x, y, r, turn } of tinted) {
+      const dx = (p[0] - x) / r, dy = (p[1] - y) / r, d = dx * dx + dy * dy, w = 1 / (.03 + d * d * d), h = turn + .34 * clamp(dx, -1, 1);
+      sum += w; a += w * Math.cos(h); b += w * Math.sin(h); light += w * (.73 - .085 * clamp(dy, -1, 1));
     }
-    left.delete(best);
-    show.tone = best.at; show.rgb = best.rgb;
-    done.push(show);
-  }
-  return list;
+    return fits(light / sum + speck, .05 + .125 * Math.hypot(a, b) / sum, Math.atan2(b, a));
+  };
 }
 
 const SHARED = `#version 300 es
@@ -121,8 +110,12 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
   if (!gl) throw new Error("WebGL 2 is off");
   const pen = names.getContext("2d");
   const still = matchMedia("(prefers-reduced-motion: reduce)");
-  const shows = paintShows(meta.shows.map((show, i) => ({ ...show, i, letters: show.host.split(" ").map(word => word[0]).join("").slice(0, 2) })));
-  const api = { onPick: () => {}, shows };
+  const areas = (meta.areas ?? []).map((area, i) => ({ ...area, i })), paintAt = painter(areas), lone = areas.findIndex(area => area.hue < 0);
+  const shows = meta.shows.map((show, i) => ({ ...show, i, rgb: paintAt(show.at, show.area === lone, show.p) }));
+  for (const area of areas) area.rgb = area.hue < 0 ? [150, 156, 168] : paintAt([area.x, area.y], false);
+  const rings_ = new Set(shows.filter(show => show.fight).map(show => show.p));      // promotions aren't people: they hold their fighters together but aren't drawn
+  const hostOf = new Map(shows.map(show => [show.p, show])), tone = (p, home, id) => paintAt(p, shows[home].area === lone, id);
+  const api = { onPick: () => {}, shows, areas };
 
   // ---- programs and buffers
   let nodes, lines, shrink, widen, final, stars, rings, target = null, clock = 0, orbit = true, quad, strip, plain, tiles = new Map(), roads, glow = null;
@@ -164,8 +157,8 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
   }
   const NODE = [3, 1, 1, 1, 1], LINE = [3, 3, 1, 1, 1, 1, 1];
   const drop = made => { if (made) { gl.deleteVertexArray(made.vao); gl.deleteBuffer(made.buffer); } };
-  const showSize = show => 12 + 2.7 * Math.sqrt(Math.sqrt(show.people + 1));
-  const areas = [...meta.areas ?? []].sort((a, b) => b[4] - a[4]);
+  const showSize = show => 11 + 2.7 * Math.sqrt(Math.sqrt(show.people + 1));
+  const labels = [...areas].filter(area => area.name).sort((a, b) => (b.hue >= 0) - (a.hue >= 0) || b.n - a.n);
   const shade = new Map();
   let away = 0;                                              // how far out we are, 0 to 1, on a map with hundreds of shows: the small ones shrink to points and the big ones stand out
   const radius = (size, deep) => size * grow * (1 + away * (clamp(size / 36, .05, 1) ** 1.9 - 1)) * clamp(dist / deep, .3, 3.2);
@@ -174,7 +167,7 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
     const by = new Map(shows.map(show => [show.p, show])), count = new Map(), out = [], top = crowd < .6 ? 1 : 3;
     for (const [a, b, shared, together] of meta.roads.map(r => [r, (r[2] + 3 * r[3]) / (crowd < 1 ? Math.sqrt((by.get(r[0])?.guests + 9) * (by.get(r[1])?.guests + 9)) : 1)]).sort((x, y) => y[1] - x[1]).map(x => x[0])) {
       const x = by.get(a), y = by.get(b);
-      if (!x || !y || (count.get(a) ?? 0) >= top && (count.get(b) ?? 0) >= top) continue;
+      if (!x || !y || x.fight || y.fight || (count.get(a) ?? 0) >= top && (count.get(b) ?? 0) >= top) continue;
       count.set(a, (count.get(a) ?? 0) + 1); count.set(b, (count.get(b) ?? 0) + 1);
       out.push({ road: true, a: x, b: y, p: x.at, q: y.at, shared, together });
     }
@@ -203,7 +196,7 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
       const up = chance() * 2 - 1, turn = chance() * 6.283, far = meta.side * (1.7 + 1.6 * chance()), flat = Math.sqrt(1 - up * up), light = 90 + 150 * chance() ** 3;
       return [middle[0] + far * flat * Math.cos(turn), middle[1] + far * flat * Math.sin(turn), far * up, 2 + 4 * chance() ** 6, [light * .86, light * .92, light, 255], 0, 0];
     }), NODE);
-    rings = batch(shows.filter(s => s.p >= 0).flatMap((s, n) => [0, 1, 2].flatMap(ring => {      // three tilted circles, like a gyroscope
+    rings = batch(shows.filter(s => s.p >= 0 && !s.fight).flatMap((s, n) => [0, 1, 2].flatMap(ring => {      // three tilted circles, like a gyroscope
       const tilt = [.2, 1.25, 2.2][ring] + n, lean = [.35, 1.15, 1.35][ring], R = s.r * 1.1, around = 72;
       const at = i => { const t = i / around * 6.2832, x = Math.cos(t) * R, y = Math.sin(t) * R; return [s.at[0] + x * Math.cos(tilt) - y * Math.cos(lean) * Math.sin(tilt), s.at[1] + x * Math.sin(tilt) + y * Math.cos(lean) * Math.cos(tilt), s.at[2] + y * Math.sin(lean)]; };
       return Array.from({ length: around }, (_, i) => [...at(i), ...at(i + 1), 1.1, [...s.rgb, ring ? 34 : 80], [...s.rgb, 0], 0, 0]);
@@ -348,15 +341,16 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
   function make(name, raw) {
     const [kids, rows, heights] = raw, people = [], links = [];
     for (const [id, label, x, y, z, home, count, on, boost, born, ties] of rows) {
-      const host = shows.find(show => show.p === id);
+      if (rings_.has(id)) continue;
+      const host = hostOf.get(id);
       const person = { id, name: label, p: [x, y, z], home, count, on, boost, born, host, size: host ? showSize(host) : 2.6 + 1.5 * Math.log2(count) + 1.1 * Math.min(6, on - 1), width: 0 };
       people.push(person);
-      for (let i = 0; i < ties.length; i += 8) links.push({ a: person, id: ties[i], p: person.p, q: [ties[i + 1], ties[i + 2], ties[i + 3]], n: ties[i + 4], boost: ties[i + 5], home: ties[i + 6], born: ties[i + 7] });
+      for (let i = 0; i < ties.length; i += 8) if (!rings_.has(ties[i])) links.push({ a: person, id: ties[i], p: person.p, q: [ties[i + 1], ties[i + 2], ties[i + 3]], n: ties[i + 4], boost: ties[i + 5], home: ties[i + 6], born: ties[i + 7] });
     }
     return {
       name, kids, heights, people, links, used: stamp, alpha: 0,
-      nodes: batch(people.map(p => [...p.p, p.size, [...shows[p.home].rgb, 255], p.boost, p.born]), NODE),
-      lines: batch(links.map(l => [...l.p, ...l.q, .8 + .75 * Math.log2(l.n), [...shows[l.a.home].rgb, Math.min(170, 54 + 32 * Math.log2(l.n))], [...shows[l.home].rgb, 0], l.boost, l.born]), LINE),
+      nodes: batch(people.map(p => [...p.p, p.size, [...tone(p.p, p.home, p.id), 255], p.boost, p.born]), NODE),
+      lines: batch(links.map(l => [...l.p, ...l.q, .8 + .75 * Math.log2(l.n), [...tone(l.p, l.a.home, l.a.id), Math.min(170, 54 + 32 * Math.log2(l.n))], [...tone(l.q, l.home, l.id), 0], l.boost, l.born]), LINE),
     };
   }
   function want(name) {
@@ -416,7 +410,7 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     const far = smooth(.34, .75, cam.dist / fit()), quiet = chosen ? .1 : 1;
-    grow = 1 - .42 * far; away = crowd < .6 ? far : 0;
+    grow = (1 - .42 * far) * (W < 700 ? .72 : 1); away = crowd < .6 ? smooth(.03, .34, cam.dist / fit()) : 0;
     const use = kind => {
       gl.useProgram(kind.made);
       const at = kind.at;
@@ -435,14 +429,14 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
     let at = use(nodes);
     gl.disable(gl.DEPTH_TEST);
     gl.uniform1f(at.uSoft, 2);
-    discs = batch(shows.filter(s => s.p >= 0).map(s => { const deep = project(s.at)[2]; return deep < dist * .05 ? [0, 0, 0, 0, [0, 0, 0, 0], 0, 1e5] : [...s.at, s.r * 1.12 * lens / deep / clamp(dist / deep, .3, 3.2) / grow, [...s.rgb, 255], 0, 0]; }), NODE);
+    discs = batch(shows.filter(s => s.p >= 0 && !s.fight).map(s => { const deep = project(s.at)[2]; return deep < dist * .05 ? [0, 0, 0, 0, [0, 0, 0, 0], 0, 1e5] : [...s.at, s.r * 1.12 * lens / deep / clamp(dist / deep, .3, 3.2) / grow, [...s.rgb, 255], 0, 0]; }), NODE);
     gl.uniform1f(at.uPaint, 0); gl.uniform1f(at.uFar, 0);
     put(discs, at, chosen ? .4 : .55 + .45 * far);
     const halos = () => {
       const at = use(nodes);
       gl.uniform1f(at.uSoft, 1);
       gl.uniform1f(at.uGrow, 3.4);
-      for (const tile of shown) put(tile.nodes, at, tile.alpha * (chosen ? .12 : .8 - .35 * cam.deep));
+      for (const tile of shown) put(tile.nodes, at, tile.alpha * (chosen ? .12 : (.8 - .35 * cam.deep) * (1 - .35 * away)));
       if (glow) put(glow.nodes, at, .9 * clamp(260 / glow.links.length, .06, 1));
     };
 
@@ -452,7 +446,7 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
       if (cam.deep > .02) { gl.uniform1f(at.uPaint, 0); gl.uniform1f(at.uBend, 0); put(rings, at, cam.deep * (chosen ? .35 : 1)); gl.uniform1f(at.uBend, BEND); gl.uniform1f(at.uPaint, paint); }
       gl.uniform1f(at.uFlow, still.matches ? 0 : 1); put(roads, at, far * quiet * (1 - .55 * away) * (limit < meta.years[1] ? .35 : 1)); gl.uniform1f(at.uLong, 1);
       gl.uniform1f(at.uFlow, still.matches ? 0 : .3 * cam.deep);
-      for (const tile of shown) put(tile.lines, at, tile.alpha * quiet * (1 - (.72 + .22 * (crowd < 1)) * far) * (1 - .4 * cam.deep));
+      for (const tile of shown) put(tile.lines, at, tile.alpha * quiet * (1 - .72 * away * (1 - far)) * (1 - (.72 + .22 * (crowd < 1)) * far) * (1 - .4 * cam.deep));
       if (glow) { gl.disable(gl.DEPTH_TEST); gl.uniform1f(at.uFlow, still.matches ? 0 : glow.links.length > 60 ? .25 : 1); gl.uniform1f(at.uLong, glow.links.length > 40 ? .6 : 0); put(glow.lines, at, 1); }
     };
     const nodesAll = () => {
@@ -499,40 +493,48 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
     const list = [];
     for (const tile of shown) if (tile.alpha > .45) for (const person of tile.people) if (person.born <= limit) list.push([person, tile.alpha]);
     list.sort((a, b) => a[0].id - b[0].id);
+    const near = 1 - smooth(.4, .56, cam.dist / fit());      // from far out there are only topics; people's names come in as you get closer
     const special = glow ? glow.people.slice(0, 40) : [];
-    const pass = [...special.map(p => [p, 1, true]), ...list.map(([p, a]) => [p, chosen ? a * .3 : a, false])];
-    const most = W < 700 ? (away > .5 ? 22 : 34) : away > .5 ? 64 : 95, around = far > .4 && crowd < 1, dots = [];
+    const pass = [...special.map(p => [p, 1, true]), ...(near > .02 ? list.map(([p, a]) => [p, (chosen ? a * .3 : a) * near, false]) : [])].filter(([p]) => !p.host?.brand && !p.host?.fight);
+    const most = Math.round((W < 700 ? 20 : 42) + (W < 700 ? 14 : 48) * smooth(.3, .06, cam.dist / fit())), around = away > .3, dots = [];
     if (around) for (const show of shows) {                   // from far out a name never covers another show
       const [x, y, deep] = project(show.at), r = radius(showSize(show), deep) - 1;
-      if (show.p >= 0 && deep > dist * .05 && (!away || r > 4.5)) dots.push([x - r, y - r, x + r, y + r]);
+      if (show.p >= 0 && deep > dist * .05 && r > 4.5) dots.push([x - r, y - r, x + r, y + r]);
     }
     // Exact boxes, measured well past the edge of the screen, so moving the map moves the names and nothing else.
     // A name that's already up needs less room than a new one, so it doesn't flicker when things turn or zoom.
     const hits = (box, pad) => { for (const o of took) if (box[0] - pad < o[2] && box[2] + pad > o[0] && box[1] - pad < o[3] && box[3] + pad > o[1]) return true; return false; };
     const blocked = (box, pad) => { for (const o of dots) if (box[0] - pad < o[2] && box[2] + pad > o[0] && box[1] - pad < o[3] && box[3] + pad > o[1]) return true; return false; };
     let drawn = 0;
-    // the parts of the map, written over it from far out
-    if (away > .05) for (const [name, ax, ay, reach, count] of areas) {
-      const [x, y, deep] = project([ax, ay - (cam.deep > .5 ? 0 : reach), 0]), size = clamp(8 + 1.25 * Math.sqrt(count), 12, 21) * (W < 700 ? .72 : 1);
-      if (deep < dist * .05) continue;
+    const room = free();
+    // the topics, written over the map from far out
+    for (const area of labels) {
+      const { name, n, rgb } = area, [x, y, deep] = project([area.x, area.y, 0]), out_ = 1 - near, hot = over?.area === area.i;
+      if (deep < dist * .05 || out_ < .02) continue;
+      const size = clamp(10.5 + 1.05 * Math.sqrt(n), 13, 24) * (W < 700 ? .68 : 1);
       pen.font = `600 ${size}px Geist, system-ui, sans-serif`;
-      const w = pen.measureText(name).width, top = y - size * .9, box = [x - w / 2 - 4, top - size * .6, x + w / 2 + 4, top + size * .6];
-      const up = shade.get(name) ?? 0, slack = up > .5 ? -6 : 3, clear = !took.some(o => box[0] - slack < o[2] && box[2] + slack > o[0] && box[1] - slack < o[3] && box[3] + slack > o[1]);
+      pen.letterSpacing = "-.02em";
+      // a long name on two lines
+      const words = name.split(" "), cut = words.length > 2 ? words.slice(1).reduce((best, _, i) => { const long = Math.max(words.slice(0, i + 1).join(" ").length, words.slice(i + 1).join(" ").length); return long < best[0] ? [long, i + 1] : best; }, [99, 1])[1] : 9, rows = [words.slice(0, cut).join(" "), words.slice(cut).join(" ")].filter(Boolean);
+      const w = Math.max(...rows.map(row => pen.measureText(row).width)), h = size * 1.12 * rows.length, box = area.box = [x - w / 2 - 6, y - h / 2 - 2, x + w / 2 + 6, y + h / 2 + 2];
+      const up = shade.get(name) ?? 0, slack = up > .5 ? -6 : 2, clear = !took.some(o => box[0] - slack < o[2] && box[2] + slack > o[0] && box[1] - slack < o[3] && box[3] + slack > o[1]);
       const now = clamp(up + (clear ? step : -step), 0, 1);      // they fade, and one that's up needs less room to stay
       if (now !== up) dirty = true;
       shade.set(name, now);
-      if (clear) took.push(box);
+      if (clear) took.push(box); else area.box = null;
       if (!now) continue;
-      pen.globalAlpha = now * away * (chosen ? .15 : .92) * clamp(Math.max((x - w / 2 - 130) / 40, (top - 70) / 24), 0, 1);
-      pen.lineWidth = 5; pen.strokeStyle = "rgba(9, 11, 16, .85)"; pen.fillStyle = "#f3d9a4";
-      pen.strokeText(name, x - w / 2, top); pen.fillText(name, x - w / 2, top);
+      pen.globalAlpha = now * out_ * (chosen ? .25 : 1) * clamp(Math.max((x - w / 2 - 130) / 40, (y - h / 2 - 60) / 24), 0, 1);
+      pen.textAlign = "center";
+      pen.lineWidth = 6; pen.strokeStyle = "rgba(9, 11, 16, .78)"; pen.fillStyle = hot ? "#fff" : `rgb(${rgb.map(v => Math.round(v + (255 - v) * .62))})`;
+      rows.forEach((row, i) => { const top = y + (i - (rows.length - 1) / 2) * size * 1.12; pen.strokeText(row, x, top); pen.fillText(row, x, top); });
+      pen.textAlign = "left"; pen.letterSpacing = "0px";
     }
     for (const [person, alpha, strong] of pass) {
       if (seen.has(person.id)) continue;
       const [x, y, deep] = project(person.p);
       if (deep < dist * .05 || x < -260 || x > W + 260 || y < -90 || y > H + 90) continue;
-      const inside = x > -40 && x < W + 40 && y > 0 && y < H + 10, was = named.get(person.id);
-      if (inside && drawn >= most * (was?.on ? 1.3 : 1)) continue;
+      const inside = x > -40 && x < mid.x + room.w / 2 && y > 0 && y < mid.y + room.h / 2 + 30, was = named.get(person.id);
+      if (inside && drawn >= most * (was?.on ? 2 : 1)) continue;
       const host = person.host, size = host ? 13 + Math.min(6, Math.sqrt(host.people) * .24) - 2 * (away > .5) : strong ? 13 : 12, r = radius(person.size, deep);
       const font = `${host || strong ? 600 : 450} ${size}px Geist, system-ui, sans-serif`;
       if (!person.width) { pen.font = font; person.width = pen.measureText(person.name).width; }
@@ -541,7 +543,7 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
       if (!was?.on && now - (named.rest.get(person.id) ?? -1e9) < 900) continue;                                        // one that just made way waits before coming back
       const box = k => [x + spots[k][0] - 2, y + spots[k][1] - size * .58, x + spots[k][0] + w + 2, y + spots[k][1] + size * .58];
       let spot = order.find(k => k < spots.length && !hits(box(k), pad) && !blocked(box(k), pad));
-      if (spot === undefined) { if (host && person.id < 5 && around && !away) spot = 0; else continue; }          // the few biggest are always named
+      if (spot === undefined) { if (host && person.id < 5 && around && away < .3) spot = 0; else continue; }          // the few biggest are always named
       took.push(box(spot));
       seen.add(person.id);
       if (inside) drawn++;
@@ -560,7 +562,7 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
       const { person, size } = name, [x, y, deep] = project(person.p), r = radius(person.size, deep), w = person.width;
       if (deep < dist * .05 || x < -260 || x > W + 260 || y < -40 || y > H + 40) { if (!name.on) named.delete(id); continue; }
       const [dx, dy] = !person.host ? [r + 4, 0] : [[-w / 2, r + size * .85], [r + 5, 0], [-w - r - 5, 0], [-w / 2, -r - size * .8]][name.spot], left = x + dx, top = y + dy;
-      const title = clamp(Math.max((left - 130) / 40, (top - 70) / 24), 0, 1);               // the page's own title stays readable
+      const title = clamp(Math.max((left - 130) / 40, (top - 70) / 24), 0, 1) * clamp(Math.max((left - 250) / 40, (H - 120 - top) / 24), 0, 1);               // the page's own title and small print stay readable
       const alpha = name.alpha * name.fade * title * (cam.deep > .5 ? clamp(1.5 - deep / dist * .42, .12, 1) : 1);
       if (alpha < .02) continue;
       pen.globalAlpha = alpha;
@@ -568,16 +570,6 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
       pen.fillStyle = person.host || name.strong ? "#ffffff" : "#c9cfda";
       pen.strokeText(person.name, left, top);
       pen.fillText(person.name, left, top);
-    }
-    // initials on the shows
-    pen.textAlign = "center";
-    pen.fillStyle = "#0b0d13";
-    for (const show of shows) {
-      const [x, y, deep] = project(show.at), size = radius(showSize(show), deep);
-      if (show.p < 0 || size < 9 || deep < dist * .05 || x < -30 || x > W + 30 || y < -30 || y > H + 30) continue;
-      pen.globalAlpha = chosen && !glow.people.some(p => p.id === show.p) ? .25 : 1;
-      pen.font = `700 ${size * .82}px Geist, system-ui, sans-serif`;
-      pen.fillText(show.letters, x, y + size * .04);
     }
     pen.textAlign = "left";
     pen.globalAlpha = 1;
@@ -593,7 +585,7 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
       const d = Math.hypot(x - sx, y - sy) - radius(person.size, deep);
       if (d < score - (d < 0 ? 0 : .01) && (d >= 0 || !best || deep < best.deep || score >= 0)) { score = Math.max(d, -1); best = { person, p: person.p, deep }; }
     };
-    if (glow) glow.people.forEach(test);
+    if (glow) for (const p of glow.people) if (!rings_.has(p.id)) test(p);
     if (!best && !lit) for (const tile of shown) if (tile.alpha > .3) tile.people.forEach(test);
     return best;
   }
@@ -622,7 +614,25 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
   const times = n => n === 1 ? "Together once" : "Together " + n.toLocaleString("en-CA") + " times";
   const boostText = b => !b ? "" : b >= 1.1 ? b.toFixed(1) + "× the usual views" : b <= .9 ? Math.round(100 - 100 * b) + "% fewer views than usual" : "about the usual views";
   let over = null;
+  /** From far out the thing to click is a topic, not a dot three pixels wide. */
+  function topicAt(sx, sy) {
+    if (cam.dist / fit() < .48) return null;
+    const on = labels.find(({ box }) => box && sx > box[0] && sx < box[2] && sy > box[1] && sy < box[3]);
+    if (on) return on;
+    let best = null, score = 1.12;
+    for (const area of labels) { const [x, y, deep] = project([area.x, area.y, 0]), d = Math.hypot(x - sx, y - sy) / Math.max(24, area.r * lens / deep); if (d < score) { score = d; best = area; } }
+    return best;
+  }
   function hover(sx, sy) {
+    const was = over?.area, area = glow && nearest(sx, sy, 9, true) ? null : topicAt(sx, sy);
+    if (area) {
+      over = { area: area.i };
+      if (was !== area.i) touch();
+      canvas.classList.add("hit");
+      tip.hidden = true;
+      return;
+    }
+    if (was !== undefined) touch();
     // whoever is lit up comes first, then their lines, then everyone else
     let dot = glow && nearest(sx, sy, 9, true), link = dot || !glow ? null : nearLine(sx, sy, 5);
     if (!dot && !link) { dot = nearest(sx, sy); link = dot ? null : nearLine(sx, sy); }
@@ -630,7 +640,7 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
     canvas.classList.toggle("hit", !!over);
     if (!over) { tip.hidden = true; return; }
     const title = document.createElement("b"), rest = [];
-    if (dot) { const p = dot.person; title.textContent = p.name; rest.push(p.host ? p.host.fight ? `${p.host.guests.toLocaleString("en-CA")} fighters` : `${p.host.name}, ${p.host.guests.toLocaleString("en-CA")} guests` : `${p.count === 1 ? "Once" : p.count + " times"} on ${p.on === 1 ? shows[p.home].name : p.on + " shows"}`, boostText(p.boost)); }
+    if (dot) { const p = dot.person; title.textContent = p.name; rest.push(p.host ? `${p.host.name}, ${p.host.guests.toLocaleString("en-CA")} guests` : `${p.count === 1 ? "Once" : p.count + " times"} on ${p.on === 1 ? shows[p.home].name : p.on + " shows"}`, boostText(p.boost)); }
     else if (link.road) { title.textContent = link.a.host + " and " + link.b.host; rest.push(`${link.shared} guests in common`, link.together ? times(link.together) : ""); }
     else { title.textContent = link.a.name + " and " + (link.name ?? known(link.id) ?? "someone off screen"); rest.push(times(link.n), boostText(link.boost)); }
     tip.replaceChildren(title, ...rest.filter(Boolean).flatMap((text, i) => i ? [document.createElement("br"), text] : [text]));
@@ -726,7 +736,7 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
   aim();
 
   // ---- what the panel and buttons call
-  const reach = r => r * 2.3 * flatLens / Math.min(free().w, free().h);
+  const reach = r => r * 2.2 * flatLens / Math.min(free().w, free().h);
   Object.assign(api, {
     cam, lit: () => glow, redraw: draw, project: p => { aim(); return [...project(p)]; }, tiles: () => shown,
     room() { mark(); wake(); },
@@ -742,6 +752,10 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
       fly({ dist }, 1800);
       wake();
     },
+    /** Flies to one topic. */
+    topic(i) { const area = areas[i]; if (cam.deep > .5) cam.z = 0; fly({ x: area.x, y: area.y, z: 0, dist: clamp(reach(area.r), range()[0], fit() * .38) }, 1200); wake(); },
+    /** The opening shot: everything, drifting in a little. */
+    start() { Object.assign(cam, { x: meta.left + meta.side / 2, y: meta.top + meta.side / 2, z: 0, dist: fit() * (still.matches ? 1 : 1.22) }); fly({ dist: fit() }, 1500); wake(); },
     orbit(on) { orbit = on; mark(); wake(); },
     zoom(by) { flight = null; fly({ dist: clamp(cam.dist * by, ...range()) }, 280); wake(); },
     home() { fly({ x: meta.left + meta.side / 2, y: meta.top + meta.side / 2, z: 0, dist: fit() * (is3 ? 1.22 : 1) }); wake(); },
@@ -749,18 +763,19 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
     light(people, links, frameIt) {
       if (glow) { drop(glow.nodes); drop(glow.lines); }
       chosen = [people, links];
+      links = links.filter(([a, b]) => !rings_.has(people[a][0]) && !rings_.has(people[b][0]));
       const made = people.map(([id, name, p, home, count]) => { const host = shows.find(show => show.p === id); return { id, name, p, home, count, host, on: 1, boost: 0, born: 0, width: 0, size: host ? showSize(host) : 4 + 1.5 * Math.log2(count || 1) }; });
       const ties = links.map(([a, b, n, boost]) => ({ a: made[a], id: made[b].id, name: made[b].name, p: made[a].p, q: made[b].p, n, boost, home: made[b].home, born: 0 }));
       made[0].size += 3;
       const thin = clamp(Math.sqrt(260 / ties.length), .3, 1);      // thousands of lines from one circle would be a solid blob
-      glow = { people: made, links: ties, nodes: batch(made.map(m => [...m.p, m.size, [...shows[m.home].rgb, 255], m.boost, 0]), NODE), lines: batch(ties.map(l => [...l.p, ...l.q, (1.3 + Math.log2(l.n)) * thin, [...shows[l.a.home].rgb, 175 * thin ** 1.6], [...shows[l.home].rgb, 0], l.boost, 0]), LINE) };
+      glow = { people: made, links: ties, nodes: batch(made.map(m => [...m.p, rings_.has(m.id) ? 0 : m.size, [...tone(m.p, m.home, m.id), 255], m.boost, 0]), NODE), lines: batch(ties.map(l => [...l.p, ...l.q, (1.3 + Math.log2(l.n)) * thin, [...tone(l.p, l.a.home, l.a.id), 175 * thin ** 1.6], [...tone(l.q, l.home, l.id), 0], l.boost, 0]), LINE) };
       if (frameIt) {
         const box = made.slice(0, frameIt === "pair" ? 2 : 40), xs = box.map(m => m.p[0]), ys = box.map(m => m.p[1]);
         let r, x, y, z = made[0].p[2];
         if (frameIt === "path") { x = (Math.min(...xs) + Math.max(...xs)) / 2; y = (Math.min(...ys) + Math.max(...ys)) / 2; z = made.reduce((sum, m) => sum + m.p[2], 0) / made.length; r = Math.max(30, (Math.max(...xs) - Math.min(...xs)) * .55, (Math.max(...ys) - Math.min(...ys)) * .55); }
         else if (made[0].host && frameIt !== "pair") { x = made[0].p[0]; y = made[0].p[1]; r = made[0].host.r; }
         else if (frameIt === "pair") { x = (Math.min(...xs) + Math.max(...xs)) / 2; y = (Math.min(...ys) + Math.max(...ys)) / 2; z = (box[0].p[2] + box[1].p[2]) / 2; r = Math.max(22, Math.hypot(xs[1] - xs[0], ys[1] - ys[0]) * .6); }
-        else { x = made[0].p[0]; y = made[0].p[1]; r = clamp(Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) * .5, 26, 170); }
+        else { x = made[0].p[0]; y = made[0].p[1]; r = clamp(Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) * .5, 26, 420); }
         fly({ x, y, z, dist: clamp(reach(r), ...range()) });
       }
       mark(); wake();

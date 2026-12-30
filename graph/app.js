@@ -1,7 +1,7 @@
 // Colloquy. The map is cut into squares, and each depth splits a square in four. Only the squares
 // on screen and big enough to read are fetched, drawn and kept, so the size of the whole graph doesn't matter.
-import { view } from "./view.js?v=9";
-import { panels } from "./panel.js?v=5";
+import { view } from "./view.js?v=10";
+import { panels } from "./panel.js?v=6";
 
 const $ = id => document.getElementById(id);
 const DATA = new URLSearchParams(location.search).get("data") === "test" ? "test/" : "data/";
@@ -47,6 +47,7 @@ async function start() {
   map.onPick = hit => {
     unfold();
     if (!hit) panel.home();
+    else if (hit.area !== undefined) panel.topic(hit.area, true);
     else if (hit.pair) panel.pair(...hit.pair, "seek");
     else panel.person(hit.person);
   };
@@ -91,7 +92,7 @@ async function start() {
   $("year-out").textContent = last;
   $("orbit").onclick = () => { const on = $("orbit").getAttribute("aria-pressed") !== "true"; $("orbit").setAttribute("aria-pressed", on); $("orbit").textContent = on ? "Stop turning" : "Turn slowly"; map.orbit(on); };
   $("six").onclick = () => { unfold(); panel.six(); };
-  $("whole").onclick = () => map.home();
+  $("whole").onclick = () => { panel.home(); map.home(); };
   $("in").onclick = () => map.zoom(.6);
   $("out").onclick = () => map.zoom(1.6);
   $("detail").oninput = event => map.detail(+event.target.value);
@@ -136,10 +137,12 @@ async function start() {
   const asked = new URLSearchParams(location.search), exact = async name => (await find(name)).find(row => key(row[1]) === key(name));
   const who = asked.get("who") && await exact(asked.get("who")), other = asked.get("with") && await exact(asked.get("with")), end = asked.get("to") && await exact(asked.get("to"));
   document.fonts.load("600 14px Geist").then(() => map.room());
-  map.open("Joe Rogan");
+  const topic = map.areas.findIndex(area => area.name === asked.get("topic"));
+  map.start();
   if (who && end) panel.six(who[0], end[0]);
   else if (who && other) panel.pair(who[0], other[0], true);
   else if (who) panel.person(who[0], true);
+  else if (topic >= 0) panel.topic(topic, true);
   else panel.home();
   window.graph = map;                                  // for tests
 }
