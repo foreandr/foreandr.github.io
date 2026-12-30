@@ -24,6 +24,9 @@ def num(v, u=""):
         if a >= n: return f"{neg}{a / n:.3g}{w}"
     t = f"{a:,.0f}" if a >= 100 or a == round(a) else f"{a:.1f}" if a >= 10 else f"{a:.2g}" if a < 1 else f"{a:.1f}"
     return neg + t + (f" {u}" if u else "")
+def slug(t, n=48):
+    """A lasting id from a name: list positions move when data is rebuilt, names do not."""
+    import re, unicodedata; return re.sub(r"[^a-z0-9]+", "-", unicodedata.normalize("NFKD", str(t)).encode("ascii", "ignore").decode().lower()).strip("-")[:n] or "x" + format(__import__("zlib").crc32(str(t).encode()), "x")
 def ordinal(n): return f"{n}{'th' if 10 < n % 100 < 14 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
 def sig(v, n=4): return None if v is None or not math.isfinite(v) else (int(x) if (x := float(f"{v:.{n}g}")) == int(x) and abs(x) < 1e15 else x)
 def med(a): return float(np.median(np.asarray(a, float)))
