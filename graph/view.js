@@ -160,6 +160,7 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
   const showSize = show => 11 + 2.7 * Math.sqrt(Math.sqrt(show.people + 1));
   const labels = [...areas].filter(area => area.name).sort((a, b) => (b.hue >= 0) - (a.hue >= 0) || b.n - a.n);
   const shade = new Map();
+  const vast = Math.max(1, meta.w / 72000);                  // a bigger map is seen from closer in, relative to its size
   let away = 0;                                              // how far out we are, 0 to 1, on a map with hundreds of shows: the small ones shrink to points and the big ones stand out
   const radius = (size, deep) => size * grow * (1 + away * (clamp(size / 36, .05, 1) ** 1.9 - 1)) * clamp(dist / deep, .3, 3.2);
   const crowd = clamp(Math.sqrt(34 / shows.length), .42, 1);      // 1 with a few dozen shows, less with hundreds: smaller dots and fewer lines from far out
@@ -279,7 +280,7 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
     const folded = document.body.classList.contains("folded"), phone = innerWidth <= 860;
     if (phone) return folded ? { x: 0, y: -14, w: W, h: H - 70 } : { x: 0, y: -H * .23, w: W, h: H * .54 };
     const left = folded ? 0 : 392, desk = document.body.classList.contains("desk-on") && innerWidth > 1180 ? 392 : 0;
-    return { x: (left - desk) / 2, y: -14, w: W - left - desk, h: H - 70 };
+    return { x: (left - desk) / 2, y: desk ? -40 : -14, w: W - left - desk, h: H - (desk ? 124 : 70) };
   };
   const out = [0, 0, 0];
   function project(p) {
@@ -412,7 +413,7 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     const far = smooth(.34, .75, cam.dist / fit()), quiet = chosen ? .1 : 1;
-    grow = (1 - .42 * far) * (W < 700 ? .72 : 1); away = crowd < .6 ? smooth(.03, .34, cam.dist / fit()) : 0;
+    grow = (1 - .42 * far) * (W < 700 ? .72 : 1); away = crowd < .6 ? smooth(.03, .34, cam.dist / fit() * vast) : 0;
     const use = kind => {
       gl.useProgram(kind.made);
       const at = kind.at;
@@ -498,7 +499,7 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
     const near = 1 - smooth(.4, .56, cam.dist / fit());      // from far out there are only topics; people's names come in as you get closer
     const special = glow ? glow.people.slice(0, 40) : [];
     const pass = [...special.map(p => [p, 1, true]), ...(near > .02 ? list.map(([p, a]) => [p, (chosen ? a * .3 : a) * near, false]) : [])].filter(([p]) => !p.host?.brand && !p.host?.fight);
-    const most = Math.round((W < 700 ? 20 : 42) + (W < 700 ? 14 : 48) * smooth(.3, .06, cam.dist / fit())), around = away > .3, dots = [];
+    const most = Math.round((W < 700 ? 20 : 42) + (W < 700 ? 14 : 48) * smooth(.3, .06, cam.dist / fit() * vast)), around = away > .3, dots = [];
     if (around) for (const show of shows) {                   // from far out a name never covers another show
       const [x, y, deep] = project(show.at), r = radius(showSize(show), deep) - 1;
       if (show.p >= 0 && deep > dist * .05 && r > 4.5) dots.push([x - r, y - r, x + r, y + r]);
@@ -738,10 +739,12 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
   aim();
 
   // ---- what the panel and buttons call
+  let whole = false;                                        // showing everything: keep it that way when a panel opens or closes
+  for (const kind of ["pointerdown", "wheel"]) canvas.addEventListener(kind, () => { whole = false; }, { passive: true });
   const reach = r => r * 2.2 * flatLens / Math.min(free().w, free().h);
   Object.assign(api, {
     cam, lit: () => glow, redraw: draw, project: p => { aim(); return [...project(p)]; }, tiles: () => shown,
-    room() { mark(); wake(); },
+    room() { if (whole && !chosen) api.home(); mark(); wake(); },
     sees(p) { aim(); const [x, y] = project(p), room = free(); return Math.abs(x - mid.x) < room.w / 2 - 20 && Math.abs(y - mid.y) < room.h / 2 - 40; },
     deep(on) { is3 = on; aim(); if (on) cam.z = nearest(mid.x, mid.y, 260)?.p[2] ?? 0; const wide = cam.dist > fit() * .7; if (on && wide) cam.z = 0; fly(on ? { deep: 1, ...(wide ? { x: meta.left + meta.side / 2, y: meta.top + meta.side / 2, z: 0, dist: fit() * 1.22 } : {}), pitch: .8, yaw: cam.yaw || .35 } : { deep: 0, pitch: 0, yaw: 0 }, 1100); wake(); },
     paint(which) { paint = which; mark(); wake(); },
@@ -755,12 +758,12 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
       wake();
     },
     /** Flies to one topic. */
-    topic(i) { const area = areas[i]; if (cam.deep > .5) cam.z = 0; fly({ x: area.x, y: area.y, z: 0, dist: clamp(reach(area.r), range()[0], fit() * .38) }, 1200); wake(); },
+    topic(i) { whole = false; const area = areas[i]; if (cam.deep > .5) cam.z = 0; fly({ x: area.x, y: area.y, z: 0, dist: clamp(reach(area.r), range()[0], fit() * .38) }, 1200); wake(); },
     /** The opening shot: everything, drifting in a little. */
-    start() { Object.assign(cam, { x: meta.left + meta.side / 2, y: meta.top + meta.side / 2, z: 0, dist: fit() * (still.matches ? 1 : 1.22) }); fly({ dist: fit() }, 1500); wake(); },
+    start() { whole = true; Object.assign(cam, { x: meta.left + meta.side / 2, y: meta.top + meta.side / 2, z: 0, dist: fit() * (still.matches ? 1 : 1.22) }); fly({ dist: fit() }, 1500); wake(); },
     orbit(on) { orbit = on; mark(); wake(); },
-    zoom(by) { flight = null; fly({ dist: clamp(cam.dist * by, ...range()) }, 280); wake(); },
-    home() { fly({ x: meta.left + meta.side / 2, y: meta.top + meta.side / 2, z: 0, dist: fit() * (is3 ? 1.22 : 1) }); wake(); },
+    zoom(by) { whole = false; flight = null; fly({ dist: clamp(cam.dist * by, ...range()) }, 280); wake(); },
+    home() { whole = true; fly({ x: meta.left + meta.side / 2, y: meta.top + meta.side / 2, z: 0, dist: fit() * (is3 ? 1.22 : 1) }); wake(); },
     /** Lights up a person or a pair. people: [id, name, p, home, count]; links: [index a, index b, n, boost] */
     light(people, links, frameIt) {
       if (glow) { drop(glow.nodes); drop(glow.lines); }
@@ -772,6 +775,7 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
       const thin = clamp(Math.sqrt(260 / ties.length), .3, 1);      // thousands of lines from one circle would be a solid blob
       glow = { people: made, links: ties, nodes: batch(made.map(m => [...m.p, rings_.has(m.id) ? 0 : m.size, [...tone(m.p, m.home, m.id), 255], m.boost, 0]), NODE), lines: batch(ties.map(l => [...l.p, ...l.q, (1.3 + Math.log2(l.n)) * thin, [...tone(l.p, l.a.home, l.a.id), 175 * thin ** 1.6], [...tone(l.q, l.home, l.id), 0], l.boost, 0]), LINE) };
       if (frameIt) {
+        whole = false;
         const box = made.slice(0, frameIt === "pair" ? 2 : 40), xs = box.map(m => m.p[0]), ys = box.map(m => m.p[1]);
         let r, x, y, z = made[0].p[2];
         if (frameIt === "path") { x = (Math.min(...xs) + Math.max(...xs)) / 2; y = (Math.min(...ys) + Math.max(...ys)) / 2; z = made.reduce((sum, m) => sum + m.p[2], 0) / made.length; r = Math.max(30, (Math.max(...xs) - Math.min(...xs)) * .55, (Math.max(...ys) - Math.min(...ys)) * .55); }

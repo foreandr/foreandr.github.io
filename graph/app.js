@@ -1,7 +1,7 @@
 // Colloquy. The map is cut into squares, and each depth splits a square in four. Only the squares
 // on screen and big enough to read are fetched, drawn and kept, so the size of the whole graph doesn't matter.
-import { view } from "./view.js?v=11";
-import { panels } from "./panel.js?v=6";
+import { view } from "./view.js?v=12";
+import { panels } from "./panel.js?v=7";
 
 const $ = id => document.getElementById(id);
 const DATA = new URLSearchParams(location.search).get("data") === "test" ? "test/" : "data/";
@@ -137,7 +137,7 @@ async function start() {
   const asked = new URLSearchParams(location.search), exact = async name => (await find(name)).find(row => key(row[1]) === key(name));
   const who = asked.get("who") && await exact(asked.get("who")), other = asked.get("with") && await exact(asked.get("with")), end = asked.get("to") && await exact(asked.get("to"));
   document.fonts.load("600 14px Geist").then(() => map.room());
-  const topic = map.areas.findIndex(area => area.name === asked.get("topic"));
+  const topic = asked.has("topic") ? map.areas.findIndex(area => area.name === asked.get("topic")) : -1;
   map.start();
   if (who && end) panel.six(who[0], end[0]);
   else if (who && other) panel.pair(who[0], other[0], true);
