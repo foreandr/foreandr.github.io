@@ -3,14 +3,14 @@ import collections, json, math, sys
 from pathlib import Path
 import numpy as np
 sys.path.insert(0, str(Path(__file__).parent)); from desk import *
-OUT = Path(sys.argv[1]); D = Desk("colloquy"); G = Path(__file__).resolve().parent.parent / "graph/data"; meta = json.loads((G / "meta.json").read_text()); SHOW = {s["p"]: s for s in meta["shows"]}; SRC = "Colloquy, public YouTube pages"
+OUT = Path(sys.argv[1]); D = Desk("colloquy"); G = Path(__file__).resolve().parent.parent / "graph/data"; meta = json.loads((G / "meta.json").read_text()); SHOW = dict(enumerate(meta["shows"])); SRC = "Colloquy, public YouTube pages"
 N, vids, app = {}, {}, collections.defaultdict(list)
 for f in G.glob("p/*.json"):
     for k, v in json.loads(f.read_text()).items():
         if not isinstance(v, dict): continue
         N[int(k)] = (v["n"], v["h"])
         for x in v["v"]: app[int(k)].append(x); vids.setdefault(x[0], (x[1], x[2], x[3], x[4], x[5], x[6]))
-year = lambda d: 1970 + d / 365.2425; fight = {s["p"] for s in meta["shows"] if s.get("area") is not None and meta["areas"][s["area"]]["name"] == "Fighting"}; talk = {k: v for k, v in vids.items() if v[5] in SHOW and v[5] not in fight and v[2] and v[1]}; y1 = max(int(year(v[2])) for v in talk.values()); name = lambda i: N[i][0] if i in N else "someone"; show = lambda i: SHOW[i]["name"] if i in SHOW else "?"; who = lambda *i: {"who": [name(j) for j in i]}
+year = lambda d: 1970 + d / 365.2425; fight = {k for k, s in SHOW.items() if s.get("area") is not None and meta["areas"][s["area"]]["name"] == "Fighting"}; talk = {k: v for k, v in vids.items() if v[5] in SHOW and v[5] not in fight and v[2] and v[1]}; y1 = max(int(year(v[2])) for v in talk.values()); name = lambda i: N[i][0] if i in N else "someone"; show = lambda i: SHOW[i]["name"] if i in SHOW else "?"; who = lambda *i: {"who": [name(j) for j in i]}
 print(len(N), "people", len(vids), "videos", len(talk), "podcast episodes, newest year", y1); D.tested("people compared", len(N)); D.tested("videos compared", len(vids)); NOTE = "Finds people from titles and descriptions, so some guests are missed."
 YS = list(range(y1 - 9, y1 + 1)); hosts = {s["p"] for s in meta["shows"]}
 # who is suddenly everywhere, who has gone quiet
@@ -32,7 +32,7 @@ if tr:
 # guests who lift a show
 gu = []
 for i, l in app.items():
-    r = [x[5] for x in l if x[5] and x[6] not in fight and x[6] != i]; s = {x[6] for x in l if x[5] and x[6] not in fight and x[6] != i}
+    r = [x[5] for x in l if x[5] and x[6] not in fight and SHOW.get(x[6], {}).get("p") != i]; s = {x[6] for x in l if x[5] and x[6] not in fight and SHOW.get(x[6], {}).get("p") != i}
     if i not in hosts and len(s) >= 5: gu.append((i, float(np.exp(np.mean(np.log(np.maximum(r, .01))))), len(s), sum(1 for q in r if q > 1) / len(r), len(r)))
 if len(gu) > 30:
     base = med([g[1] for g in gu]); D.tested("guests against each show's usual audience", len(gu)); samp = sorted(gu, key=lambda g: -g[4])[:260]
@@ -66,5 +66,5 @@ if len(mv) > 20:
     for j in list(np.argsort(-z)[:4]) + list(np.argsort(z)[:3]):
         s_, r, a, b, h = mv[j]
         if abs(z[j]) < 1.8: continue
-        D.add(f"show:{s_}", "better" if r > 1 else "worse", show(s_), f"{show(s_)} {'is drawing ' + format(r, '.1f') + ' times' if r > 1 else 'is down to ' + format(r * 100, '.0f') + '% of'} the views it used to", f"{num(a)} for the middle episode in {y1}, against {num(b)} in the two years before. The usual show sits at {usual * 100:.0f}%.", {"k": "line", "x0": YS[0], "u": "", "s": [{"n": show(s_), "v": [h.get(y) for y in YS], "hi": 1}]}, smooth(abs(z[j]), 2.6) * .85, f"Compared with {len(mv)} shows.", "New episodes have had less time to collect views, so rises are more solid than falls.", SRC, "show" + ("up" if r > 1 else "down"), go={"show": s_})
+        D.add(f"show:{s_}", "better" if r > 1 else "worse", show(s_), f"{show(s_)} {'is drawing ' + format(r, '.1f') + ' times' if r > 1 else 'is down to ' + format(r * 100, '.0f') + '% of'} the views it used to", f"{num(a)} for the middle episode in {y1}, against {num(b)} in the two years before. The usual show sits at {usual * 100:.0f}%.", {"k": "line", "x0": YS[0], "u": "", "s": [{"n": show(s_), "v": [h.get(y) for y in YS], "hi": 1}]}, smooth(abs(z[j]), 2.6) * .85, f"Compared with {len(mv)} shows.", "New episodes have had less time to collect views, so rises are more solid than falls.", SRC, "show" + ("up" if r > 1 else "down"), go={"show": SHOW[s_]["p"]})
 D.stamp(old("colloquy")); f = D.ranked(limit=60); dump(OUT / "colloquy.json", D.file(f)); print(len(f), "findings"); [print(x["s"], x["k"], x["h"]) for x in f[:30]]

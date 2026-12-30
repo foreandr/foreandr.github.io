@@ -29,14 +29,14 @@ jobs:
       - name: Build
         run: |
           git clone -q --depth 1 -b desk-data "https://github.com/$GITHUB_REPOSITORY" before
-          mkdir desk && cp before/*.json desk/ && find before -mindepth 1 -maxdepth 1 -type d ! -name .git -exec cp -r {} desk/ \;
-          python -W ignore collector/science.py raw out desk
+          mkdir -p found && cp before/*.json found/ && cp -r before/c found/
+          python -W ignore collector/science.py raw out found
           mkdir -p out/raw && cp raw/works.json.gz raw/totals.json raw/real.json out/raw/
       - name: Publish
         run: |
-          test -s out/meta.json && test -s out/r.bin && test -s desk/erratum.json && test -s desk/sentience.json
+          test -s out/meta.json && test -s out/r.bin && test -s found/erratum.json && test -s found/sentience.json
           push() { cd "$1"; git init -q -b "$2"; git config user.name 'github-actions[bot]'; git config user.email '41898282+github-actions[bot]@users.noreply.github.com'; git add -A; git commit -qm "$3"; git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)" push -qf "https://github.com/$GITHUB_REPOSITORY" "$2"; cd ..; }
           push out science-data 'Erratum'
-          push desk desk-data 'News desk'
+          push found desk-data 'News desk'
         env:
           TOKEN: ${{ github.token }}
