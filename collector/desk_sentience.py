@@ -56,11 +56,20 @@ def why():
         except Exception as e: print("why", k, repr(e)[:80]); continue
         if not a or not tot or a[0][0] < 10 or a[0][0] / tot < .3: continue
         what = a[0][1]; o = dict((y, x) for x, y in ask(k, h + " AND LOCATION_TYPE='" + what.replace("'", "''") + "'", "OCC_YEAR")); hist = [o.get(str(y), 0) for y in YS]; spot = ask(k, h + " AND OCC_YEAR='2025' AND LOCATION_TYPE='" + what.replace("'", "''") + "'", "LONG_WGS84"); one = spot[0][0] / a[0][0]; pl = PLACE.get(what, re.sub(r"\s*\(.*", "", what).lower()); n += 1
-        f["why"] = f"{a[0][0]:,} of the {tot:,} reports were at {pl}" + (f", {'all' if one > .99 else f'{spot[0][0]:,}'} of them mapped to one spot" if one > .8 and a[0][0] > 20 else "") + f". That was {hist[-6]:,} in 2020."
+        f["why"] = f"{a[0][0]:,} of the {tot:,} reports were at {pl}" + (f", {'all' if one > .99 else f'{spot[0][0]:,}'} of them mapped to one spot" if one > .8 and a[0][0] > 20 else "") + f". The most in any year before 2023 was {max(hist[:-3]):,}."
         if a[0][0] / tot > .6 and one > .8: f["s"] = 1.0; f["h"] = f"{CR[k]} in {f['p']} {'rose' if 'rose' in f['h'] else 'jumped'}, and one place accounts for {a[0][0] / tot * 100:.0f}% of it"; f["c"] = {"k": "line", "x0": 2014, "u": "reports", "s": [{"n": cap(pl), "v": hist, "hi": 1}, {"n": "Everywhere else there", "v": [int(t) - q for t, q in zip(CNT[k][HID.index(f["hood"])], hist)]}]}
     print("explained", n)
 def cap(s): return s[:1].upper() + s[1:]
-attempt(crime); attempt(why)
+def spots():
+    """Single addresses that took off, from leads.py, including ones a neighbourhood total hides."""
+    L = json.loads((OUT / "leads.json").read_text())
+    for l in L["leads"]:
+        if l["kind"] != "spot": continue
+        m = re.search(r"\((\d+)\)", l["hood"]); h = int(m[1]) if m else None
+        if h not in [int(x) for x in HID] or (f"hood:{l['crime']}:{h}" in D.all and D.all[f"hood:{l['crime']}:{h}"].get("s") == 1.0): continue
+        nm, v, pl = re.sub(r"\s*\(\d+\)", "", l["hood"]), l["counts"], PLACE.get(l["what"], re.sub(r"\s*\(.*", "", l["what"]).lower())
+        D.add(f"spot:{l['crime']}:{h}", "worse", nm, f"One spot in {nm} had {v[-1]:,} {CR[l['crime']].lower()} reports, up from {v[-2]:,}", f"All in {l['years'][-1]}, all mapped to the same point. Police file it under {pl}.", {"k": "line", "x0": l["years"][0], "u": "reports", "s": [{"n": "This spot", "v": v, "hi": 1}]}, .72 + min(.2, v[-1] / 1000), f"One of {L['tests']:,} checks. Chance of a jump this big: under 1 in 1,000 after counting them all.", "Police move each point to a nearby corner, so check the address. More reports can mean more reporting.", TPS, "crime:spot", scope="toronto", hood=h, go={"crime": l["crime"]})
+attempt(crime); attempt(why); attempt(spots)
 
 atlas = json.loads(get("atlas.json", CITYDATA + "atlas/index.json").read_text()); order = [atlas["hoods"].index(h) for h in HID]; KM2 = np.array([atlas["km2"][i] for i in order])
 FAM = {"income": "money", "lowincome": "money", "rentpain": "money", "jobless": "money", "degree": "money", "homeprice": "money", "rent": "money", "crowded": "money", "age": "age", "kidshare": "age", "oldshare": "age", "alone": "age", "renters": "home", "condos": "home", "towers": "home", "houses": "home", "transit": "trip", "drive": "trip", "walk": "trip", "cycle": "trip", "trees": "tree", "treesize": "tree"}
