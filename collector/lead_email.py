@@ -3,6 +3,7 @@ giant numbers, charts, and three one-line facts. The full notes go in an attache
 Run: python collector/lead_email.py lead.json OUT_FOLDER   (needs matplotlib, fonttools, brotli)
 Writes email.html, email.txt, notes.txt, preview.html (opens in a browser) and att0.png, att1.png...
 The html shows the pictures as cid:att0, cid:att1, so attach them inline first, in that order, then notes.txt.
+Gmail's connector strips background colours, so nothing here may depend on one.
 It stops with an error if anything on the page is too long to scan. Move the extra words to "notes".
 
 lead.json: {
@@ -79,7 +80,7 @@ def main():
         fig = DRAW[c["type"]](c); fig.savefig(out / f"att{i}.png", facecolor=PAPER); plt.close(fig)
         row(f'<div style="{F}font-size:17px;line-height:23px;font-weight:bold;color:{INK};padding-bottom:6px">{e(c["title"])}</div><img src="cid:att{i}" width="548" alt="{e(c["alt"], quote=True)}" style="display:block;width:100%;max-width:548px;height:auto;border:0">', "28px 26px 0")
     row('<table role="presentation" width="100%" cellpadding="0" cellspacing="0">' + "".join(f'<tr><td width="74" valign="top" style="{F}font-size:16px;line-height:22px;font-weight:bold;color:{HOT};padding:10px 0;border-top:1px solid {FAINT}">{e(a)}</td><td style="{F}font-size:16px;line-height:22px;color:{INK};padding:10px 0;border-top:1px solid {FAINT}">{e(b)}</td></tr>' for a, b in L["facts"]) + "</table>", "24px 26px 0")
-    row(f'<a href="{e(L["button"][1], quote=True)}" style="{F}display:inline-block;background:{GREEN};color:#ffffff;text-decoration:none;font-size:16px;font-weight:bold;padding:13px 20px;border-radius:6px">{e(L["button"][0])}</a>', "16px 26px 26px")
+    row(f'<a href="{e(L["button"][1], quote=True)}" style="{F}display:inline-block;border:2px solid {GREEN};color:{GREEN};text-decoration:none;font-size:16px;font-weight:bold;padding:11px 18px;border-radius:6px">{e(L["button"][0])}</a>', "16px 26px 26px")
     body = f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1f0e8"><tr><td align="center" style="padding:16px 8px"><table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:{PAPER};border-radius:8px;text-align:left">' + "".join(o) + "</table></td></tr></table>"
     (out / "email.html").write_text(body); (out / "preview.html").write_text('<meta charset="utf-8"><meta name="viewport" content="width=device-width"><body style="margin:0">' + body.replace("cid:att0", "att0.png").replace("cid:att1", "att1.png"))
     N = L["notes"]; top = [L["headline"], "\n".join(f"{n} {t}" for n, t, _ in L["numbers"])]
