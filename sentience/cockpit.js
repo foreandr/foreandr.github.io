@@ -72,8 +72,8 @@ const Hud=(()=>{const h=$('#hud'),big1=h.querySelector('b'),bar1=h.querySelector
 function leap(b){S.pick=null;riding=false;if(b.lo>=EXIT)return rise(b.go);const c=Space.on?Space.under():map.getCenter();let p=[c.lng,c.lat];if(b.go<=70&&S.km>600){const n=nearCity(p,1200);if(n)p=[n[0],n[1]]}return fly(p,b.go)}
 /* ---- the news desk ---- */
 const DESK='https://raw.githubusercontent.com/foreandr/foreandr.github.io/desk-data/';
-const shapes=()=>{const f=Hoods?.features;if(!f)return null;return S.shapes||=f.map(q=>(q.geometry.type==='Polygon'?[q.geometry.coordinates]:q.geometry.coordinates).map(p=>p[0]))};
-function hoodMaps(c){if(c.k!=='maps')return null;const box=el('div',{class:'desk-maps'});const go=()=>{const S0=shapes();if(!S0){Feeds.hoods().then(h=>{Hoods||=h;go()}).catch(()=>{});return}const F=Hoods.features.map(f=>f.properties),all=c.years.flatMap(y=>F.map(p=>p[c.crime+'_RATE_'+y]||0)).filter(v=>v>0).sort((a,b)=>a-b),cut=[.5,.75,.9,.97].map(q=>all[Math.floor(all.length*q)]),R=['#1b3a34','#7a5a34','#b86f2f','#ee8f3c','#ffd9a0'];
+const shapes=()=>{const f=(Hoods||S.hoodShapes)?.features;if(!f)return null;return S.shapes||=f.map(q=>(q.geometry.type==='Polygon'?[q.geometry.coordinates]:q.geometry.coordinates).map(p=>p[0]))};
+function hoodMaps(c){if(c.k!=='maps')return null;const box=el('div',{class:'desk-maps'});const go=()=>{const S0=shapes();if(!S0){Feeds.hoods().then(h=>{S.hoodShapes=h;go()}).catch(()=>{});return}const F=(Hoods||S.hoodShapes).features.map(f=>f.properties),all=c.years.flatMap(y=>F.map(p=>p[c.crime+'_RATE_'+y]||0)).filter(v=>v>0).sort((a,b)=>a-b),cut=[.5,.75,.9,.97].map(q=>all[Math.floor(all.length*q)]),R=['#1b3a34','#7a5a34','#b86f2f','#ee8f3c','#ffd9a0'];
  for(const y of c.years){const cv=el('canvas',{width:152,height:108}),g=cv.getContext('2d');F.forEach((p,i)=>{const v=p[c.crime+'_RATE_'+y]||0;g.fillStyle=R[v?cut.filter(q=>v>=q).length:0];for(const r of S0[i]){g.beginPath();r.forEach(([a,b],k)=>g[k?'lineTo':'moveTo']((a+79.65)/.55*152,(43.86-b)/.29*108));g.fill()}});box.append(el('figure',{},cv,el('figcaption',{},y)))}};go();return box}
 let News=null;
 function goTo(f){const g=f.go||{};S.pick=null;if(!wide())desk(0);
@@ -81,7 +81,7 @@ function goTo(f){const g=f.go||{};S.pick=null;if(!wide())desk(0);
  if(g.region){S.rm=g.region;const c=Clist.find(x=>x.iso===f.iso);if(c){S.home=null;fly(c.at,Math.min(5600,Math.max(900,Math.sqrt(c.area)*130))).then(()=>Region.paint().then(refresh))}return}
  if(g.wdi){S.metric=g.wdi;S.year=null;paintWorld().then(refresh);if(f.iso)pick({kind:'country',name:C[f.iso]?.name});else fly([map.getCenter().lng,20],13000);return}
  if(f.scope==='toronto')fly([-79.385,43.7],42)}
-function desk(on){S.desk=on?1:0;document.body.classList.toggle('nodesk',!on);$('#deskbtn').hidden=!!on;try{localStorage.setItem('sentience-desk',on?'1':'0')}catch{}if(!Space.on&&window.ready)map.easeTo({padding:pad(),duration:calm?0:250,essential:true});redraw()}
+function desk(on){S.desk=on?1:0;document.body.classList.toggle('nodesk',!on);$('#deskbtn').hidden=!!on;if(wide())try{localStorage.setItem('sentience-desk',on?'1':'0')}catch{}if(!Space.on&&window.ready)map.easeTo({padding:pad(),duration:calm?0:250,essential:true});redraw()}
 function deskFor(){if(!News?.data)return;const b=S.b.id,TO=!Space.on&&inToronto()&&['city','street','sky'].includes(b),p=S.pick;
  if(p?.kind==='hood')return News.focus('h'+p.p.HOOD_ID,p.p.AREA_NAME,f=>+f.hood===+p.p.HOOD_ID);
  const iso=p?.kind==='country'?Clist.find(c=>c.name===p.name)?.iso:!Space.on&&!TO&&['country','sky','city','street'].includes(b)?Clist.find(c=>c.name===S.home)?.iso:null;
