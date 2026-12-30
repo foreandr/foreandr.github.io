@@ -6,9 +6,12 @@
   python poster/post.py login   swap the saved sign-in for a two-hour pass
 
 X replaces the sign-in token every time it is used, so the newest one is kept in the x-posts branch, encrypted
-with the first one, and pushed before anything else happens. It posts only when the secret X_REFRESH_TOKEN exists and X_LIVE is "on". What may be posted is a short list: official
-Toronto and Canadian statistics that passed the news desk's tests. Nothing about a named person, a company
-or one address. How well a post did can nudge the order. It can never let a finding past the rules.
+with the first one, and pushed before anything else happens. Nothing is posted unless the secret X_REFRESH_TOKEN
+exists and X_LIVE is "on".
+
+What may be posted is a short list: official Toronto and Canadian statistics that passed the news desk's tests.
+Nothing about a named person, a company or one address. What people did with earlier posts, and which ones Andre
+deleted, nudges the order. It can never let a finding past the rules.
 """
 import base64, hashlib, json, math, os, random, re, statistics, sys, time, urllib.request
 OUT = os.environ.get("OUT", "x-out"); STATE = f"{OUT}/state.json"; API = "https://api.x.com/2"
@@ -63,15 +66,26 @@ def words(f):
         whole = "\n\n".join(p for i, p in enumerate(parts) if p and i != 2)
     return whole if len(whole) <= LIMIT and not re.search(r"\w\.(com|ca|org|net|io)\b", whole) else None
 
+def worth(p):
+    """What people did with a post. Being seen counts, and doing something about it counts more: a like is worth
+    one, a reply, repost, save or profile visit three. Logs, so one lucky hit cannot take over."""
+    m = p["seen"][-1]; acts = m["likes"] + 3 * (m["replies"] + m["reposts"] + m["saves"] + m["profile"])
+    return math.log1p(m["views"]) + math.log1p(acts)
+
 def lift(posts):
-    """How each family of finding does against the usual post, pulled hard toward zero while posts are few."""
-    got = [(p["family"], math.log1p(p["seen"][-1]["views"])) for p in posts if p.get("seen") and time.time() - p["at"] > 2 * DAY]
-    if len(got) < 12: return {}
-    mid = statistics.median(v for _, v in got)
-    return {k: max(-.15, min(.15, .1 * sum(v - mid for g, v in got if g == k) / (5 + sum(g == k for g, _ in got)) * 2)) for k in {g for g, _ in got}}
+    """How each family of finding does against the usual post, pulled hard toward zero while posts are few.
+    A post Andre deletes counts against its family at once, however well it was doing."""
+    got = [(p["family"], worth(p)) for p in posts if p.get("seen") and not p.get("deleted") and time.time() - p["at"] > 2 * DAY]
+    up = {}
+    if len(got) >= 12:
+        mid = statistics.median(v for _, v in got)
+        up = {k: .2 * sum(v - mid for g, v in got if g == k) / (5 + sum(g == k for g, _ in got)) for k in {g for g, _ in got}}
+    for p in posts:
+        if p.get("deleted"): up[p["family"]] = up.get(p["family"], 0) - .1
+    return {k: max(-.25, min(.15, v)) for k, v in up.items()}
 
 def choose(finds, posts):
-    done = {p["id"] for p in posts}; late = [p["topic"] for p in posts[-10:]]; last = [p["family"] for p in posts[-2:]]
+    done = {p["id"] for p in posts}; late = [p["topic"] for p in posts[-10:]] + [p["topic"] for p in posts if p.get("deleted")]; last = [p["family"] for p in posts[-2:]]
     pool = [f for f in finds if allowed(f) and f["id"] not in done and topic(f) not in late and words(f)]
     varied = [f for f in pool if family(f) not in last] or pool
     if not varied: return None
@@ -129,7 +143,7 @@ def post():
     r = x("POST", "/tweets", json={"text": text, "media": {"media_ids": [str(m["data"]["id"])]}})
     s["posts"].append({"x": r["data"]["id"], "id": f["id"], "topic": topic(f), "family": family(f), "score": f["s"], "text": text, "at": int(time.time()), "seen": []}); save(s); print("Posted", r["data"]["id"])
 
-def waiting(s, now): return [p for p in s["posts"] if (a := now - p["at"]) < 14 * DAY and (not p["seen"] or now - p["seen"][-1]["t"] > (2.5 * 3600 if a < 2 * DAY else 23 * 3600))]
+def waiting(s, now): return [p for p in s["posts"] if not p.get("deleted") and (a := now - p["at"]) < 14 * DAY and (not p["seen"] or now - p["seen"][-1]["t"] > (2.5 * 3600 if a < 2 * DAY else 23 * 3600))]
 def due():
     s = load(); yes = LIVE and (bool(waiting(s, time.time())) if sys.argv[2] == "watch" else not any(time.time() - p["at"] < .8 * DAY for p in s["posts"]))
     print("signin=" + ("yes" if yes else "no"))
@@ -137,8 +151,9 @@ def due():
 def watch():
     s = load(); now = time.time(); due = waiting(s, now)
     if not (LIVE and due): return print("Nothing to read.")
-    got = x("GET", "/tweets", params={"ids": ",".join(p["x"] for p in due[:100]), "tweet.fields": "public_metrics,non_public_metrics"}); got = {t["id"]: t for t in got.get("data", [])}
+    got = x("GET", "/tweets", params={"ids": ",".join(p["x"] for p in due[:100]), "tweet.fields": "public_metrics,non_public_metrics"}); gone = {e.get("resource_id") for e in got.get("errors", []) if "not-found" in e.get("type", "")}; got = {t["id"]: t for t in got.get("data", [])}
     for p in due:
+        if p["x"] in gone: p["deleted"] = int(now); print("Deleted by Andre:", p["x"])
         if p["x"] in got:
             m = got[p["x"]].get("public_metrics", {}); q = got[p["x"]].get("non_public_metrics", {})
             p["seen"].append({"t": int(now), "views": m.get("impression_count") or q.get("impression_count") or 0, "likes": m.get("like_count", 0), "reposts": m.get("retweet_count", 0) + m.get("quote_count", 0), "replies": m.get("reply_count", 0), "saves": m.get("bookmark_count", 0), "profile": q.get("user_profile_clicks", 0)})
