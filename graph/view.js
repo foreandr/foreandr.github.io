@@ -4,25 +4,36 @@ const FOV = 38 * Math.PI / 180, NIGHT = [9, 11, 16];
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
-const HUES = [255, 25, 160, 305, 75, 215, 350, 130, 280, 50];
-function colour(k) {
-  const light = [.74, .72, .8, .72, .82, .78, .73, .81, .71, .77][k], chroma = [.14, .17, .15, .17, .15, .12, .17, .16, .16, .16][k];
-  const a = chroma * Math.cos(HUES[k] * Math.PI / 180), b = chroma * Math.sin(HUES[k] * Math.PI / 180);
+const LINEAR = v => v <= .0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - .055;
+/** A colour from lightness and two opponent axes, or null when a screen can't show it. */
+function colour(light, a, b) {
   const l = (light + .3963377774 * a + .2158037573 * b) ** 3, m = (light - .1055613458 * a - .0638541728 * b) ** 3, s = (light - .0894841775 * a - 1.291485548 * b) ** 3;
-  return [4.0767416621 * l - 3.3077115913 * m + .2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - .3413193965 * s, -.0041960863 * l - .7034186147 * m + 1.707614701 * s]
-    .map(v => Math.round(255 * clamp(v <= .0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - .055, 0, 1)));
+  const rgb = [4.0767416621 * l - 3.3077115913 * m + .2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - .3413193965 * s, -.0041960863 * l - .7034186147 * m + 1.707614701 * s];
+  return rgb.some(v => v < -.002 || v > 1.002) ? null : rgb.map(v => Math.round(255 * LINEAR(clamp(v, 0, 1))));
 }
-/** Gives each show a hue its nearest neighbours don't have. */
+/** Every show gets a colour nobody else has. The palette is spread as far apart as it goes, and close neighbours get the least alike ones. */
 function paintShows(list) {
-  const done = [];
+  const all = [];
+  for (let light = .6; light < .9; light += .035) for (let chroma = .075; chroma < .27; chroma += .025) for (let hue = 0; hue < 360; hue += 6) {
+    const a = chroma * Math.cos(hue * Math.PI / 180), b = chroma * Math.sin(hue * Math.PI / 180), rgb = colour(light, a, b);
+    if (rgb) all.push({ at: [light * .8, a, b], rgb, far: 1e9 });
+  }
+  const apart = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]), picks = [];
+  for (let next = all.reduce((x, y) => Math.hypot(y.at[1], y.at[2]) > Math.hypot(x.at[1], x.at[2]) ? y : x); picks.length < list.length;) {
+    picks.push(next); next.far = -1;
+    for (const c of all) if (c.far >= 0) c.far = Math.min(c.far, apart(c.at, next.at));
+    next = all.reduce((x, y) => y.far > x.far ? y : x);
+  }
+  const done = [], left = new Set(picks), room = 1 + Math.max(...list.map(s => Math.hypot(...s.at.slice(0, 2)))) / 5;
   for (const show of [...list].sort((a, b) => b.r - a.r)) {
-    let best = 0, score = -1;
-    for (let k = 0; k < HUES.length; k++) {
-      const near = done.reduce((least, d) => d.k === k ? Math.min(least, Math.hypot(d.at[0] - show.at[0], d.at[1] - show.at[1])) : least, 1e6 - k);
-      if (near > score) { score = near; best = k; }
+    const near = done.map(d => [d.tone, Math.hypot(d.at[0] - show.at[0], d.at[1] - show.at[1]) / room]).sort((a, b) => a[1] - b[1]).slice(0, 14);
+    let best = null, score = -1;
+    for (const c of left) {
+      const least = near.reduce((m, [tone, d]) => Math.min(m, apart(tone, c.at) * (.35 + d)), 1e9);
+      if (least > score) { score = least; best = c; }
     }
-    show.k = best;
-    show.rgb = colour(best);
+    left.delete(best);
+    show.tone = best.at; show.rgb = best.rgb;
     done.push(show);
   }
   return list;
@@ -375,11 +386,12 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
         line.push({ d: at.d + 1, x, y, low, high, px });
       }
     }
-    if (shown.length > 90) { shown.sort((a, b) => b.alpha - a.alpha); shown.length = 90; }
+    api.asked = shown.length;
+    if (shown.length > 220) shown = shown.map((t, i) => [t, i]).sort((a, b) => b[0].alpha - a[0].alpha || a[0].name.length - b[0].name.length || (a[0].name < b[0].name ? -1 : 1)).slice(0, 220).map(x => x[0]);      // same ones every time, or squares would blink
     missing.sort((a, b) => b[0] - a[0]);
     for (const [, name] of missing) want(name);
-    if (tiles.size > 260) {                                  // let go of squares nobody has looked at for the longest
-      const old = [...tiles].filter(([, t]) => t && t.used < stamp - 30).sort((a, b) => a[1].used - b[1].used).slice(0, tiles.size - 200);
+    if (tiles.size > 420) {                                  // let go of squares nobody has looked at for the longest
+      const old = [...tiles].filter(([, t]) => t && t.used < stamp - 30).sort((a, b) => a[1].used - b[1].used).slice(0, tiles.size - 340);
       for (const [name, tile] of old) { drop(tile.nodes); drop(tile.lines); tiles.delete(name); }
     }
   }
@@ -472,53 +484,70 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
   }
 
   // ---- names, drawn over the map, most important first, skipping any that would overlap
-  const grid = new Set();
+  const named = Object.assign(new Map(), { last: 0, rest: new Map(), timer: 0 });          // names that are up, and how far they've faded in
   function label(far) {
     pen.setTransform(dpr, 0, 0, dpr, 0, 0);
     pen.clearRect(0, 0, W, H);
     pen.lineJoin = "round";
     pen.textBaseline = "middle";
-    grid.clear();
+    const now = performance.now(), step = still.matches ? 1 : clamp((now - named.last) / 170, .05, 1), took = [], seen = new Set();
+    named.last = now;
     const list = [];
     for (const tile of shown) if (tile.alpha > .45) for (const person of tile.people) if (person.born <= limit) list.push([person, tile.alpha]);
     list.sort((a, b) => a[0].id - b[0].id);
     const special = glow ? glow.people.slice(0, 40) : [];
     const pass = [...special.map(p => [p, 1, true]), ...list.map(([p, a]) => [p, chosen ? a * .3 : a, false])];
-    const most = W < 700 ? 34 : 95;
-    if (far > .4 && crowd < 1) for (const show of shows) {           // from far out a name never covers another show
+    const most = W < 700 ? 34 : 95, around = far > .4 && crowd < 1, dots = [];
+    if (around) for (const show of shows) {                   // from far out a name never covers another show
       const [x, y, deep] = project(show.at), r = showSize(show) * grow * clamp(dist / deep, .3, 3.2) - 1;
-      if (show.p < 0 || deep < dist * .05 || x < -40 || x > W + 40 || y < -40 || y > H + 40) continue;
-      for (let i = Math.floor((x - r) / 14); i <= Math.floor((x + r) / 14); i++) for (let j = Math.floor((y - r) / 9); j <= Math.floor((y + r - 2) / 9); j++) grid.add(i * 4096 + j);
+      if (show.p >= 0 && deep > dist * .05) dots.push([x - r, y - r, x + r, y + r]);
     }
-    for (let i = 0; i < 15; i++) for (let j = 0; j < 9; j++) grid.add(i * 4096 + j);      // the page's own title
-    let drawn = 0, tries = 0;
+    // Exact boxes, measured well past the edge of the screen, so moving the map moves the names and nothing else.
+    // A name that's already up needs less room than a new one, so it doesn't flicker when things turn or zoom.
+    const hits = (box, pad) => { for (const o of took) if (box[0] - pad < o[2] && box[2] + pad > o[0] && box[1] - pad < o[3] && box[3] + pad > o[1]) return true; return false; };
+    const blocked = (box, pad) => { for (const o of dots) if (box[0] - pad < o[2] && box[2] + pad > o[0] && box[1] - pad < o[3] && box[3] + pad > o[1]) return true; return false; };
+    let drawn = 0;
     for (const [person, alpha, strong] of pass) {
-      if (drawn >= most || ++tries > 1400) break;
+      if (seen.has(person.id)) continue;
       const [x, y, deep] = project(person.p);
-      if (deep < dist * .05 || x < -40 || x > W + 40 || y < 0 || y > H + 10) continue;
-      const host = person.host, scale = clamp(dist / deep, .3, 3.2), size = host ? 13 + Math.min(6, Math.sqrt(host.people) * .24) : strong ? 13 : 12;
-      const font = host ? `600 ${size}px Geist, system-ui, sans-serif` : `${strong ? 600 : 450} ${size}px Geist, system-ui, sans-serif`;
-      pen.font = font;
-      if (!person.width) person.width = pen.measureText(person.name).width;
-      const w = person.width, r = person.size * scale * grow;
-      const spots = host ? [[x - w / 2, y + r + size * .85], ...(far > .4 && crowd < 1 ? [[x + r + 5, y], [x - w - r - 5, y], [x - w / 2, y - r - size * .8]] : [])] : [[x + r + 4, y]];
-      let clear = false, left, top, x0, x1, y0, y1;
-      for (const spot of spots) {                             // under the dot, or beside or above it when that's taken
-        [left, top] = spot; clear = true;
-        x0 = Math.floor((left - 3) / 14); x1 = Math.floor((left + w + 3) / 14); y0 = Math.floor((top - size * .6) / 9); y1 = Math.floor((top + size * .6) / 9);
-        for (let i = x0; clear && i <= x1; i++) for (let j = y0; j <= y1; j++) if (grid.has(i * 4096 + j)) { clear = false; break; }
-        if (clear) break;
+      if (deep < dist * .05 || x < -260 || x > W + 260 || y < -90 || y > H + 90) continue;
+      const inside = x > -40 && x < W + 40 && y > 0 && y < H + 10, was = named.get(person.id);
+      if (inside && drawn >= most * (was?.on ? 1.3 : 1)) continue;
+      const host = person.host, size = host ? 13 + Math.min(6, Math.sqrt(host.people) * .24) : strong ? 13 : 12, r = person.size * clamp(dist / deep, .3, 3.2) * grow;
+      const font = `${host || strong ? 600 : 450} ${size}px Geist, system-ui, sans-serif`;
+      if (!person.width) { pen.font = font; person.width = pen.measureText(person.name).width; }
+      const w = person.width, spots = host ? [[-w / 2, r + size * .85], ...(around ? [[r + 5, 0], [-w - r - 5, 0], [-w / 2, -r - size * .8]] : [])] : [[r + 4, 0]];
+      const order = was?.on && was.spot ? [was.spot, ...spots.keys()] : [...spots.keys()], pad = was?.on ? (cam.deep > .02 ? -5 : -1.5) : cam.deep > .02 ? 7 : 4;       // in 3D names pass each other, so let them brush
+      if (!was?.on && now - (named.rest.get(person.id) ?? -1e9) < 900) continue;                                        // one that just made way waits before coming back
+      const box = k => [x + spots[k][0] - 2, y + spots[k][1] - size * .58, x + spots[k][0] + w + 2, y + spots[k][1] + size * .58];
+      let spot = order.find(k => k < spots.length && !hits(box(k), pad) && !blocked(box(k), pad));
+      if (spot === undefined) { if (host && person.id < 5 && around) spot = 0; else continue; }          // the few biggest are always named
+      took.push(box(spot));
+      seen.add(person.id);
+      if (inside) drawn++;
+      named.set(person.id, { on: true, fade: was ? was.fade : inside ? 0 : 1, spot, person, alpha, strong, font, size });
+    }
+    pen.lineWidth = 4;
+    pen.strokeStyle = "rgba(9, 11, 16, .82)";
+    for (const [id, name] of named) {
+      if (!seen.has(id) && name.on) {
+        name.on = false; named.rest.set(id, now);
+        clearTimeout(named.timer); named.timer = setTimeout(() => { if (named.rest.size > 2000) named.rest.clear(); touch(); }, 950);
       }
-      if (!clear && !(host && person.id < 5 && far > .4)) continue;                   // the few biggest are always named
-      if (!clear) { [left, top] = spots[0]; x0 = Math.floor((left - 3) / 14); x1 = Math.floor((left + w + 3) / 14); y0 = Math.floor((top - size * .6) / 9); y1 = Math.floor((top + size * .6) / 9); }
-      for (let i = x0; i <= x1; i++) for (let j = y0; j <= y1; j++) grid.add(i * 4096 + j);
-      pen.globalAlpha = alpha * (cam.deep > .5 ? clamp(1.5 - deep / dist * .42, .12, 1) : 1);
-      pen.lineWidth = 4;
-      pen.strokeStyle = "rgba(9, 11, 16, .82)";
-      pen.fillStyle = host || strong ? "#ffffff" : "#c9cfda";
+      name.fade = clamp(name.fade + (name.on ? step : -step), 0, 1);
+      if (!name.on && !name.fade) { named.delete(id); continue; }
+      if (name.fade < 1) dirty = true;
+      const { person, size } = name, [x, y, deep] = project(person.p), r = person.size * clamp(dist / deep, .3, 3.2) * grow, w = person.width;
+      if (deep < dist * .05 || x < -260 || x > W + 260 || y < -40 || y > H + 40) { if (!name.on) named.delete(id); continue; }
+      const [dx, dy] = !person.host ? [r + 4, 0] : [[-w / 2, r + size * .85], [r + 5, 0], [-w - r - 5, 0], [-w / 2, -r - size * .8]][name.spot], left = x + dx, top = y + dy;
+      const title = clamp(Math.max((left - 130) / 40, (top - 70) / 24), 0, 1);               // the page's own title stays readable
+      const alpha = name.alpha * name.fade * title * (cam.deep > .5 ? clamp(1.5 - deep / dist * .42, .12, 1) : 1);
+      if (alpha < .02) continue;
+      pen.globalAlpha = alpha;
+      pen.font = name.font;
+      pen.fillStyle = person.host || name.strong ? "#ffffff" : "#c9cfda";
       pen.strokeText(person.name, left, top);
       pen.fillText(person.name, left, top);
-      drawn++;
     }
     // initials on the shows
     pen.textAlign = "center";

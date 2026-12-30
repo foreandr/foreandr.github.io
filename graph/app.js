@@ -1,6 +1,6 @@
 // Colloquy. The map is cut into squares, and each depth splits a square in four. Only the squares
 // on screen and big enough to read are fetched, drawn and kept, so the size of the whole graph doesn't matter.
-import { view } from "./view.js?v=5";
+import { view } from "./view.js?v=6";
 import { panels } from "./panel.js?v=3";
 
 const $ = id => document.getElementById(id);
