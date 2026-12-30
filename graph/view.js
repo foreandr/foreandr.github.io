@@ -154,11 +154,12 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
   const NODE = [3, 1, 1, 1, 1], LINE = [3, 3, 1, 1, 1, 1, 1];
   const drop = made => { if (made) { gl.deleteVertexArray(made.vao); gl.deleteBuffer(made.buffer); } };
   const showSize = show => 12 + 2.7 * Math.sqrt(Math.sqrt(show.people + 1));
+  const crowd = clamp(Math.sqrt(34 / shows.length), .42, 1);      // 1 with a few dozen shows, less with hundreds: smaller dots and fewer lines from far out
   const roadList = (() => {                                 // each show's strongest ties, so far out it's a map and not a hairball
-    const by = new Map(shows.map(show => [show.p, show])), count = new Map(), out = [];
-    for (const [a, b, shared, together] of [...meta.roads].sort((x, y) => y[2] + 3 * y[3] - x[2] - 3 * x[3])) {
+    const by = new Map(shows.map(show => [show.p, show])), count = new Map(), out = [], top = crowd < .6 ? 2 : 3;
+    for (const [a, b, shared, together] of meta.roads.map(r => [r, (r[2] + 3 * r[3]) / (crowd < 1 ? Math.sqrt((by.get(r[0])?.guests + 9) * (by.get(r[1])?.guests + 9)) : 1)]).sort((x, y) => y[1] - x[1]).map(x => x[0])) {
       const x = by.get(a), y = by.get(b);
-      if (!x || !y || (count.get(a) ?? 0) >= 3 && (count.get(b) ?? 0) >= 3) continue;
+      if (!x || !y || (count.get(a) ?? 0) >= top && (count.get(b) ?? 0) >= top) continue;
       count.set(a, (count.get(a) ?? 0) + 1); count.set(b, (count.get(b) ?? 0) + 1);
       out.push({ road: true, a: x, b: y, p: x.at, q: y.at, shared, together });
     }
@@ -179,7 +180,7 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
     gl.bindBuffer(gl.ARRAY_BUFFER, strip);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(Array.from({ length: STEPS + 1 }, (_, i) => [i / STEPS, -1, i / STEPS, 1]).flat()), gl.STATIC_DRAW);
     const most = Math.max(...roadList.map(road => road.shared + 3 * road.together), 1);
-    roads = batch(roadList.map(r => [...r.p, ...r.q, 1 + 3.4 * Math.sqrt((r.shared + 3 * r.together) / most), [...r.a.rgb, 120], [...r.b.rgb, 0], 0, 0]), LINE);
+    roads = batch(roadList.map(r => [...r.p, ...r.q, (1 + 3.4 * Math.sqrt((r.shared + 3 * r.together) / most)) * (crowd < 1 ? .62 : 1), [...r.a.rgb, 120], [...r.b.rgb, 0], 0, 0]), LINE);
     tiles = new Map();
     let seed = 7;
     const chance = () => (seed = seed * 16807 % 2147483647) / 2147483647, middle = [meta.left + meta.side / 2, meta.top + meta.side / 2];
@@ -399,7 +400,7 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     const far = smooth(.34, .75, cam.dist / fit()), quiet = chosen ? .1 : 1;
-    grow = 1 - .42 * far;
+    grow = 1 - (.42 + .3 * (1 - crowd)) * far;
     const use = kind => {
       gl.useProgram(kind.made);
       const at = kind.at;
@@ -435,7 +436,7 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
       if (cam.deep > .02) { gl.uniform1f(at.uPaint, 0); gl.uniform1f(at.uBend, 0); put(rings, at, cam.deep * (chosen ? .35 : 1)); gl.uniform1f(at.uBend, BEND); gl.uniform1f(at.uPaint, paint); }
       gl.uniform1f(at.uFlow, still.matches ? 0 : 1); put(roads, at, far * quiet * (limit < meta.years[1] ? .35 : 1)); gl.uniform1f(at.uLong, 1);
       gl.uniform1f(at.uFlow, still.matches ? 0 : .3 * cam.deep);
-      for (const tile of shown) put(tile.lines, at, tile.alpha * quiet * (1 - .72 * far) * (1 - .4 * cam.deep));
+      for (const tile of shown) put(tile.lines, at, tile.alpha * quiet * (1 - (.72 + .22 * (crowd < 1)) * far) * (1 - .4 * cam.deep));
       if (glow) { gl.disable(gl.DEPTH_TEST); gl.uniform1f(at.uFlow, still.matches ? 0 : glow.links.length > 60 ? .25 : 1); gl.uniform1f(at.uLong, glow.links.length > 40 ? .6 : 0); put(glow.lines, at, 1); }
     };
     const nodesAll = () => {
@@ -484,6 +485,12 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
     const special = glow ? glow.people.slice(0, 40) : [];
     const pass = [...special.map(p => [p, 1, true]), ...list.map(([p, a]) => [p, chosen ? a * .3 : a, false])];
     const most = W < 700 ? 34 : 95;
+    if (far > .4 && crowd < 1) for (const show of shows) {           // from far out a name never covers another show
+      const [x, y, deep] = project(show.at), r = showSize(show) * grow * clamp(dist / deep, .3, 3.2) - 1;
+      if (show.p < 0 || deep < dist * .05 || x < -40 || x > W + 40 || y < -40 || y > H + 40) continue;
+      for (let i = Math.floor((x - r) / 14); i <= Math.floor((x + r) / 14); i++) for (let j = Math.floor((y - r) / 9); j <= Math.floor((y + r - 2) / 9); j++) grid.add(i * 4096 + j);
+    }
+    for (let i = 0; i < 15; i++) for (let j = 0; j < 9; j++) grid.add(i * 4096 + j);      // the page's own title
     let drawn = 0, tries = 0;
     for (const [person, alpha, strong] of pass) {
       if (drawn >= most || ++tries > 1400) break;
@@ -493,11 +500,17 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
       const font = host ? `600 ${size}px Geist, system-ui, sans-serif` : `${strong ? 600 : 450} ${size}px Geist, system-ui, sans-serif`;
       pen.font = font;
       if (!person.width) person.width = pen.measureText(person.name).width;
-      const w = person.width, r = person.size * scale * grow, left = host ? x - w / 2 : x + r + 4, top = host ? y + r + size * .85 : y;
-      const x0 = Math.floor((left - 3) / 14), x1 = Math.floor((left + w + 3) / 14), y0 = Math.floor((top - size * .6) / 9), y1 = Math.floor((top + size * .6) / 9);
-      let clear = true;
-      for (let i = x0; clear && i <= x1; i++) for (let j = y0; j <= y1; j++) if (grid.has(i * 4096 + j)) { clear = false; break; }
-      if (!clear) continue;
+      const w = person.width, r = person.size * scale * grow;
+      const spots = host ? [[x - w / 2, y + r + size * .85], ...(far > .4 && crowd < 1 ? [[x + r + 5, y], [x - w - r - 5, y], [x - w / 2, y - r - size * .8]] : [])] : [[x + r + 4, y]];
+      let clear = false, left, top, x0, x1, y0, y1;
+      for (const spot of spots) {                             // under the dot, or beside or above it when that's taken
+        [left, top] = spot; clear = true;
+        x0 = Math.floor((left - 3) / 14); x1 = Math.floor((left + w + 3) / 14); y0 = Math.floor((top - size * .6) / 9); y1 = Math.floor((top + size * .6) / 9);
+        for (let i = x0; clear && i <= x1; i++) for (let j = y0; j <= y1; j++) if (grid.has(i * 4096 + j)) { clear = false; break; }
+        if (clear) break;
+      }
+      if (!clear && !(host && person.id < 5 && far > .4)) continue;                   // the few biggest are always named
+      if (!clear) { [left, top] = spots[0]; x0 = Math.floor((left - 3) / 14); x1 = Math.floor((left + w + 3) / 14); y0 = Math.floor((top - size * .6) / 9); y1 = Math.floor((top + size * .6) / 9); }
       for (let i = x0; i <= x1; i++) for (let j = y0; j <= y1; j++) grid.add(i * 4096 + j);
       pen.globalAlpha = alpha * (cam.deep > .5 ? clamp(1.5 - deep / dist * .42, .12, 1) : 1);
       pen.lineWidth = 4;
