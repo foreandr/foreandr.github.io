@@ -35,17 +35,22 @@ def load_names(d):
     return {n for n in F if len(n) > 1}, {n for n in L if len(n) > 2}
 
 
+# first names that are also words or places, so counting how often they are written small does not catch them
+ANY = set("anna ana amy heather marina jenn jenns karyna karina jane kyle corina annie alexia mila tara hanna lora deb ava svetlana nadia lana sarah consuelo jacques yves dimitri hossain carlyn ada rene neale edmond bebe yfke tatiana natasha natalia olga irina julia ekaterina anastasia anastasiya kira lola nina elena alina daria maria marie sophie celina celine".split())
+CAPS = set("sue angel joy melody crystal candy penny daisy violet dawn flora iris alma sierra scarlet destiny savanna jewel velvet cherry willow bonny dee drew hunter ivory star amber ruby pearl rose lily holly ginger brandy sherry misty robin carol grace faith charity hope eve sky summer autumn april june may".split()) - set("star hope charity eve sky summer autumn april june may grace faith rose".split())
+
+
 class Mask:
     def __init__(s, texts, F, L):
         low, up = collections.Counter(), collections.Counter()
         for t in texts:
             for m in re.finditer(W, t):
                 w = m[0]; (low if w[0].islower() else up)[w.lower()] += 1
-        s.low, s.up, s.F, s.L = low, up, F, L
+        s.low, s.up, s.F, s.L = low, up, F, L; s.k = max(1, len(texts) / 16000)
         pub = [r.split("|")[0] for r in PEOPLE.strip().split("\n")] + [n.strip() for n in MENTIONED.replace("\n", " ").split(";") if n.strip()]
         s.full = {tuple(re.findall(W, fold(n).lower())) for n in pub}; s.full |= {(a[0], a[-1]) for a in s.full if len(a) > 1}
         # a surname on its own is fine when only a public person is likely meant; short or everyday ones are not
-        s.sur = {a[-1] for a in s.full if len(a) > 1 and len(a[-1]) > 3 and a[-1] not in ("brown", "black", "stone", "miller", "jones", "johnson", "harris", "church", "allen", "king", "cohen", "stern", "robert", "page", "ward", "rose", "cook", "rice", "stewart", "watson", "jackson", "thomas", "farkas", "roberts", "boyden", "maxwell")} | {"maxwell"}
+        s.sur = {a[-1] for a in s.full if len(a) > 1 and len(a[-1]) > 3 and a[-1] not in ("brown", "black", "stone", "miller", "jones", "johnson", "harris", "church", "allen", "king", "cohen", "stern", "robert", "page", "ward", "rose", "cook", "rice", "stewart", "watson", "jackson", "thomas", "farkas", "roberts", "boyden", "maxwell", *("mitchell morris barrett hanson hill rubin bishop baron lloyd klein pierce marsh beck lang mitchell collardi wolfe hauser".split()))} | {"maxwell"}
         s.one = {"donald", "barack", "hillary", "vladimir", "ghislaine", "jeffrey", "jeff", "bibi", "ivanka", "jared", "melania", "potus"}
         s.place = set(PLACES)
 
@@ -71,17 +76,18 @@ class Mask:
             l = base(l); cap = w[0].isupper()
             if l in ("email", "number", "address", "link", "name"): continue
             nxt = T[i + 1] if i + 1 < n and gap(i, i + 1) else None; prev = T[i - 1] if i and gap(i - 1, i) else None
+            if s.k > 1 and l not in own and (l in ANY or cap and l in CAPS): act[i] = 2; continue
             title = prev and prev[3] in ("mr", "mrs", "ms", "miss", "dr", "prof", "sir", "lady", "judge", "detective", "agent", "aunt", "uncle", "cousin", "baby")
             if l in own or l in s.sur and cap and not (prev and prev[2][0].isupper() and base(prev[3]) in s.F and not act[i - 1]) and not (nxt and nxt[2][0].isupper() and base(nxt[3]) in s.L and not s.common(base(nxt[3]))): act[i] = 1; continue
             if l in s.one and not (nxt and nxt[2][0].isupper() and not s.common(base(nxt[3])) and base(nxt[3]) not in s.sur): act[i] = 1; continue
             if title and cap and not s.common(l): act[i] = 2; continue
             first, last = l in s.F, l in s.L
             if cap and first and not s.common(l) and l not in s.place: act[i] = 2; continue
-            if not cap and l not in s.place and len(l) > 2 and (l in CORE and (l not in DICT or s.low[l] <= 5 and s.up[l] > 0) or first and l not in DICT and s.up[l] > s.low[l] * .6) and not s.low[l] > 25: act[i] = 2; continue
+            if not cap and l not in s.place and len(l) > 2 and (l in CORE and (l not in DICT or s.low[l] <= 5 * s.k and s.up[l] > 0 and s.low[l] < s.up[l] * 3) or first and l not in DICT and s.up[l] > s.low[l] * (.6 if s.k == 1 else .1)) and not s.low[l] > max(25, 4 * s.up[l]): act[i] = 2; continue
             if re.fullmatch(r"virgin+i?a", l) and not (prev and prev[3] == "west"): act[i] = 2; continue
             if cap and last and prev and act[i - 1] == 2 and not s.common(l): act[i] = 2; continue
             if cap and first and nxt and nxt[2][0].isupper() and base(nxt[3]) in s.L and not s.common(base(nxt[3])) and l not in s.place: act[i] = 2; act[i + 1] = act[i + 1] or 2; continue
-            if cap and last and not first and not s.common(l) and l not in s.place and s.low[l] == 0 and s.up[l] < 25: act[i] = 2   # a rare surname alone
+            if cap and last and not first and not s.common(l) and l not in s.place and s.low[l] <= .02 * s.up[l] and s.up[l] < 25 * s.k: act[i] = 2   # a rare surname alone
         for i in range(n):                                              # the word after a hidden first name is its surname
             if act[i] == 2 and i + 1 < n and not act[i + 1] and gap(i, i + 1) and T[i + 1][2][0].isupper() and not s.common(base(T[i + 1][3])) and T[i + 1][3] not in s.place: act[i + 1] = 2
         out, p = [], 0

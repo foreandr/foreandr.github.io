@@ -27,8 +27,8 @@ Paul Krassner|Satirist and writer|
 Thomas Pritzker|Executive chairman of Hyatt at the time|pritzker, tom; tom pritzker
 Linda Stone|Writer, former Apple and Microsoft executive|
 Deepak Chopra|Wellness author|
-Ghislaine Maxwell|Epstein's associate, convicted of sex trafficking in 2021|gmax; g maxwell; gmax1@ellmax.com
-Sultan bin Sulayem|Former chairman of DP World, Dubai|sultan bin sulayern; sultan ahmed bin sulayem
+Ghislaine Maxwell|Epstein's associate, convicted of sex trafficking in 2021|gmax; g maxwell; gmax1@ellmax.com; gmax@ellmax.com
+Sultan bin Sulayem|Former chairman of DP World, Dubai|ssulayem; sultan bin sulayern; sultan ahmed bin sulayem
 Faith Kates|Founder of Next Models|
 David Schoen|Lawyer|
 Jay Lefkowitz|Defence lawyer|
@@ -39,12 +39,12 @@ Robert Trivers|Evolutionary biologist|
 Joscha Bach|AI researcher|
 Jack Lang|Former culture minister of France|
 Jes Staley|Banker, former head of Barclays|staley, jes; staley, jes: barclays
-Ehud Barak|Former prime minister of Israel|ehbarak; chbarak
+Ehud Barak|Former prime minister of Israel|ehbarak; chbarak; ehud barack
 Mohamed Waheed Hassan|Former president of the Maldives|mohamed waheed; mohammed waheed hassan
 Al Seckel|Writer on optical illusions|
 Alan Dershowitz|Lawyer, Harvard law professor|alan m. dershowitz
 Roy Black|Defence lawyer|
-Peter Mandelson|British politician|peter mandelson bt
+Peter Mandelson|British politician|petermandelson; peter mandelson bt
 Thorbjørn Jagland|Former prime minister of Norway, then head of the Council of Europe|thorbjon jagland; thorbjgn jagland; thorbjorn jagland
 Mark Epstein|Jeffrey Epstein's brother|mark l. epstein
 Masha Drokova|Investor and publicist|
@@ -52,17 +52,17 @@ Eric Maskin|Economist, Nobel winner|maskin, eric
 Brad Karp|Chairman of the law firm Paul Weiss at the time|karp, brad s; brad s karp
 Jide Zeitlin|Former chief executive of Tapestry|
 Peter Thiel|Investor|
-Leon Black|Co-founder of Apollo|
+Leon Black|Co-founder of Apollo|black, leon; leon d. black
 Howard Rubenstein|Publicist|
 Bruce Moskowitz|Doctor|
 Ross Gow|Publicist for Ghislaine Maxwell|
 Benjamin Harnwell|Political activist, ally of Steve Bannon|
 Soon-Yi Previn|Married to Woody Allen|soon yi previn; soon-yi
-Jean-Luc Brunel|Modelling agent, died in jail in 2022 awaiting trial|jean luc brunel
-Ariane de Rothschild|Banker|
-Martin Nowak|Harvard mathematician|nowak, martin a.
+Jean-Luc Brunel|Modelling agent, died in jail in 2022 awaiting trial|jean luc; jeanluc; jean luc brunel
+Ariane de Rothschild|Banker|a. de rothschild; a. de rothschild-2; de rothschild, ariane
+Martin Nowak|Harvard mathematician|nowak, martin a.; nowak, martin; martin a. nowak
 Reid Hoffman|Co-founder of LinkedIn|
-Glenn Dubin|Hedge fund manager|
+Glenn Dubin|Hedge fund manager|dubin, glenn
 Andres Serrano|Artist|
 Ed Boyden|MIT neuroscientist|
 Peter Attia|Doctor and author|
@@ -83,10 +83,108 @@ Ian Osborne|Investor|
 Barnaby Marsh|Former Templeton Foundation executive|
 Jabor Al Thani|Member of Qatar's ruling family|jabor y.
 Bobby Slayton|Comedian|
+Elon Musk|Chief executive of Tesla and SpaceX|
+Kimbal Musk|Restaurateur and Tesla board member, brother of Elon Musk|
+Prince Andrew|Son of Queen Elizabeth II, former Duke of York|the duke; hrh the duke of york; duke of york; andrew mountbatten-windsor
+Sarah Ferguson|Former Duchess of York|sarah, the duchess of york; the duchess of york
+Crown Princess Mette-Marit|Crown princess of Norway|h.k.h. kronprinsessen; hkh kronprinsessen; kronprinsessen; mette-marit
+Richard Branson|Founder of Virgin|sir richard branson
+Howard Lutnick|US commerce secretary, former head of Cantor Fitzgerald|
+Steve Tisch|Film producer, co-owner of the New York Giants|steven tisch
+Sergey Brin|Co-founder of Google|
+Nathan Myhrvold|Former chief technology officer of Microsoft|
+Woody Allen|Film director|
+Eva Andersson-Dubin|Doctor, founder of the Dubin Breast Center|eva dubin; eva andersson dubin; eva andersson
+Cecile de Jongh|Former first lady of the US Virgin Islands, worked for Epstein|
+Andrew Farkas|Property investor, founder of Island Capital|farkas, andrew l.; farkas, andrew l; andrew l. farkas
+David Mitchell|New York property developer|
+Paul Morris|Private banker at JPMorgan, then Deutsche Bank|morris, paul v; paul v morris
+Paul Barrett|Private banker at JPMorgan|barrett, paul s; paul s barrett
+Mary Erdoes|JPMorgan executive|erdoes, mary e; mary e erdoes
+Caroline Lang|French film and TV executive, daughter of Jack Lang|lang, caroline
+Valeria Chomsky|Married to Noam Chomsky|
+Brad Wechsler|Ran Leon Black's family office, former IMAX chairman|bradley wechsler
+Steve Hanson|Restaurateur, founder of BR Guest|stephen hanson
+Nicole Junkermann|Investor|
+Brock Pierce|Cryptocurrency investor and former child actor|
+Greg Wyler|Founder of OneWeb|
+Barry Josephson|Film producer|
+Adam Bly|Founder of Seed magazine|
+Misha Gromov|Mathematician, Abel Prize winner|mikhail gromov
+Vincenzo Iozzo|Cybersecurity entrepreneur|
+Stephen Kosslyn|Psychologist, former Harvard dean|s.m. kosslyn; stephen m. kosslyn; s. m. kosslyn
+Richard Merkin|Founder of Heritage Provider Network|
+David Gelernter|Yale computer scientist|
+Ben Goertzel|AI researcher|
+Marc Hauser|Biologist, former Harvard professor|
+Richard Saul Wurman|Founder of the TED conference|
+Katherine Keating|Media figure, daughter of former Australian prime minister Paul Keating|
+Hosain Rahman|Founder of Jawbone|
+Matthew Hiltzik|Publicist|
+Nathan Wolfe|Virologist|
+Danny Hillis|Computer scientist and inventor|w. daniel hillis; daniel hillis
+Henry Jarecki|Psychiatrist and investor|dr. henry jarecki
+Mark Tramo|Neuroscientist at UCLA|
+Tommy Mottola|Former head of Sony Music|
+Desmond Shum|Chinese businessman and author|desmond_shum
+Dan Ariely|Behavioural economist at Duke University|
+Mike Sitrick|Crisis publicist|michael sitrick
+Juleanna Glover|Washington public affairs consultant|
+Joel Klein|Former New York City schools chancellor|klein, joel
+Seth Lloyd|MIT physicist|
+Dean Kamen|Inventor of the Segway|
+Rupert Sheldrake|Biologist and author|
+Boris Collardi|Swiss banker, former head of Julius Baer|
+Olivier Colom|Former adviser to Nicolas Sarkozy|colom, olivier
+Shaher Abdulhak|Yemeni businessman|shaher abdul hak
+Austin Hill|Co-founder of Blockstream|
+Jeremy Rubin|Bitcoin developer|
+Nili Priell Barak|Married to Ehud Barak|nili priell; nili barak
+Matthew Menchel|Former federal prosecutor in Miami|matthew i. menchel
+Miroslav Lajčák|Former foreign minister of Slovakia|miroslav lajcak
+Børge Brende|Former foreign minister of Norway, head of the World Economic Forum|borge brende; brende, borge
+Mona Juul|Norwegian diplomat|
+Bill Richardson|Former governor of New Mexico|
+George Mitchell|Former US senator|mitchell, george
+Stacey Plaskett|US Virgin Islands delegate to Congress|
+Leslie Wexner|Founder of L Brands|les wexner
+Michael Ovitz|Former president of Disney|
+Brett Ratner|Film director|
+Harvey Weinstein|Film producer, convicted of rape|
+Naomi Campbell|Model|
+Katie Couric|Journalist|
+Charlie Rose|Television host|
+George Stephanopoulos|Television journalist|
+Jason Calacanis|Investor and podcaster|
+Mehmet Oz|Doctor and television host, now a US health official|dr. oz
+David Copperfield|Magician|
+Murray Gell-Mann|Physicist, Nobel winner|
+Steven Pinker|Psychologist and author|
+Daniel Dennett|Philosopher|
+Marvin Minsky|AI pioneer at MIT|
+Frank Wilczek|Physicist, Nobel winner|
+George Church|Harvard geneticist|
+Ron Burkle|Investor|
+Ron Baron|Investor|
+Casey Wasserman|Sports and talent executive|
+John Phelan|Investor, later US Navy secretary|
+Jimmy Cayne|Former head of Bear Stearns|
+Ace Greenberg|Former head of Bear Stearns|alan greenberg; alan c. greenberg
+Conrad Black|Former newspaper publisher|
+Tina Brown|Magazine editor|
+Arianna Huffington|Founder of the Huffington Post|
+Mark Cuban|Investor|
+Bryan Bishop|Bitcoin developer|
+Gwendolyn Beck|Financier and former congressional candidate|
+Josh Harris|Co-founder of Apollo|joshua harris
+Marc Rowan|Co-founder of Apollo|
+Sandy Weill|Former head of Citigroup|
+Vitaly Churkin|Russian ambassador to the UN|
+Hamad bin Jassim|Former prime minister of Qatar|
 """
 # people who may be named inside a message: known to the public for office, business or fame
 MENTIONED = """
-Donald Trump; Melania Trump; Ivanka Trump; Jared Kushner; Eric Trump; Donald Trump Jr; Bill Clinton; Hillary Clinton; Chelsea Clinton; Barack Obama; Michelle Obama; Joe Biden; George Bush; George W. Bush; Jeb Bush; Ronald Reagan; Jimmy Carter; Richard Nixon; John McCain; Mitt Romney; Bernie Sanders; Elizabeth Warren; Nancy Pelosi; Chuck Schumer; Mitch McConnell; Paul Ryan; Ted Cruz; Marco Rubio; Chris Christie; Rudy Giuliani; Mike Pence; Mike Pompeo; Rex Tillerson; Steve Mnuchin; Steven Mnuchin; Wilbur Ross; Gary Cohn; John Kelly; John Bolton; Jeff Sessions; William Barr; Bill Barr; Robert Mueller; James Comey; Rod Rosenstein; Michael Cohen; Michael Flynn; Paul Manafort; Roger Stone; Kellyanne Conway; Sean Spicer; Sarah Huckabee Sanders; Reince Priebus; Stephen Miller; Alexander Acosta; Alex Acosta; Brett Kavanaugh; Neil Gorsuch; Antonin Scalia; Robert F. Kennedy; John F. Kennedy; Andrew Cuomo; Michael Bloomberg; Bill de Blasio; Eliot Spitzer; Bill Richardson; George Mitchell; Al Gore; John Kerry; Henry Kissinger; Condoleezza Rice; Colin Powell; Dick Cheney; Donald Rumsfeld; Susan Rice; Samantha Power; Janet Yellen; Ben Bernanke; Tim Geithner; Robert Rubin; Paul Volcker; Alan Greenspan; Eric Holder; Loretta Lynch; Preet Bharara; Cyrus Vance; Vladimir Putin; Sergey Lavrov; Sergei Lavrov; Dmitry Medvedev; Oleg Deripaska; Roman Abramovich; Vitaly Churkin; Benjamin Netanyahu; Bibi Netanyahu; Shimon Peres; Ariel Sharon; Mahmoud Abbas; Yasser Arafat; Bashar al-Assad; Hosni Mubarak; Abdel Fattah el-Sisi; Mohammed bin Salman; Mohammed bin Zayed; Mohamed bin Zayed; Recep Tayyip Erdogan; Tayyip Erdogan; Fethullah Gulen; Xi Jinping; Kim Jong Un; Angela Merkel; Emmanuel Macron; Nicolas Sarkozy; Tony Blair; Gordon Brown; David Cameron; Theresa May; Boris Johnson; Jeremy Corbyn; Nigel Farage; Viktor Orban; Matteo Salvini; Silvio Berlusconi; Narendra Modi; Hugo Chavez; Fidel Castro; Saddam Hussein; Osama bin Laden; Muammar Gaddafi; Kofi Annan; Ban Ki-moon; Prince Andrew; Prince Charles; Prince Philip; Queen Elizabeth; Princess Diana; Sarah Ferguson; Pope Francis; Woody Allen; Mia Farrow; Harvey Weinstein; Bill Cosby; Kevin Spacey; Chris Tucker; Roman Polanski; Leonardo DiCaprio; Robert De Niro; Alec Baldwin; Steven Spielberg; George Clooney; Tom Hanks; Oprah Winfrey; Ellen DeGeneres; Howard Stern; Larry King; Charlie Rose; Barbara Walters; Matt Lauer; Tucker Carlson; Sean Hannity; Rachel Maddow; Megyn Kelly; Anderson Cooper; Jake Tapper; Bill O'Reilly; Roger Ailes; Rupert Murdoch; James Murdoch; Lachlan Murdoch; Les Wexner; Leslie Wexner; Warren Buffett; Jeff Bezos; Mark Zuckerberg; Elon Musk; Steve Jobs; Tim Cook; Larry Page; Sergey Brin; Eric Schmidt; Sheryl Sandberg; Jack Dorsey; Paul Allen; Steve Ballmer; Nathan Myhrvold; Marc Andreessen; Travis Kalanick; Masayoshi Son; Jack Ma; Jamie Dimon; Lloyd Blankfein; John Paulson; George Soros; Carl Icahn; Steve Schwarzman; Stephen Schwarzman; Ray Dalio; Bill Ackman; Ken Griffin; Paul Singer; Robert Mercer; Rebekah Mercer; Sheldon Adelson; Charles Koch; David Koch; Ronald Perelman; Ron Perelman; Ron Burkle; Richard Branson; Conrad Black; Bernie Madoff; Bernard Madoff; Robert Maxwell; Lynn Forester de Rothschild; Jacob Rothschild; Albert Einstein; Stephen Hawking; Richard Dawkins; Daniel Dennett; Steven Pinker; Sam Harris; Christopher Hitchens; Marvin Minsky; Murray Gell-Mann; Gerald Edelman; Francis Crick; James Watson; George Church; Craig Venter; Ray Kurzweil; Freeman Dyson; Frank Wilczek; Kip Thorne; Edward Witten; Alan Turing; Kurt Godel; John von Neumann; Isaac Newton; Charles Darwin; Sigmund Freud; Karl Marx; Friedrich Nietzsche; Friedrich Hayek; Milton Friedman; John Maynard Keynes; Paul Krugman; Joseph Stiglitz; Daniel Kahneman; Nassim Taleb; Edward Snowden; Julian Assange; Glenn Greenwald; Bob Woodward; Carl Bernstein; Maggie Haberman; Seymour Hersh; Ronan Farrow; Vicky Ward; Julie K. Brown; Julie Brown; James Patterson; Tina Brown; Graydon Carter; Arianna Huffington; Matt Drudge; Milo Yiannopoulos; Alex Jones; Michael Jackson; Mick Jagger; Bob Dylan; David Bowie; Paul McCartney; John Lennon; Muhammad Ali; Mike Tyson; Pablo Picasso; Andy Warhol; Jeff Koons; Damien Hirst; William Shakespeare; Adolf Hitler; Winston Churchill; Martin Luther King; Mahatma Gandhi; Abraham Lincoln; George Washington; Thomas Jefferson; Benjamin Franklin; Donald Glover; Jeffrey Epstein; Ahmed Chalabi; Hamid Karzai; Mohamed Nasheed; Abdulla Yameen; Maumoon Abdul Gayoom; Ross Perot; Pat Buchanan; Ann Coulter; Fareed Zakaria; David Brooks; Thomas Friedman; Anthony Scaramucci; Omarosa Manigault; Corey Lewandowski; Felix Sater; George Papadopoulos; Carter Page; Christopher Steele; Anthony Weiner; Huma Abedin; John Podesta; Tony Podesta; Debbie Wasserman Schultz; Gerald Ford; Lyndon Johnson; Dwight Eisenhower; Franklin Roosevelt; Theodore Roosevelt; Margaret Thatcher; Mikhail Gorbachev; Boris Yeltsin; Joseph Stalin; Mao Zedong; Dominique Strauss-Kahn; Christine Lagarde; Mario Draghi; Yanis Varoufakis; Alexis Tsipras; Francois Hollande
+Talulah Riley; Donald Trump; Melania Trump; Ivanka Trump; Jared Kushner; Eric Trump; Donald Trump Jr; Bill Clinton; Hillary Clinton; Chelsea Clinton; Barack Obama; Michelle Obama; Joe Biden; George Bush; George W. Bush; Jeb Bush; Ronald Reagan; Jimmy Carter; Richard Nixon; John McCain; Mitt Romney; Bernie Sanders; Elizabeth Warren; Nancy Pelosi; Chuck Schumer; Mitch McConnell; Paul Ryan; Ted Cruz; Marco Rubio; Chris Christie; Rudy Giuliani; Mike Pence; Mike Pompeo; Rex Tillerson; Steve Mnuchin; Steven Mnuchin; Wilbur Ross; Gary Cohn; John Kelly; John Bolton; Jeff Sessions; William Barr; Bill Barr; Robert Mueller; James Comey; Rod Rosenstein; Michael Cohen; Michael Flynn; Paul Manafort; Roger Stone; Kellyanne Conway; Sean Spicer; Sarah Huckabee Sanders; Reince Priebus; Stephen Miller; Alexander Acosta; Alex Acosta; Brett Kavanaugh; Neil Gorsuch; Antonin Scalia; Robert F. Kennedy; John F. Kennedy; Andrew Cuomo; Michael Bloomberg; Bill de Blasio; Eliot Spitzer; Bill Richardson; George Mitchell; Al Gore; John Kerry; Henry Kissinger; Condoleezza Rice; Colin Powell; Dick Cheney; Donald Rumsfeld; Susan Rice; Samantha Power; Janet Yellen; Ben Bernanke; Tim Geithner; Robert Rubin; Paul Volcker; Alan Greenspan; Eric Holder; Loretta Lynch; Preet Bharara; Cyrus Vance; Vladimir Putin; Sergey Lavrov; Sergei Lavrov; Dmitry Medvedev; Oleg Deripaska; Roman Abramovich; Vitaly Churkin; Benjamin Netanyahu; Bibi Netanyahu; Shimon Peres; Ariel Sharon; Mahmoud Abbas; Yasser Arafat; Bashar al-Assad; Hosni Mubarak; Abdel Fattah el-Sisi; Mohammed bin Salman; Mohammed bin Zayed; Mohamed bin Zayed; Recep Tayyip Erdogan; Tayyip Erdogan; Fethullah Gulen; Xi Jinping; Kim Jong Un; Angela Merkel; Emmanuel Macron; Nicolas Sarkozy; Tony Blair; Gordon Brown; David Cameron; Theresa May; Boris Johnson; Jeremy Corbyn; Nigel Farage; Viktor Orban; Matteo Salvini; Silvio Berlusconi; Narendra Modi; Hugo Chavez; Fidel Castro; Saddam Hussein; Osama bin Laden; Muammar Gaddafi; Kofi Annan; Ban Ki-moon; Prince Andrew; Prince Charles; Prince Philip; Queen Elizabeth; Princess Diana; Sarah Ferguson; Pope Francis; Woody Allen; Mia Farrow; Harvey Weinstein; Bill Cosby; Kevin Spacey; Chris Tucker; Roman Polanski; Leonardo DiCaprio; Robert De Niro; Alec Baldwin; Steven Spielberg; George Clooney; Tom Hanks; Oprah Winfrey; Ellen DeGeneres; Howard Stern; Larry King; Charlie Rose; Barbara Walters; Matt Lauer; Tucker Carlson; Sean Hannity; Rachel Maddow; Megyn Kelly; Anderson Cooper; Jake Tapper; Bill O'Reilly; Roger Ailes; Rupert Murdoch; James Murdoch; Lachlan Murdoch; Les Wexner; Leslie Wexner; Warren Buffett; Jeff Bezos; Mark Zuckerberg; Elon Musk; Steve Jobs; Tim Cook; Larry Page; Sergey Brin; Eric Schmidt; Sheryl Sandberg; Jack Dorsey; Paul Allen; Steve Ballmer; Nathan Myhrvold; Marc Andreessen; Travis Kalanick; Masayoshi Son; Jack Ma; Jamie Dimon; Lloyd Blankfein; John Paulson; George Soros; Carl Icahn; Steve Schwarzman; Stephen Schwarzman; Ray Dalio; Bill Ackman; Ken Griffin; Paul Singer; Robert Mercer; Rebekah Mercer; Sheldon Adelson; Charles Koch; David Koch; Ronald Perelman; Ron Perelman; Ron Burkle; Richard Branson; Conrad Black; Bernie Madoff; Bernard Madoff; Robert Maxwell; Lynn Forester de Rothschild; Jacob Rothschild; Albert Einstein; Stephen Hawking; Richard Dawkins; Daniel Dennett; Steven Pinker; Sam Harris; Christopher Hitchens; Marvin Minsky; Murray Gell-Mann; Gerald Edelman; Francis Crick; James Watson; George Church; Craig Venter; Ray Kurzweil; Freeman Dyson; Frank Wilczek; Kip Thorne; Edward Witten; Alan Turing; Kurt Godel; John von Neumann; Isaac Newton; Charles Darwin; Sigmund Freud; Karl Marx; Friedrich Nietzsche; Friedrich Hayek; Milton Friedman; John Maynard Keynes; Paul Krugman; Joseph Stiglitz; Daniel Kahneman; Nassim Taleb; Edward Snowden; Julian Assange; Glenn Greenwald; Bob Woodward; Carl Bernstein; Maggie Haberman; Seymour Hersh; Ronan Farrow; Vicky Ward; Julie K. Brown; Julie Brown; James Patterson; Tina Brown; Graydon Carter; Arianna Huffington; Matt Drudge; Milo Yiannopoulos; Alex Jones; Michael Jackson; Mick Jagger; Bob Dylan; David Bowie; Paul McCartney; John Lennon; Muhammad Ali; Mike Tyson; Pablo Picasso; Andy Warhol; Jeff Koons; Damien Hirst; William Shakespeare; Adolf Hitler; Winston Churchill; Martin Luther King; Mahatma Gandhi; Abraham Lincoln; George Washington; Thomas Jefferson; Benjamin Franklin; Donald Glover; Jeffrey Epstein; Ahmed Chalabi; Hamid Karzai; Mohamed Nasheed; Abdulla Yameen; Maumoon Abdul Gayoom; Ross Perot; Pat Buchanan; Ann Coulter; Fareed Zakaria; David Brooks; Thomas Friedman; Anthony Scaramucci; Omarosa Manigault; Corey Lewandowski; Felix Sater; George Papadopoulos; Carter Page; Christopher Steele; Anthony Weiner; Huma Abedin; John Podesta; Tony Podesta; Debbie Wasserman Schultz; Gerald Ford; Lyndon Johnson; Dwight Eisenhower; Franklin Roosevelt; Theodore Roosevelt; Margaret Thatcher; Mikhail Gorbachev; Boris Yeltsin; Joseph Stalin; Mao Zedong; Dominique Strauss-Kahn; Christine Lagarde; Mario Draghi; Yanis Varoufakis; Alexis Tsipras; Francois Hollande
 """
 EPSTEIN = "jeffrey e.;jeffrey epstein;j;jeevacation@gmail.com;jeffrey;ee;jeevacation;jeff epstein;je vacation;j jep;epstein jeffrey;jeffrey@jeffreyepstein.org;jefffrey epstein;jeeproject@yahoo.com;jeff;jeffrey epstein jeevacation@gmail.com;uncle f jeffrey epstein;jeffery edwards;j j;jee;jeffrey e;j e;jeffrey epstein <jeevacation@gmail.com>"
 PLACES = "paris london austin dallas jordan israel china india asia houston lincoln jackson trenton stanford princeton harvard columbia santa barbara san diego francisco jose palm beach orlando denver phoenix charleston virgin islands thomas james john croix york jersey manhattan brooklyn hampton georgetown washington kennedy geneva vienna berlin milan rome florence monaco cannes nice brussels oslo stockholm moscow dubai doha riyadh abu dhabi qatar beijing shanghai tokyo mumbai delhi singapore maldives male africa america europe berkeley oxford cambridge mit nyu yale christian islam muslim jewish catholic easter april may june august january summer monday tuesday wednesday thursday friday saturday sunday king queen prince princess lord duke dean judge pope florida carolina france iran arabia boston aspen munich ibiza september july october november december north south east west royal justice general home hill story index center business world street news daily red french top park gala us article president department secret reuters fox forbes attorney strategy boca lauderdale teterboro texas california chicago atlanta seattle zurich davos norway sweden egypt syria turkey russia ukraine korea japan canada mexico brazil cuba haiti lebanon libya kuwait bahrain oman yemen iraq pakistan nigeria kenya england scotland ireland wales spain italy greece germany poland netherlands belgium denmark finland bitcoin google apple microsoft amazon twitter facebook goldman morgan barclays jan feb mar apr jun jul aug sep sept oct nov dec mara lago brookings un".split()
