@@ -1,0 +1,44 @@
+name: Money Flows
+# Official records of who pays whom, once a week. No AI: see collector/moneyflows.py.
+on:
+  schedule:
+    - cron: "17 5 * * 0"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: money-flows
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Keep the nonprofit returns for a month
+        run: echo "MONTH=$(date +%Y-%m)" >> "$GITHUB_ENV"
+      - uses: actions/cache@v4
+        with:
+          path: raw/irs
+          key: irs-${{ env.MONTH }}
+      - name: Download
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc      # room for the donation file
+          sudo apt-get -qq install -y poppler-utils >/dev/null
+          pip install -q numpy networkx scipy openpyxl
+          mkdir -p raw
+          python collector/moneyflows_get.py raw
+      - name: Build
+        run: |
+          curl -sf "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/money-flows-data/desk.json" -o old_desk.json || true
+          python -W ignore collector/moneyflows.py raw out
+      - name: Publish
+        run: |
+          test -s out/core.json && test -s out/all.json && test -s out/desk.json
+          test "$(stat -c%s out/all.json)" -gt 2500000
+          cd out; git init -q -b money-flows-data; git config user.name 'github-actions[bot]'; git config user.email '41898282+github-actions[bot]@users.noreply.github.com'; git add -A; git commit -qm 'Money Flows'
+          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)" push -qf "https://github.com/$GITHUB_REPOSITORY" money-flows-data
+        env:
+          TOKEN: ${{ github.token }}
