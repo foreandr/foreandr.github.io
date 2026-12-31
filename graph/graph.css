@@ -138,3 +138,5 @@ details.about { margin-top: 1.6rem; border-top: 1px solid var(--line); padding-t
 .wave { width: 96px; height: 22px; display: block; } .wave rect { fill: var(--accent); }
 .player-bar { display: flex; align-items: center; gap: .9rem; margin: .2rem 0 1rem; } .player-bar .play { margin: 0; width: auto; padding-inline: 1.2rem; background: var(--ink); color: #0b0d13; font-weight: 600; } .clock { font-size: .95rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .path .spot { margin-right: .45rem; } .path .via { color: var(--accent); } .path li.on > .row { background: var(--lift); border-radius: 9px; } .path .hold { padding: .3rem 0 .8rem; } .path .hold .back { margin: .4rem 0 0; }
+#hits li small { display: block; color: var(--muted); font-size: .78rem; }
+#bar:focus-within { z-index: 7; }

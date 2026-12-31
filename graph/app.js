@@ -1,8 +1,8 @@
 // Colloquy. The map is cut into squares, and each depth splits a square in four. Only the squares
 // on screen and big enough to read are fetched, drawn and kept, so the size of the whole graph doesn't matter.
-import { store } from "./store.js?v=1";
+import { store } from "./store.js?v=2";
 import { view } from "./view.js?v=14";
-import { panels } from "./panel.js?v=11";
+import { panels } from "./panel.js?v=12";
 
 const $ = id => document.getElementById(id);
 const DATA = new URLSearchParams(location.search).get("data") === "test" ? "test/" : "data/";
@@ -84,11 +84,11 @@ async function start() {
       item.id = "hit" + i;
       item.setAttribute("role", "option");
       count.textContent = row[6] === 1 ? "once" : row[6].toLocaleString("en-CA") + " times";
-      item.append(row[1], count);
+      if (row[7]) { const by = document.createElement("small"); by.textContent = row[1]; const both = document.createElement("div"); both.append(row[7], by); item.append(both, count); } else item.append(row[1], count);
       item.onpointerdown = event => { event.preventDefault(); go(row); };
       return item;
     }));
-    if (!hits.length && key(box.value).length > 1) { const none = document.createElement("li"); none.textContent = "Nobody by that name"; list.append(none); }
+    if (!hits.length && key(box.value).length > 1) { const none = document.createElement("li"); none.textContent = "No person or show by that name"; list.append(none); }
     list.hidden = !list.children.length;
     box.setAttribute("aria-expanded", !list.hidden);
     mark();

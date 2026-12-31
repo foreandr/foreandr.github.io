@@ -166,7 +166,7 @@ export function panels({ meta, person, find, links, map, body }) {
       const mine = ++turn, text = box.value.trim(), found = text === chosen ? [] : await find(text);
       if (mine !== turn) return;
       hits = found.slice(0, 6);
-      list.replaceChildren(...hits.map(row => el("li", {}, el("button", { type: "button", class: "row", onclick: () => done(row[0]) }, el("strong", {}, row[1]), el("small", {}, plural(row[6], "video"))))),
+      list.replaceChildren(...hits.map(row => el("li", {}, el("button", { type: "button", class: "row", onclick: () => done(row[0]) }, el("strong", {}, row[1]), el("small", {}, (row[7] ? row[7] + ", " : "") + plural(row[6], "video"))))),
         ...(!hits.length && text.length > 1 && text !== chosen ? [el("li", { class: "none" }, "Nobody by that name")] : []));
     };
     box.addEventListener("input", show);
