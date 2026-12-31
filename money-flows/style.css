@@ -25,3 +25,4 @@ main{grid-template-rows:auto minmax(0,1fr) auto}#years{display:flex;align-items:
 .vs{position:relative;height:14px;min-width:90px}.vs i{position:absolute;left:0;top:2px;height:10px;border-radius:0 3px 3px 0}.vs u{position:absolute;top:-2px;height:18px;width:2px;background:var(--ink)}.wrap{overflow-x:auto}.seats .w{min-width:130px}.wrap .tab th.n,.wrap .tab td.n{white-space:nowrap;padding-left:10px}
 #page>*{min-width:0;max-width:100%}.wrap .tab td:first-child{min-width:96px}
 @media(max-width:760px){main{min-width:0;grid-template-columns:minmax(0,1fr)}}
+.chip.ask{color:var(--ink);background:#fff}#key .lab{margin-left:8px}
