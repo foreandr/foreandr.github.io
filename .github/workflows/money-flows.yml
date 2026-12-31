@@ -30,13 +30,18 @@ jobs:
           pip install -q numpy networkx scipy openpyxl
           mkdir -p raw
           python collector/moneyflows_get.py raw
+          # ten years of totals live in their own branch, so only this cycle is read again
+          git clone -q --depth 1 -b money-flows-past "https://github.com/$GITHUB_REPOSITORY" past
+          (cd collector && python moneyflows_past.py ../raw ../past fec)
+        env:
+          SEC_CONTACT: ${{ secrets.SEC_CONTACT }}
       - name: Build
         run: |
           curl -sf "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/money-flows-data/desk.json" -o old_desk.json || true
-          python -W ignore collector/moneyflows.py raw out
+          python -W ignore collector/moneyflows.py raw out past
       - name: Publish
         run: |
-          test -s out/core.json && test -s out/all.json && test -s out/desk.json
+          test -s out/core.json && test -s out/all.json && test -s out/desk.json && test -s out/hist.json
           test "$(stat -c%s out/all.json)" -gt 2500000
           cd out; git init -q -b money-flows-data; git config user.name 'github-actions[bot]'; git config user.email '41898282+github-actions[bot]@users.noreply.github.com'; git add -A; git commit -qm 'Money Flows'
           git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)" push -qf "https://github.com/$GITHUB_REPOSITORY" money-flows-data

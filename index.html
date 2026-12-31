@@ -114,7 +114,7 @@
   </dialog>
   <script type="module" src="/now.js?v=2"></script>
   <script type="module">
-    import { fileSize, stored } from "/charts.js?v=mf1";
+    import { fileSize, stored } from "/charts.js?v=mf2";
     for (const line of document.querySelectorAll("[data-stores]")) {
       stored(line.dataset.stores).then(found => { line.textContent = "Stores " + fileSize(found.bytes) + " of data"; line.hidden = false; }).catch(() => { /* the line stays hidden */ });
     }

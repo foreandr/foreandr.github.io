@@ -4,7 +4,7 @@ Organisations join on official numbers first (UEI, EIN, BN, FEC id), then on one
 People are never joined across organisations on a name alone: the page lists those as unconfirmed.
 Home addresses, birth dates, postcodes and small donors are never written out.
 """
-import calendar, csv, io, json, math, re, subprocess, sys, time, zipfile, xml.etree.ElementTree as ET
+import calendar, csv, gzip, io, json, math, re, subprocess, sys, time, zipfile, xml.etree.ElementTree as ET
 from collections import Counter as C, defaultdict as DD
 from pathlib import Path
 import numpy as np
@@ -17,7 +17,7 @@ CO, NP, GOV, PAC, POL, PER, INT, NAT, UNI, LOB, LAW = range(11)
 # how two things can be linked: name, currency, words from the first to the second, words from the second to the first
 TYPES = [["contract", "$", "paid for work", "got contracts from"], ["grant", "$", "gave grants to", "got grants from"], ["gift", "$", "gave to", "got money from"], ["politics", "$", "gave to", "got donations from"], ["for", "$", "spent supporting", "was backed by"], ["against", "$", "spent opposing", "was opposed by"], ["runs", "", "helps run", "is run by"], ["lobby", "$", "paid to lobby", "lobbied for"], ["office", "", "holds office in", "includes"], ["part", "", "is part of", "includes"], ["ca_contract", "C$", "awarded contracts to", "got contracts from"], ["ca_gift", "C$", "gave to", "got money from"], ["uk_gift", "£", "donated to", "got donations from"], ["staff", "$", "had staff who gave to", "got donations from staff of"], ["works", "", "listed as employer", "is listed as employer by"],
  ["uni", "$", "had people or groups who paid", "reported money from"], ["agent", "", "is represented in the US by", "works in the US for"], ["from", "", "is from", "is home to"], ["wb", "$", "paid, with World Bank money,", "got World Bank-funded work from"], ["eulobby", "€", "spent on lobbying", "was lobbied by"], ["buy", "$", "bought shares in", "had shares bought by"], ["sell", "$", "sold shares in", "had shares sold by"],
- ["law", "", "set the budget of", "was funded by"], ["yes", "", "voted for", "passed with votes from"], ["no", "", "voted against", "was opposed by"], ["lend", "$", "financed contracts in", "had contracts financed by"]]
+ ["law", "", "set the budget of", "was funded by"], ["yes", "", "voted for", "passed with votes from"], ["no", "", "voted against", "was opposed by"], ["lend", "$", "financed contracts in", "had contracts financed by"], ["holds", "$", "holds shares in", "has shares held by"]]
 TX = {t[0]: i for i, t in enumerate(TYPES)}
 nodes, at = [], {}; edges = DD(lambda: [0.0, 0])
 def node(i, name, kind, sub="", place=""):
@@ -26,6 +26,14 @@ def node(i, name, kind, sub="", place=""):
 def link(a, b, t, amt=0, n=1):
     if a == b: return
     e = edges[(a, b, TX[t])]; e[0] += amt or 0; e[1] += n
+# every link keeps the records it came from, and what it was worth each year
+CITE, YRS_ = DD(list), DD(C); Y0, Y1 = 2016, time.gmtime().tm_year; PAST = Path(sys.argv[3]) if len(sys.argv) > 3 else RAW / "past"
+def cite(a, b, t, w, *ref):
+    if a is not None and b is not None and a != b: CITE[(a, b, TX[t])].append((w or 0, ref))
+def when(a, b, t, y, v):
+    y = int(y) if str(y).isdigit() else 0
+    if a is not None and b is not None and a != b and Y0 <= y <= Y1 and v: YRS_[(a, b, TX[t])][y] += v
+def past(n): return json.load(gzip.open(PAST / n)) if (PAST / n).exists() else None
 byname = {}                                    # plain name -> node, for organisations only
 def org(name, kind=CO, sub="", place="", make=True):
     k = key(name)
@@ -36,10 +44,14 @@ def org(name, kind=CO, sub="", place="", make=True):
 NICE = {"RTX": "RTX (Raytheon)", "HII": "HII", "BAE SYSTEMS": "BAE Systems", "L3HARRIS TECHNOLOGIES": "L3Harris", "GE AEROSPACE": "GE Aerospace", "SPACEX": "SpaceX", "THE CIGNA GROUP": "Cigna", "UNITEDHEALTH GROUP": "UnitedHealth", "SAIC": "SAIC", "IBM": "IBM", "KBR": "KBR", "V2X": "V2X", "AT&T": "AT&T", "CACI INTERNATIONAL": "CACI", "TRIWEST HEALTHCARE ALLIANCE": "TriWest", "UPS": "UPS", "CGI": "CGI", "MCKESSON": "McKesson", "FEDEX": "FedEx", "AEROVIRONMENT": "AeroVironment", "QINETIQ": "QinetiQ", "JPMORGAN CHASE": "JPMorgan Chase", "T-MOBILE": "T-Mobile", "BLACKROCK": "BlackRock", "THE HOME DEPOT": "Home Depot", **{k: k.title() for k in ("BOEING", "LOCKHEED MARTIN", "NORTHROP GRUMMAN", "GENERAL DYNAMICS", "HONEYWELL", "LEIDOS", "BOOZ ALLEN HAMILTON", "PALANTIR TECHNOLOGIES", "ANDURIL INDUSTRIES", "AMAZON", "GOOGLE", "META", "MICROSOFT", "ORACLE", "KOCH", "DELOITTE", "ACCENTURE", "HUMANA", "PFIZER", "WALMART", "COMCAST", "VERIZON", "BLUE ORIGIN")}}
 
 # ================= nonprofits =================
-best = {}
+best = {}; OLDORG, OLDGIFT = {}, C()
 for f in sorted((RAW / "irs").glob("*.jsonl")):
     for l in open(f):
-        o = json.loads(l); b = best.get(o["ein"])
+        o = json.loads(l); b = best.get(o["ein"]); k_ = (o["ein"], o["end"][:4])
+        if k_ not in OLDORG and (o["rev"] >= 1e8 or o["ast"] >= 5e8 or o["gave"] >= 1e7) and not (o["gave"] > 5e7 and o["gave"] > 2 * (o["rev"] + o["ast"])):
+            OLDORG[k_] = [o["rev"], o["ast"], o["gave"], o.get("gov", 0)]
+            for g in o["g"]:
+                if g[2] >= 50000: OLDGIFT[(*k_, g[0] if re.fullmatch(r"\d{9}", g[0]) else "", g[1], g[3])] += g[2]
         if not b or (o["end"], o["rev"]) >= (b["end"], b["rev"]): best[o["ein"]] = o
 for o in best.values():                        # typing slips: nobody gives away several times what they have
     if o["gave"] > 5e7 and o["gave"] > 2 * (o["rev"] + o["ast"]): o["gave"] = 0; o["g"] = []
@@ -71,8 +83,26 @@ inc = C()
 for (a, b), v in gr.items(): inc[b] += v
 for (a, b), v in gr.items():
     if (v >= 1e6 and (b in keep or inc[b] >= 1e7)) or (b in NEWS and inc[b] >= 5e5 and v >= 5e4):
-        j = einnode(b, *grn[b]); link(einnode(a), j, "gift", v)
+        j = einnode(b, *grn[b]); link(einnode(a), j, "gift", v); cite(einnode(a), j, "gift", v, "n", a, best[a]["end"], round(v))
         if b in NEWS: nodes[j]["x"]["news"] = 1; nodes[j]["s"] = "News or media nonprofit"
+for y in range(2019, Y1 - 1):
+    q = past(f"irs_{y}.json.gz")
+    for e, yr, n, st, *v in (q or {}).get("orgs", []): OLDORG.setdefault((e, yr), v)
+    fresh_ = {(g[0], g[1]) for g in OLDGIFT}
+    for e, yr, e2, n, st, v in (q or {}).get("gifts", []):
+        if (e, yr) not in fresh_: OLDGIFT[(e, yr, e2, n, st)] += v
+for (e, yr, e2, n, st), v in OLDGIFT.items():
+    if "e:" + e not in at: continue
+    t = e2 if e2 and e2 != "000000000" else place.get((key(n, False), st))
+    if not t or t == e: continue
+    a = at["e:" + e]; b = at.get("e:" + t); b = b if b is not None else einnode(t, n, st) if v >= 1e7 else None
+    if b is not None: when(a, b, "gift", yr, v); (a, b, TX["gift"]) in edges or cite(a, b, "gift", v, "n", e, yr, v)
+for (e, yr), v in OLDORG.items():
+    if "e:" + e in at and yr.isdigit() and Y0 <= int(yr) <= Y1: nodes[at["e:" + e]]["x"].setdefault("yr", {})[yr] = v
+OLDGIFT.clear(); OLDORG.clear(); gr.clear(); grn.clear()
+for e, o in best.items():                      # the grants are in the graph now, and memory is short
+    o["g"] = ()
+    if "e:" + e not in at: o["p"] = ()
 say("after nonprofits", len(nodes), len(edges))
 
 # ================= US government money =================
@@ -81,18 +111,27 @@ US = node("us", "United States government", GOV, "Government", "US"); LABEL = {"
 def agency(n, top=None):
     i = node("g:" + n, LABEL.get(n, n), GOV, "US agency", "US"); p = US if not top or top == n else agency(top); link(i, p, "part"); return i
 SKIP = re.compile(r"MISCELLANEOUS FOREIGN|REDACTED|MULTIPLE RECIPIENTS|MULTIPLE FOREIGN|UNDISCLOSED|INDIVIDUAL RECIP|PRIVATE INDIVIDUAL|DOMESTIC AWARDEE"); subs = DD(C); spent = C()
-for tier, name, top, kind, rid, rn, uei, amt in S["rows"]:
-    if amt < 1e6 or SKIP.search(rn.upper()) or (tier == "toptier" and top == "Department of Defense" and kind == "contract"): continue
+def recipient(rid, rn, kind, make=True):
     p = PARENT.get(rid); own = key(rn); types = p[5] if p else []; st = p[6] if p else ""
     label = rn if own in BIG or not p or not p[2] else p[2]; k = key(label)
     gv = any("government" in t for t in types) or re.search(r"\b(STATE OF|DEPARTMENT|COMMONWEALTH|COUNTY|CITY OF|TRANSIT AUTHORITY|TREASURY|GOVERNMENT OF)\b", rn.upper())
     if k not in byname and own in byname and nodes[byname[own]]["p"] == st: k = own; label = rn
     if k in byname and nodes[byname[k]]["id"].startswith("e:") and nodes[byname[k]]["p"] and st and nodes[byname[k]]["p"] != st: i = node("u:" + k + st, nice(label), GOV if gv else CO, "", st)     # same name, different state: not the same body
+    elif not make and k not in byname: return None, own, k
     elif gv and k not in byname: i = org(label, GOV, "State or local government" if st else "Government", st or (p[7].title() if p and p[7] else ""))
     else: i = org(label, NP if any("nonprofit" in t or "higher_education" in t for t in types) else CO, "Contractor" if kind == "contract" else "Grant recipient", (p[7].title() if p and p[7] and p[7] != "UNITED STATES" else st) or "")
+    return i, own, k
+for tier, name, top, kind, rid, rn, uei, amt in S["rows"]:
+    if amt < 1e6 or SKIP.search(rn.upper()) or (tier == "toptier" and top == "Department of Defense" and kind == "contract"): continue
+    i, own, k = recipient(rid, rn, kind)
     if i is None: continue
-    link(agency(name, top), i, kind, amt); spent[(i, kind)] += amt
+    g_ = agency(name, top); link(g_, i, kind, amt); spent[(i, kind)] += amt; cite(g_, i, kind, amt, "u", rid, YEAR.get((name, kind), FY), nice(rn), round(amt))
     if own != k: subs[i][nice(rn)] += amt
+for y in range(Y0, FY + 1):
+    for tier, name, top, kind, rid, rn, amt in past(f"spend_{y}.json.gz") or []:
+        if SKIP.search(rn.upper()): continue
+        i, *_ = recipient(rid, rn, kind, amt >= 5e7)
+        if i is not None: g_ = agency(name, top); when(g_, i, kind, y, amt); (g_, i, TX[kind]) in edges or cite(g_, i, kind, amt, "u", rid, y, nice(rn), amt)
 say("after spending", len(nodes), len(edges))
 
 # ================= people who run things =================
@@ -122,7 +161,7 @@ for m in ET.parse(RAW / "senate.xml").getroot().iter("member"): off[m.findtext("
 FULL = {"R": "Republican", "D": "Democrat", "I": "Independent", "ID": "Independent"}
 def politician(i, n, p, place, body=None):
     q = node(i, n, POL, f"{p}, {'senator' if body == SENATE else 'representative' if body == HOUSE else 'candidate'}", place); nodes[q]["x"]["party"] = p[:1]
-    if body is not None: link(q, body, "office")
+    if body is not None: link(q, body, "office"); cite(q, body, "office", 1, "x", "Official list of members", "https://clerk.house.gov/Members" if body == HOUSE else "https://www.senate.gov/senators/")
     return q
 for l in J("legislators.json"):
     b = l["id"]["bioguide"]
@@ -174,7 +213,7 @@ for c, k, t, v in P2:
     b = cnode(k)
     if b is None or ctot[c] < 1e5: continue
     a = committee(c)
-    if a is not None and v: link(a, b, t, v)
+    if a is not None and v: link(a, b, t, v); cite(a, b, t, v, "p" if t == "politics" else "i", c, k, t, round(v), com[c][1])
 say("after PACs", len(nodes), len(edges))
 def lean(c):
     r = com.get(c)
@@ -217,21 +256,21 @@ def same(l):
         if k and not NOJOB.match(k): q["e"][k] += s
     return out
 def lean3(cs): o = C(); [o.update({LEAN.get(c, "O"): v}) for c, v in cs.items()]; return [round(o[x]) for x in "DRO"]
-donors = []; samename = 0
+donors = []; DON = {}
 for w, l in grp.items():
     if sum(sum(x[3].values()) for x in l) < 1e5: continue
     for q in same(l):
         s = sum(q["c"].values())
         if s < 1e5: continue
-        nm = person(q["n"].most_common(1)[0][0]); st = q["st"].most_common(1)[0][0]; i = node(f"d:{w}:{st}", nm, PER, "Political donor", st); x = nodes[i]["x"]; x["given"] = round(s); x["lean"] = lean3(q["c"]); x["job"] = nice(q["raw"].most_common(1)[0][0]) if q["raw"] else ""; donors.append(i)
+        nm = person(q["n"].most_common(1)[0][0]); st = q["st"].most_common(1)[0][0]; i = node(f"d:{w}:{st}", nm, PER, "Political donor", st); x = nodes[i]["x"]; x["given"] = round(s); x["lean"] = lean3(q["c"]); x["job"] = nice(q["raw"].most_common(1)[0][0]) if q["raw"] else ""; donors.append(i); [DON.setdefault((w, s_), i) for s_ in q["st"]]
         for c, v in q["c"].items():
             if v < 25000: continue
             b = committee(c)
-            if b is not None: link(i, b, "politics", v)
+            if b is not None: link(i, b, "politics", v); cite(i, b, "politics", v, "d", c, q["n"].most_common(1)[0][0], round(v))
         # the donor's own filing names the employer; same name on that employer's own list of leaders means the same person
         for k, v in q["e"].most_common(3):
             o = byname.get(k)
-            if o is not None: link(i, o, "runs" if any(who(m[0]) == w for m in team[o]) else "works"); x["same"] = 1
+            if o is not None: link(i, o, "runs" if any(who(m[0]) == w for m in team[o]) else "works"); x["same"] = 1; cite(i, o, "runs" if (i, o, TX["runs"]) in edges else "works", 1, "d", max(q["c"], key=q["c"].get), q["n"].most_common(1)[0][0], 0)
 cmname = {}
 for c, v in com.items(): cmname.setdefault(key(v[1], False), c)
 for n, cs in orgs.items():
@@ -243,15 +282,40 @@ for n, cs in orgs.items():
     nodes[i]["x"]["given"] = nodes[i]["x"].get("given", 0) + round(s)
     for c, v in cs.items():
         b = committee(c)
-        if b is not None and v >= 25000: link(i, b, "politics", v)
+        if b is not None and v >= 25000: link(i, b, "politics", v); cite(i, b, "politics", v, "d", c, n, round(v))
 for i, cs in staff.items():
     s = sum(cs.values())
     if s < 1e4: continue
     nodes[i]["x"]["staff"] = lean3(cs)
     for c, v in cs.most_common(5):
-        if v >= 1e5: b = committee(c); b is not None and link(i, b, "staff", v)
+        if v >= 1e5: b = committee(c); b is not None and (link(i, b, "staff", v), cite(i, b, "staff", v, "s", c, nodes[i]["n"], round(v)))
 for c, i in list(comof.items()):               # leadership PACs and joint funds point at the politician they serve
-    if i is not None and nodes[i]["id"][:2] == "k:" and com[c][14] in person_of: link(person_of[com[c][14]], i, "runs")
+    if i is not None and nodes[i]["id"][:2] == "k:" and com[c][14] in person_of: link(person_of[com[c][14]], i, "runs"); cite(person_of[com[c][14]], i, "runs", 1, "x", "Committee registration", f"https://www.fec.gov/data/committee/{c}/")
+big.clear(); grp.clear(); emp.clear(); orgs.clear(); staff.clear(); P2.clear(); NOTE.clear()
+# ---- earlier cycles, and this one by calendar year ----
+def oldgroup(n, make):
+    c0 = cmname.get(key(n, False)) or cmname.get(key(n, False) + " PAC"); return committee(c0) if c0 else org(n, CO, "Political donor", "", make)
+for cy in range(2016, Y1 + 2, 2):
+    q = past(f"fec_{cy}.json.gz")
+    if not q: continue
+    for c, v in q["cm"].items(): com.setdefault(c, [c, v[0], "", "", "", "", v[7], "", v[1], v[2], v[3], "", v[4], v[5], v[6]]); cmname.setdefault(key(v[0], False), c)
+    for c, v in q["cn"].items(): cand.setdefault(c, [c, v[0], v[1], "", v[2]])
+    ct = C(); [ct.update({k: v}) for c, k, t, y, v in q["pay"]]; [got.__setitem__(k, max(got[k], v if v >= 2e6 else 0)) for k, v in ct.items()]
+    for c, k, t, y, v in q["pay"]:
+        b = cnode(k)
+        if b is None or c not in com: continue
+        a = committee(c, v >= 2.5e5)
+        if a is None: continue
+        if (a, b, TX[t]) in edges or v >= 25000: when(a, b, t, y, v); (a, b, TX[t]) in edges or cite(a, b, t, v, "p" if t == "politics" else "i", c, k, t, v, com[c][1], cy)
+    for grp_, per_ in (("people", 1), ("groups", 0)):
+        for k, (n, cs) in q[grp_].items():
+            tot = sum(cs.values())
+            if per_: w, st = k.split("|"); i = DON.get((w, st)); i = i if i is not None else (node(f"d:{w}:{st}", person(n), PER, "Political donor", st) if tot >= 1e6 and " " in w else None); i is not None and DON.setdefault((w, st), i)
+            else: i = None if n in ("ACTBLUE", "WINRED") else oldgroup(n, tot >= 1e6)
+            if i is None: continue
+            for cyr, v in cs.items():
+                c, y = cyr.split("|"); b = committee(c, tot >= 1e6) if c in com else None
+                if b is not None and v > 0 and y.isdigit() and ((i, b, TX["politics"]) in edges or v >= 1e5): when(i, b, "politics", y, v); (i, b, TX["politics"]) in edges or cite(i, b, "politics", v, "d", c, n, v, cy)
 say("after donors", len(nodes), len(edges), "donors", len(donors))
 
 # ================= arms makers =================
@@ -291,7 +355,7 @@ for y in ys:
     for r in rd(f"ca_qualified_donees_{y}.csv"): q[(r["BN"], r["Donee BN"])] += f0(r["Total Gifts"])
     done = {a for a, _ in q}; gifts = {k: v for k, v in gifts.items() if k[0] not in done}; gifts.update(q)
 for (a, b), v in gifts.items():
-    if v >= 1e6 and a in cid and b in cid: link(canode(a), canode(b), "ca_gift", v)
+    if v >= 1e6 and a in cid and b in cid: link(canode(a), canode(b), "ca_gift", v); cite(canode(a), canode(b), "ca_gift", v, "q", a, cfin[a][1]["FPE"] if a in cfin else "", round(v)); when(canode(a), canode(b), "ca_gift", (cfin[a][1]["FPE"] if a in cfin else "")[:4], v)
 cd = DD(list)
 for y in ys:
     q = DD(list)
@@ -303,16 +367,27 @@ pc = {}; last = max(r for r in (x["reporting_period"][:9] for x in rd("ca_contra
 for r in rd("ca_contracts.csv"):
     if r["reporting_period"][:9] in CFY:
         k = (r["owner_org"], r["procurement_id"] or r["reference_number"], key(r["vendor_name"])); q = pc.get(k)
-        if not q or r["reporting_period"] >= q[0]: pc[k] = (r["reporting_period"], r["vendor_name"], r["owner_org_title"].split(" | ")[0], f0(r["contract_value"]))
+        if not q or r["reporting_period"] >= q[0]: pc[k] = (r["reporting_period"], r["vendor_name"], r["owner_org_title"].split(" | ")[0], f0(r["contract_value"]), r["owner_org"] + "," + r["reference_number"], r["contract_date"])
 cv, cn = C(), {}
-for (o, _, k), (p_, v, d, a) in pc.items(): cv[(d, k)] += a; cn.setdefault(k, v)
+cr = DD(list)
+for (o, _, k), (p_, v, d, a, ref, dt) in pc.items(): cv[(d, k)] += a; cn.setdefault(k, v); cr[(d, k)].append((a, ref, dt))
 for (d, k), v in cv.items():
     if v >= 5e6 and len(k) > 2 and not re.search(r"REDACTED|WITHHELD|VARIOUS|NOT DISCLOSED|CONFIDENTIAL", k):
-        a = node("cg:" + d, d if "Canad" in d else d + " (Canada)", GOV, "Canadian department", "Canada"); link(a, CA, "part"); i = org(cn[k], CO, "Contractor", "Canada"); i is not None and link(a, i, "ca_contract", v)
+        a = node("cg:" + d, d if "Canad" in d else d + " (Canada)", GOV, "Canadian department", "Canada"); link(a, CA, "part"); i = org(cn[k], CO, "Contractor", "Canada"); i is not None and (link(a, i, "ca_contract", v), [cite(a, i, "ca_contract", q[0], "c", q[1], q[2], round(q[0])) for q in sorted(cr[(d, k)], reverse=True)[:3]])
+ph = {}
+for r in rd("ca_contracts.csv"):
+    if r["contract_date"][:4] >= str(Y0):
+        k = key(r["vendor_name"]); q = (r["owner_org"], r["procurement_id"] or r["reference_number"], k)
+        if k in byname and (q not in ph or r["reporting_period"] >= ph[q][0]): ph[q] = (r["reporting_period"], r["owner_org_title"].split(" | ")[0], f0(r["contract_value"]), r["contract_date"][:4], r["owner_org"] + "," + r["reference_number"], r["contract_date"])
+hv = C(); hr = {}
+for (o, _, k), (p_, d, v, y, ref, dt) in ph.items(): hv[(d, k, y)] += v; hr[(d, k)] = max(hr.get((d, k), (0,)), (v, ref, dt))
+for (d, k, y), v in hv.items():
+    if v >= 5e6 and "cg:" + d in at: a, i = at["cg:" + d], byname[k]; when(a, i, "ca_contract", y, v); (a, i, TX["ca_contract"]) in edges or cite(a, i, "ca_contract", v, "c", hr[(d, k)][1], hr[(d, k)][2], round(hr[(d, k)][0]))
+ph.clear()
 PMC = node("cg:Cabinet", "Cabinet of Canada", GOV, "Ministers", "Canada"); COM_ = node("cg:Commons", "House of Commons of Canada", GOV, "Parliament", "Canada"); link(PMC, CA, "part"); link(COM_, CA, "part"); mpn = {}
 cparty = {"Conservative": "Conservative Party of Canada", "Liberal": "Liberal Party of Canada", "NDP": "New Democratic Party", "Bloc Québécois": "Bloc Québécois", "Green Party": "Green Party of Canada"}
 for m in ET.parse(RAW / "ca_mps.xml").getroot():
-    g = m.findtext; n = f"{g('PersonOfficialFirstName')} {g('PersonOfficialLastName')}"; i = mpn[g("PersonId")] = node("mp:" + g("PersonId"), n, POL, f"{g('CaucusShortName')}, MP", g("ConstituencyName")); nodes[i]["x"]["party"] = "C" + g("CaucusShortName")[:1]; link(i, COM_, "office"); q = cparty.get(g("CaucusShortName"))
+    g = m.findtext; n = f"{g('PersonOfficialFirstName')} {g('PersonOfficialLastName')}"; i = mpn[g("PersonId")] = node("mp:" + g("PersonId"), n, POL, f"{g('CaucusShortName')}, MP", g("ConstituencyName")); nodes[i]["x"]["party"] = "C" + g("CaucusShortName")[:1]; link(i, COM_, "office"); cite(i, COM_, "office", 1, "x", "Official list of members", "https://www.ourcommons.ca/Members/en/search"); q = cparty.get(g("CaucusShortName"))
     if q: link(i, node("cp:" + q, q, PAC, "Party", "Canada"), "office")
 for m in ET.parse(RAW / "ca_ministers.xml").getroot():
     g = m.findtext; i = mpn.get(g("PersonId")) or node("mp:" + g("PersonId"), f"{g('PersonOfficialFirstName')} {g('PersonOfficialLastName')}", POL, "Minister", "Canada"); nodes[i]["s"] = nodes[i]["s"].split(",")[0] + ", " + g("Title"); link(i, PMC, "office")
@@ -336,35 +411,39 @@ def ukparty(n):
     n = re.sub(r"\s*\(.*?\)|\s+Party$| and Unionist Party$", "", n).strip(); n = {"Labour": "Labour", "Conservative and Unionist": "Conservative"}.get(n, n); return node("up:" + n, n + (" Party (UK)" if n in ("Labour", "Conservative", "Green") else ""), PAC, "Party", "United Kingdom")
 for h, i_, n, p_, w, sx in J("uk_members.json"):
     if h == 2: continue
-    i = node(f"um:{i_}", n, POL, f"{p_}, MP", w or "United Kingdom"); nodes[i]["x"]["party"] = "U" + p_[:1]; mp[i_] = i; upn[who(n)] = i; nodes[i]["x"]["sex"] = sx; link(i, UKC, "office")
+    i = node(f"um:{i_}", n, POL, f"{p_}, MP", w or "United Kingdom"); nodes[i]["x"]["party"] = "U" + p_[:1]; mp[i_] = i; upn[who(n)] = i; nodes[i]["x"]["sex"] = sx; link(i, UKC, "office"); cite(i, UKC, "office", 1, "x", "Official member page", f"https://members.parliament.uk/member/{i_}/contact")
     if p_ and p_ != "Independent": link(i, ukparty(p_), "office")
 for q in J("uk_posts.json"):
     q = q.get("value", q)
     for h in q.get("postHolders", []):
         m = h["member"]["value"]; i = mp.get(m["id"]) or node(f"um:{m['id']}", m["nameDisplayAs"], POL, f"{(m.get('latestParty') or {}).get('name', '')}, Lords", "United Kingdom"); nodes[i]["s"] = nodes[i]["s"].split(",")[0] + ", " + q["name"]; link(i, UKG, "office")
-ug = DD(float); un = {}
+ug = DD(float); un = {}; ur, uh = DD(list), DD(C)
 pound = lambda s: float(s.replace("£", "").replace(",", "") or 0)
-for r in rd("uk_gifts.csv"):
+UKOLD = list(csv.DictReader(io.TextIOWrapper(gzip.open(PAST / "uk_gifts.csv.gz"), "utf-8-sig"))) if (PAST / "uk_gifts.csv.gz").exists() else []
+for old_, r in [*((0, r) for r in rd("uk_gifts.csv")), *((1, r) for r in UKOLD)]:
     if r["DonorStatus"] == "Public Fund" or not r["DonorName"].strip(): continue
-    ind = r["DonorStatus"] == "Individual"; d = ("p", who(r["DonorName"])) if ind else ("o", key(r["DonorName"])); ug[(d, r["RegulatedEntityName"].strip(), r["RegulatedEntityType"])] += pound(r["Value"]); un.setdefault(d, (re.sub(r"\s+", " ", re.sub(r"^(Mr|Mrs|Ms|Dr|Sir|Prof)\s+", "", r["DonorName"].strip())), r["DonorStatus"]))
+    ind = r["DonorStatus"] == "Individual"; d = ("p", who(r["DonorName"])) if ind else ("o", key(r["DonorName"])); k_ = (d, r["RegulatedEntityName"].strip(), r["RegulatedEntityType"]); uh[k_][r["AcceptedDate"][-4:]] += pound(r["Value"]); ur[k_].append((pound(r["Value"]), r["ECRef"], r["AcceptedDate"])); old_ or ug.__setitem__(k_, ug[k_] + pound(r["Value"])); un.setdefault(d, (re.sub(r"\s+", " ", re.sub(r"^(Mr|Mrs|Ms|Dr|Sir|Prof)\s+", "", r["DonorName"].strip())), r["DonorStatus"]))
 utot = C()
 for (d, e, t), v in ug.items(): utot[d] += v
-for (d, e, t), v in ug.items():
-    if utot[d] < 5e4 or v < 1e4: continue
+def ukedge(d, e, t):
     if t == "Political Party": b = ukparty(e)
     else: b = upn.get(who(e)) if t in ("Regulated Donee", "MP - Member of Parliament") else None
     if b is None: b = node("ur:" + e, e, PAC, "Campaign group" if "Third" in t or "Referendum" in t else "Politician or group", "United Kingdom")
     n, st = un[d]
-    if d[0] == "p": a = node("ud:" + d[1], n, PER, "Political donor", "United Kingdom"); nodes[a]["x"]["ukgiven"] = round(utot[d])
-    else:
-        a = byname.get(d[1]); a = a if a is not None and nodes[a]["p"] in ("United Kingdom", "") else node("uo:" + d[1], n, UNI if st == "Trade Union" else CO, "Union" if st == "Trade Union" else st, "United Kingdom"); nodes[a]["x"]["ukgiven"] = round(utot[d])
-    link(a, b, "uk_gift", v)
+    if d[0] == "p": a = node("ud:" + d[1], n, PER, "Political donor", "United Kingdom")
+    else: a = byname.get(d[1]); a = a if a is not None and nodes[a]["p"] in ("United Kingdom", "") else node("uo:" + d[1], n, UNI if st == "Trade Union" else CO, "Union" if st == "Trade Union" else st, "United Kingdom")
+    return a, b
+for (d, e, t), h_ in uh.items():
+    v = ug.get((d, e, t), 0); now_ = utot[d] >= 5e4 and v >= 1e4
+    if not now_ and sum(h_.values()) < 1e5: continue
+    a, b = ukedge(d, e, t); [when(a, b, "uk_gift", y, q) for y, q in h_.items()]; [cite(a, b, "uk_gift", *q[:1], "k", q[1], q[2], round(q[0])) for q in sorted(ur[(d, e, t)], reverse=True)[:3]]
+    if now_: nodes[a]["x"]["ukgiven"] = round(utot[d]); link(a, b, "uk_gift", v)
 say("after UK", len(nodes), len(edges))
 
 # ================= intelligence agencies and heads of state =================
 # Wikidata still lists spy chiefs who left years ago, so these were read off the agencies' own pages on 30 December 2026. Check them again when one changes.
 SPY = [("Office of the Director of National Intelligence", US, "Jay Clayton", "Director since August 2026", "https://www.odni.gov/leadership/"), ("Central Intelligence Agency", US, "John Ratcliffe", "Director since January 2025", "https://www.cia.gov/about/director-of-cia/"), ("National Security Agency", US, "Joshua Rudd", "Director since March 2026", "https://www.nsa.gov/About/Leadership/"), ("National Reconnaissance Office", US, "Roger Mason", "Director since August 2026", "https://www.nro.gov/About-NRO/Leadership/leadership-mason/"), ("National Geospatial-Intelligence Agency", US, "Michele Bredenkamp", "Director since November 2025", "https://www.nga.mil/about/Lieutenant_General_Michele_Bredenkamp_Director.html"), ("Defense Intelligence Agency", US, "James Adams", "Director", "https://www.dia.mil/News-Features/Articles/Article-View/Article/4411953/"), ("Federal Bureau of Investigation", US, "Kash Patel", "Director", "https://www.fbi.gov/about/leadership-and-structure"), ("Canadian Security Intelligence Service", CA, "Daniel Rogers", "Director", "https://www.canada.ca/en/security-intelligence-service/corporate/director.html"), ("Communications Security Establishment", CA, "Caroline Xavier", "Chief since August 2022. Scott Jones was named to succeed her in September 2026", "https://www.cse-cst.gc.ca/en/corporate-information/caroline-xavier"), ("MI5", UKG, "Ken McCallum", "Director General since April 2020", "https://www.gov.uk/government/people/ken-mccallum"), ("Secret Intelligence Service", UKG, "Blaise Metreweli", "Chief since October 2025", "https://www.gov.uk/government/news/first-ever-female-mi6-chief-appointed"), ("Government Communications Headquarters", UKG, "Anne Keast-Butler", "Director since 2023", "https://www.gchq.gov.uk")]
-for a, c, n, t, u in SPY: i = node("s:" + a, a + (" (MI6)" if a.startswith("Secret I") else ""), INT, "Intelligence agency", nodes[c]["p"] or "US"); link(i, c, "part"); team[i].append([n, t, 0, "web:" + u]); link(node("sp:" + n, n, PER, "Head of " + a, nodes[c]["p"]), i, "runs")
+for a, c, n, t, u in SPY: i = node("s:" + a, a + (" (MI6)" if a.startswith("Secret I") else ""), INT, "Intelligence agency", nodes[c]["p"] or "US"); link(i, c, "part"); team[i].append([n, t, 0, "web:" + u]); link(node("sp:" + n, n, PER, "Head of " + a, nodes[c]["p"]), i, "runs"); cite(at["sp:" + n], i, "runs", 1, "x", "Its own leadership page", u)
 HANDSPY = {a for a, *_ in SPY} | {"MI6", "GCHQ", "Security Service", "Communications Security Establishment Canada", "United States Intelligence Community", "National Security Council", "United States National Security Council"}
 WD = (RAW / "wd_intel.json").exists() and (RAW / "wd_heads.json").exists()
 if WD:
@@ -376,11 +455,11 @@ if WD:
     newest = {}
     for r in W["h"]:
         if not isq(r["pLabel"]) and "i:" + r["a"] in at and r.get("from", "")[:4].isdigit() and int(r["from"][:4]) >= time.gmtime().tm_year - 5 and (r["a"] not in newest or r.get("from", "") > newest[r["a"]].get("from", "")): newest[r["a"]] = r
-    for a, r in newest.items(): i = at["i:" + a]; team[i].append([r["pLabel"], "Head" + (f", since {r['from'][:4]}" if r.get("from") else ""), 0, "wd:" + r["p"]]); link(node("w:" + r["p"], r["pLabel"], PER, "Head of " + nodes[i]["n"], nodes[i]["p"]), i, "runs")
+    for a, r in newest.items(): i = at["i:" + a]; team[i].append([r["pLabel"], "Head" + (f", since {r['from'][:4]}" if r.get("from") else ""), 0, "wd:" + r["p"]]); link(node("w:" + r["p"], r["pLabel"], PER, "Head of " + nodes[i]["n"], nodes[i]["p"]), i, "runs"); cite(at["w:" + r["p"]], i, "runs", 1, "x", "Wikidata", "https://www.wikidata.org/wiki/" + a)
     seen_ = {}
     for r in J("wd_heads.json"):
         if not isq(r["pLabel"]) and r["cLabel"] not in ("United States", "Canada", "United Kingdom") and r.get("from", "") >= seen_.get((r["c"], r["role"]), ("",))[0]: seen_[(r["c"], r["role"])] = (r.get("from", ""), r)
-    for (c, role), (_, r) in seen_.items(): i = node("w:" + r["p"], r["pLabel"], POL, role.capitalize(), r["cLabel"]); link(i, country(c, r["cLabel"]), "office"); team[at["n:" + c]].append([r["pLabel"], role.capitalize() + (f", since {r['from'][:4]}" if r.get("from") else ""), 0, "wd:" + r["p"]])
+    for (c, role), (_, r) in seen_.items(): i = node("w:" + r["p"], r["pLabel"], POL, role.capitalize(), r["cLabel"]); link(i, country(c, r["cLabel"]), "office"); cite(i, country(c, r["cLabel"]), "office", 1, "x", "Wikidata", "https://www.wikidata.org/wiki/" + c); team[at["n:" + c]].append([r["pLabel"], role.capitalize() + (f", since {r['from'][:4]}" if r.get("from") else ""), 0, "wd:" + r["p"]])
 say("after agencies", len(nodes), len(edges), "wikidata", WD)
 
 # ================= who runs the departments, and the laws that paid for them =================
@@ -388,7 +467,7 @@ CABINET = {"Department of State": "Marco Rubio", "Department of the Treasury": "
 OUTGO = {a[0]: a[3] for a in S["agencies"]}
 for d, n in CABINET.items():
     if "g:" + d in at:
-        t = "Attorney General" if d.endswith("Justice") else "Secretary"; i = at["g:" + d]; q = node("cab:" + n, n, POL, t + (", " + d.replace("Department of the ", "").replace("Department of ", "") if t == "Secretary" else ""), "US"); link(q, i, "runs"); team[i].insert(0, [n, t, 0, "web:https://en.wikipedia.org/wiki/Cabinet_of_the_United_States"]); nodes[q]["x"]["ctrl"] = round(OUTGO.get(d, 0))
+        t = "Attorney General" if d.endswith("Justice") else "Secretary"; i = at["g:" + d]; q = node("cab:" + n, n, POL, t + (", " + d.replace("Department of the ", "").replace("Department of ", "") if t == "Secretary" else ""), "US"); link(q, i, "runs"); cite(q, i, "runs", 1, "x", "List of the US cabinet, Wikipedia", "https://en.wikipedia.org/wiki/Cabinet_of_the_United_States"); team[i].insert(0, [n, t, 0, "web:https://en.wikipedia.org/wiki/Cabinet_of_the_United_States"]); nodes[q]["x"]["ctrl"] = round(OUTGO.get(d, 0))
 for a, v in OUTGO.items():
     if "g:" + a in at: nodes[at["g:" + a]]["x"]["out"] = round(v)
 V = J("us_votes.json"); PAID = [["Department of Defense", "Department of Health and Human Services", "Department of Labor", "Department of Education", "Department of Transportation", "Department of Housing and Urban Development", "Department of the Treasury", "Department of State", "General Services Administration"], ["Department of Commerce", "Department of Justice", "National Aeronautics and Space Administration", "National Science Foundation", "Department of Energy", "Department of the Interior", "Environmental Protection Agency"], ["Department of Agriculture", "Department of Veterans Affairs"], sorted({a for (a, k), y in YEAR.items() if y < FY and k == "grant"} & {"Department of Health and Human Services", "Department of Commerce", "Department of Energy", "Department of Justice", "Department of the Interior", "Environmental Protection Agency"})]
@@ -397,10 +476,10 @@ for l, ds in zip(V, PAID):
     for ch in ("senate", "house"):
         for w_ in ("Yea", "Nay"): T[ch[0] + w_[0]] = sorted((n for c, n in l[ch].values() if c in (w_, {"Yea": "Aye", "Nay": "No"}[w_])))
         for b, (c, n) in l[ch].items():
-            if "b:" + b in at and c in ("Yea", "Aye", "Nay", "No"): link(at["b:" + b], i, "yes" if c in ("Yea", "Aye") else "no")
+            if "b:" + b in at and c in ("Yea", "Aye", "Nay", "No"): link(at["b:" + b], i, "yes" if c in ("Yea", "Aye") else "no"); cite(at["b:" + b], i, "yes" if c in ("Yea", "Aye") else "no", 1, "x", f"{ch.capitalize()} roll call, {l[ch[0] + 'd'].split(',  ')[0]}", l[ch[0] + "u"])
     nodes[i]["x"].update({"votes": T, "su": l["su"], "hu": l["hu"], "sd": l["sd"].split(",  ")[0], "hd": l["hd"], "bill": l["bill"]})
     for d in ds:
-        if "g:" + d in at: link(i, at["g:" + d], "law")
+        if "g:" + d in at: link(i, at["g:" + d], "law"); cite(i, at["g:" + d], "law", 1, "x", f"{l['bill']}, Senate vote", l["su"]); cite(i, at["g:" + d], "law", 0, "x", f"{l['bill']}, House vote", l["hu"])
 
 # ================= foreign money and foreign agents =================
 SAME = {"KOREA SOUTH": "South Korea", "ENGLAND": "United Kingdom", "SCOTLAND": "United Kingdom", "WALES": "United Kingdom", "NORTHERN IRELAND": "United Kingdom", "GREAT BRITAIN": "United Kingdom", "TURKEY": "Turkey", "TURKIYE": "Turkey", "PEOPLES REPUBLIC OF CHINA": "China", "THE NETHERLANDS": "Netherlands", "KINGDOM OF THE NETHERLANDS": "Netherlands", "RUSSIAN FEDERATION": "Russia", "COTE DIVOIRE": "Ivory Coast", "CONGO DEMOCRATIC REPUBLIC OF THE": "DR Congo", "CONGO DEMOCRATIC REPUBLIC": "DR Congo", "DEMOCRATIC REPUBLIC OF THE CONGO": "DR Congo", "VIET NAM": "Vietnam", "EGYPT ARAB REPUBLIC OF": "Egypt", "YEMEN REPUBLIC OF": "Yemen", "KYRGYZ REPUBLIC": "Kyrgyzstan", "LAO PEOPLES DEMOCRATIC REPUBLIC": "Laos", "REPUBLIC OF IRELAND": "Ireland", "THE BAHAMAS": "Bahamas", "THE GAMBIA": "Gambia", "GAMBIA THE": "Gambia", "SLOVAK REPUBLIC": "Slovakia", "CZECH REPUBLIC": "Czechia", "HONG KONG SAR CHINA": "Hong Kong", "TAIWAN CHINA": "Taiwan", "VENEZUELA REPUBLICA BOLIVARIANA DE": "Venezuela", "IRAN ISLAMIC REPUBLIC OF": "Iran", "BOSNIA HERZEGOVINA": "Bosnia and Herzegovina"}
@@ -413,23 +492,26 @@ import openpyxl
 UNI_ = {}; pre = re.compile(r"^(THE )?(BOARD OF )?(TRUSTEES|REGENTS|PRESIDENT AND FELLOWS|PRESIDENT FELLOWS|GOVERNING COUNCIL|CORPORATION) OF (THE )?")
 for i, d in enumerate(nodes):
     if d["k"] in (NP, GOV) and re.search(r"(?i)universit|college|institute|school", d["n"]): UNI_.setdefault((pre.sub("", plain(d["n"])), d["p"]), i)
-ODD = {"HARVARD UNIVERSITY": "HARVARD COLLEGE", "STANFORD UNIVERSITY": "LELAND STANFORD JUNIOR UNIVERSITY", "YALE UNIVERSITY": "YALE UNIVERSITY"}; ub = openpyxl.load_workbook(RAW / "us_universities.xlsx", read_only=True).worksheets[0]; uy, uo, UD = C(), C(), (RAW / "us_universities.txt").read_text()
+ODD = {"HARVARD UNIVERSITY": "HARVARD COLLEGE", "STANFORD UNIVERSITY": "LELAND STANFORD JUNIOR UNIVERSITY", "YALE UNIVERSITY": "YALE UNIVERSITY"}; ub = openpyxl.load_workbook(RAW / "us_universities.xlsx", read_only=True).worksheets[0]; uyy, uyr = DD(C), DD(list); uy, uo, UD = C(), C(), (RAW / "us_universities.txt").read_text()
 for r in ub.iter_rows(min_row=4, values_only=True):
-    if isinstance(r[4], (int, float)) and r[6]: uy[(r[1] or "Unnamed school", r[3] or "", r[6])] += r[4]
+    if isinstance(r[4], (int, float)) and r[6]: k_ = (r[1] or "Unnamed school", r[3] or "", r[6]); uy[k_] += r[4]; d_ = r[16] or r[17]; y_ = getattr(d_, "year", 0); uyy[k_][y_] += r[4]; uyr[k_].append((r[4], str(d_)[:10] if d_ else "", r[5] or "", r[7] or r[8] or ""))
 for (u, st, c), v in uy.items(): uo[(u, st)] += v
 UN = {}
 for (u, st, c), v in uy.items():
     if v < 1e6: continue
     if (u, st) not in UN: k = ODD.get(plain(u), plain(u)); i = UNI_.get((k, st)); UN[(u, st)] = i if i is not None else node("sc:" + k + st, u, NP, "University", st); nodes[UN[(u, st)]]["x"]["foreign"] = round(uo[(u, st)])
-    link(land(c), UN[(u, st)], "uni", v)
+    link(land(c), UN[(u, st)], "uni", v); [when(land(c), UN[(u, st)], "uni", y, q) for y, q in uyy[(u, st, c)].items()]; [cite(land(c), UN[(u, st)], "uni", q[0], "g", q[1], q[2], q[3][:80], round(q[0])) for q in sorted(uyr[(u, st, c)], key=lambda q: -q[0])[:3]]
 say("universities", len(UN), "from abroad", round(sum(uy.values()) / 1e9, 1), "billion")
 ZR = lambda f: csv.DictReader(io.TextIOWrapper((z := zipfile.ZipFile(RAW / f)).open(z.namelist()[0]), "latin1")); active = C(); FIRM = {}
 for r in ZR("fara_ForeignPrincipals.zip"):
-    if r["Foreign Principal Termination Date"]: continue
+    end_ = r["Foreign Principal Termination Date"][-4:] if r["Foreign Principal Termination Date"] else ""; beg_ = r["Foreign Principal Registration Date"][-4:]; beg_ = beg_ if beg_.isdigit() else ""
+    if end_ and (not end_.isdigit() or int(end_) < Y0): continue
     p_, c, f = r["Foreign Principal"].strip(), r["Country/Location Represented"], r["Registrant Name"].strip()
     if not p_ or not f: continue
     j = byname.get(key(f)); j = j if j is not None else next((i for i in [at.get("l:" + key(f))] if i is not None), None); j = j if j is not None else node("fa:" + key(f), nice(f), LOB, "Registered foreign agent", "US"); FIRM[r["Registration Number"]] = j
-    gv = re.search(r"(?i)embassy|ministry|government|republic|kingdom|state of|office of|council|consulate|sultanate|emirate|president|parliament|commission|authority|agency|department|party", p_); i = node("fp:" + plain(p_), nice(p_), GOV if gv else CO, "Client of a registered foreign agent", ""); q = land(c); nodes[i]["p"] = nodes[q]["n"]; link(i, q, "from"); link(i, j, "agent"); active[nodes[q]["n"]] += 1; nodes[j]["x"]["fara"] = r["Registration Number"]
+    gv = re.search(r"(?i)embassy|ministry|government|republic|kingdom|state of|office of|council|consulate|sultanate|emirate|president|parliament|commission|authority|agency|department|party", p_); i = node("fp:" + plain(p_), nice(p_), GOV if gv else CO, "Client of a registered foreign agent", ""); q = land(c); nodes[i]["p"] = nodes[q]["n"]; [when(i, j, "agent", y, 1) for y in range(max(Y0, int(beg_ or Y0)), int(end_ or Y1) + 1)]; cite(i, j, "agent", 1, "f", r["Registration Number"], r["Foreign Principal Registration Date"], r["Foreign Principal Termination Date"]); link(i, q, "from"); cite(i, q, "from", 1, "f", r["Registration Number"], r["Foreign Principal Registration Date"], "")
+    if end_: continue
+    link(i, j, "agent"); active[nodes[q]["n"]] += 1; nodes[j]["x"]["fara"] = r["Registration Number"]
 docs = DD(list)
 for r in ZR("fara_RegistrantDocs.zip"):
     if r["Document Type"] in ("Informational Materials", "Exhibit AB") and r["Registration Number"] in FIRM: docs[FIRM[r["Registration Number"]]].append([r["Date Stamped"], r["Document Type"], (r["Foreign Principal Name"] or "").strip()[:90], r["URL"]])
@@ -437,20 +519,20 @@ for i, l in docs.items(): l.sort(key=lambda q: (q[0][6:], q[0][:5]), reverse=Tru
 say("foreign agents", len(set(FIRM.values())), "clients", sum(active.values()), active.most_common(5))
 
 # ================= World Bank contracts, and lobbying in Brussels =================
-WBN = node("wb", "World Bank", GOV, "International lender", ""); wg = DD(list); ws, wc, wp = C(), C(), {}
+WBN = node("wb", "World Bank", GOV, "International lender", ""); wgy, wgr = DD(C), DD(list); wg = DD(list); ws, wc, wp = C(), C(), {}
 for x in J("worldbank.json"): wg[x[5]].append(x)
 for l in wg.values():
     share = len(l) if len({y[3] for y in l}) == 1 else 1       # partners on one contract are each listed at its full value
-    for bc, sn, sc, v, *_ in l:
-        if sn and v and bc: k = key(sn); ws[k] += v / share; wc[(bc, k)] += v / share; wp.setdefault(k, (sn, sc or ""))
+    for bc, sn, sc, v, fy_, no_, _i, pj in l:
+        if sn and v and bc: k = key(sn); wgy[(bc, k)][fy_] += v / share; wgr[(bc, k)].append((v / share, no_, fy_, (pj or "")[:90])); ws[k] += v / share; wc[(bc, k)] += v / share; wp.setdefault(k, (sn, sc or ""))
 for (bc, k), v in wc.items():
     if ws[k] >= 2e7 and v >= 5e6 and len(k) > 3 and not re.search(r"^(INDIVIDUAL|VARIOUS|JOINT VENTURE|CONSORTIUM)", k):
         i = byname.get(k); i = i if i is not None else org(wp[k][0], GOV if "UNITED NATIONS" in k or "WORLD FOOD" in k or "ORGANIZATION" in k else CO, "World Bank contractor", wp[k][1])
-        if i is not None: link(land(bc), i, "wb", v)
+        if i is not None: link(land(bc), i, "wb", v); [when(land(bc), i, "wb", y, q) for y, q in wgy[(bc, k)].items()]; [cite(land(bc), i, "wb", q[0], "w", q[1], q[2], q[3], round(q[0])) for q in sorted(wgr[(bc, k)], key=lambda q: -q[0])[:3]]
 bt = C()
 for (bc, k), v in wc.items(): bt[bc] += v
 for bc, v in bt.items():
-    if v >= 5e7: link(WBN, land(bc), "lend", v)
+    if v >= 5e7: link(WBN, land(bc), "lend", v); cite(WBN, land(bc), "lend", v, "w", "", "", "All its contracts since 2020, added up", round(v)); bty = C(); [bty.update(wgy[q]) for q in wgy if q[0] == bc]; [when(WBN, land(bc), "lend", y, q) for y, q in bty.items()]
 EUI = node("eu", "European Union institutions", GOV, "Government", "European Union"); en = 0
 EUX = re.sub(r"&#(x[0-9a-fA-F]+|\d+);", " ", (RAW / "eu_register.xml").read_text("utf8", "replace"))      # the file carries control characters no parser accepts
 for e in (ET.fromstring(m[0]) for m in re.finditer(r"<interestRepresentative>.*?</interestRepresentative>", re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", " ", EUX), re.S)):
@@ -459,11 +541,16 @@ for e in (ET.fromstring(m[0]) for m in re.finditer(r"<interestRepresentative>.*?
     n = e.findtext("name/originalName") or ""; ct = e.findtext("registrationCategory") or ""; co = e.findtext("headOffice/country") or ""
     if v >= 5e5 and n:
         i = byname.get(key(n)); i = i if i is not None else org(n, UNI if re.search(r"(?i)union|association", ct) else LOB if re.search(r"(?i)consultanc|law firm", ct) else CO if re.search(r"(?i)compan", ct) else NP, ct[:60] or "EU lobbyist", nice(co))
-        if i is not None: link(i, EUI, "eulobby", v); nodes[i]["x"]["eul"] = round(v); en += 1
-say("World Bank", len(ws), "suppliers; EU lobbyists over half a million", en)
+        if i is not None: link(i, EUI, "eulobby", v); cite(i, EUI, "eulobby", v, "e", e.findtext("identificationCode") or "", (e.findtext("financialData/closedYear/endDate") or "")[:10], round(v)); when(i, EUI, "eulobby", (e.findtext("financialData/closedYear/endDate") or "")[:4], v); nodes[i]["x"]["eul"] = round(v); en += 1
+del EUX; wn = len(ws); wg.clear(); wgr.clear(); wgy.clear(); wc.clear(); wp.clear(); ws.clear()
+say("World Bank", wn if wn else len(ws), "suppliers; EU lobbyists over half a million", en)
 
 # ================= shares bought and sold by House members =================
 dist = {m.findtext("statedistrict"): m.find("member-info") for m in hx.iter("member") if m.find("member-info") is not None}; mt = DD(list); buyers = DD(set); TR = J("us_trades.json"); ntr = 0
+TRK, TS, TRF = {}, C(), DD(list)
+def trade(i, tk, nm_, t, d, lo, own, doc):
+    global ntr
+    mt[i].append([d, "Bought" if t == "P" else "Sold", nm_[:60], lo, own, doc]); ntr += 1; k = tk or key(nm_); TRK.setdefault(k, nm_); buyers[(k, t)].add(i); TS[(i, k, t)] += lo; TRF[(i, k, t)].append((lo, d, doc))
 for doc, x in TR.items():
     m = dist.get(x["st"]) if x["st"] in dist else dist.get(x["st"][:2] + "00")
     if m is None or plain(m.findtext("lastname"))[:5] != plain(x["n"].split(" ", 1)[-1] if len(x["n"].split()) == 2 else x["n"].split()[-1])[:5] and plain(m.findtext("lastname")) not in plain(x["n"]): continue
@@ -473,15 +560,39 @@ for doc, x in TR.items():
         if "[ST]" not in a and "[OP]" not in a: continue
         tk = (re.findall(r"\(([A-Z][A-Z.\-]{0,5})\)", a) or [""])[-1]; nm_ = re.sub(r"\s*\((?:[A-Z][A-Z.\-]{0,5})\).*$|\s*\[(ST|OP)\].*$", "", a); nm_ = re.sub(r"(?i)\s*[-,]?\s*(class [a-c]|series [a-c]|common|ordinary|capital|american depositary|depositary|sponsored|adr|ads|new york registry|registry)\b.*$", "", nm_).strip(" -,.")
         if len(nm_) < 2 or t == "E": continue
-        mt[i].append([d, "Bought" if t == "P" else "Sold", nm_[:60], lo, own, f"{x['y']}/{doc}"]); ntr += 1; k = key(nm_); TRK = globals().setdefault("TRK", {}); TRK.setdefault(tk or k, nm_); buyers[(tk or k, t)].add(i); globals().setdefault("TS", C())[(i, tk or k, t)] += lo
+        trade(i, tk, nm_, t, d, lo, own, f"{x['y']}/{doc}")
+sen = {who(d["n"]): i for i, d in enumerate(nodes) if d["s"].endswith(", senator")}; sl = C(who(d["n"]).split()[-1] for d in nodes if d["s"].endswith(", senator"))
+for doc, x in (J("us_senate_trades.json") if (RAW / "us_senate_trades.json").exists() else {}).items():
+    w = who(x["n"]); i = sen.get(w); i = i if i is not None else next((v for k, v in sen.items() if k.split()[-1] == w.split()[-1] and sl[w.split()[-1]] == 1), None)
+    if i is None: continue
+    for a, tk, ty, t, d, lo, own in x["t"]:
+        if ty not in ("Stock", "Stock Option") or t[0] not in "PS": continue
+        nm_ = re.sub(r"(?i)\s*[-,]?\s*(class [a-c]|series [a-c]|common|ordinary|capital|american depositary|depositary|sponsored|adr|ads|option type)\b.*$", "", a).strip(" -,."); trade(i, re.sub(r"[^A-Z.]", "", tk), nm_, t[0], d, lo, {"Spouse": "SP", "Joint": "JT", "Child": "DC"}.get(own, ""), "s:" + doc)
 for (i, k, t), v in TS.items():
     c = org(TRK[k], CO, "Listed company", "")
-    if c is not None: link(i, c, "buy" if t == "P" else "sell", v)
+    if c is not None: y_ = "buy" if t == "P" else "sell"; link(i, c, y_, v); [when(i, c, y_, q[1][-4:], q[0]) for q in TRF[(i, k, t)]]; [cite(i, c, y_, q[0], "t", q[2], q[1], q[0]) for q in sorted(TRF[(i, k, t)], reverse=True)[:4]]
 for (k, t), l in buyers.items():
     c = org(TRK[k], CO, make=False)
     if c is not None: q = nodes[c]["x"].setdefault("trad", [0, 0]); q[t != "P"] += len(l)
 for i, l in mt.items(): l.sort(key=lambda q: (q[0][6:], q[0][:5]), reverse=True); nodes[i]["x"]["trades"] = l[:60]; nodes[i]["x"]["ntr"] = len(l); nodes[i]["x"]["tv"] = sum(q[3] for q in l)
 say("share trades", ntr, "by", len(mt), "members")
+
+# ================= big funds and listed companies, when the SEC files are there =================
+if (RAW / "sec_holdings.json").exists():
+    H13 = J("sec_holdings.json"); ft, ic = C(), C()
+    for f, acc, n, c, v in H13["rows"]: ft[f] += v; ic[c] += v
+    for f, acc, n, c, v in H13["rows"]:
+        if ft[f] < 5e10 or v < 1e9: continue
+        a = org(f, CO, "Fund manager"); b = org(n, CO, "Listed company", "", ic[c] >= 5e9)
+        if a is None or b is None or a == b: continue
+        link(a, b, "holds", v); cite(a, b, "holds", v, "x", f"Quarterly holdings report, {H13['period']}", f"https://www.sec.gov/Archives/edgar/data/{int(acc[:10])}/{acc.replace('-', '')}/"); nodes[a]["x"]["fund"] = round(ft[f])
+if (RAW / "sec_insiders.json").exists():
+    for k, l in J("sec_insiders.json").items():
+        n, cik = k.rsplit("|", 1); i = byname.get(key(n))
+        if i is None or nodes[i]["k"] != CO or team.get(i): continue
+        flip = lambda q: person(re.sub(r"^(\S+)\s+(.+)$", r"\2 \1", q) if "," not in q else q)
+        team[i] = [[flip(q[0]), nice(q[1].upper())[:70], 0, f"web:https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK={cik}&type=4"] for q in sorted(l, key=lambda q: (not re.search(r"(?i)chief exec|\bceo\b", q[1]), not re.search(r"(?i)chief|president|chair", q[1])))[:25] if not NOTAPERSON.search(q[0])]
+say("fund holdings", sum(t == TX["holds"] for _, _, t in edges))
 
 # ================= lobbying =================
 lob = {}; LB = J("us_lobby.json") if (RAW / "us_lobby.json").exists() else {}; LY = None; seenf = set(); BLANK = re.compile(r"(?i)^\W*(n/?a|none|no|not applicable|null)?\W*$"); hire = DD(C); own_, issues, doors, lobn = C(), DD(C), DD(dict), DD(set); bodies = DD(C); latest = {}
@@ -504,7 +615,7 @@ for (i, rk, per), f in latest.items():
 for i in set(own_) | set(hire):
     x = nodes[i]["x"]; x["lobby"] = round(own_[i] or sum(hire[i].values())); x["door"] = len(doors[i]); x["lobn"] = len(lobn[i])
     for f, v in hire[i].items():
-        if v >= 1e4: j = byname.get(key(f)); j = j if j is not None and nodes[j]["k"] == LOB else node("l:" + key(f), f, LOB, "Lobbying firm", "US"); link(i, j, "lobby", v)
+        if v >= 1e4: j = byname.get(key(f)); j = j if j is not None and nodes[j]["k"] == LOB else node("l:" + key(f), f, LOB, "Lobbying firm", "US"); link(i, j, "lobby", v); when(i, j, "lobby", LY, v); [cite(i, j, "lobby", float(q["in"] or 0), "l", q["url"], q["per"].replace("_", " "), round(float(q["in"] or 0))) for (a_, _r, _p), q in latest.items() if a_ == i and nice(q["reg"]) == f]
 say("lobbying", len(LB), "searched", sum("lobby" in d["x"] for d in nodes), "matched, year", LY)
 
 # ================= pack =================
@@ -513,22 +624,24 @@ for i, l in list(team.items()):                # leaders of the biggest organisa
     x = nodes[i]["x"]
     if not l or not (x.get("rev", 0) >= 5e8 or x.get("ast", 0) >= 5e9 or x.get("gave", 0) >= 1e8 or l[0][3][:3] == "usa" and spent[(i, "contract")] >= 3e8): continue
     for n, t, pay, src in l[:1] if l[0][3][:3] == "irs" else l[:5]:
-        w = who(n); j = known.get((w, i)); j = j if j is not None else node(f"t:{nodes[i]['id']}:{w}", n, PER, t, nodes[i]["n"]); link(j, i, "runs")
+        w = who(n); j = known.get((w, i)); j = j if j is not None else node(f"t:{nodes[i]['id']}:{w}", n, PER, t, nodes[i]["n"]); link(j, i, "runs"); cite(j, i, "runs", 1, *(("n", nodes[i]["x"].get("ein", ""), nodes[i]["x"].get("end", ""), 0) if src[:3] == "irs" else ("x", "Contract that lists its executives", "https://www.usaspending.gov/award/" + src[4:]) if src[:4] == "usa:" else ("x", "Source page", src[4:]) if src[:4] == "web:" else ("x", "Source", ""))) if (j, i, TX["runs"]) not in CITE else None
         if x.get("gave", 0) >= 1e8: nodes[j]["x"]["ctrl"] = max(x["gave"], nodes[j]["x"].get("ctrl", 0))
         if pay: nodes[j]["x"]["pay"] = max(round(pay), nodes[j]["x"].get("pay", 0))
-E = [(a, b, t, round(v), n) for (a, b, t), (v, n) in edges.items() if v > 0 or not TYPES[t][1]]
+for (a, b, t), h_ in YRS_.items():
+    if (a, b, t) not in edges: edges[(a, b, t)] = [0, 0]
+E = [(a, b, t, max(0, round(v)), n) for (a, b, t), (v, n) in edges.items() if v > 0 or not TYPES[t][1] or (a, b, t) in YRS_]
 deg = C(); [deg.update((a, b)) for a, b, *_ in E]; live = [i for i, d in enumerate(nodes) if deg[i] or d["k"] == INT]
-W8 = {t: np.percentile([v for *_, q, v, _ in E if q == t] or [1], 99.5) for t in range(len(TYPES))}
-SOFT = {TX["buy"]: .12, TX["sell"]: .12, TX["wb"]: .7, TX["eulobby"]: .5, TX["uni"]: .8}
+W8 = {t: np.percentile([v for *_, q, v, _ in E if q == t and v > 0] or [1], 99.5) for t in range(len(TYPES))}
+SOFT = {TX["buy"]: .12, TX["sell"]: .12, TX["wb"]: .7, TX["eulobby"]: .5, TX["uni"]: .8, TX["holds"]: .3}
 def heft(e): return (.002 if TYPES[e[2]][0] in ("yes", "no") else .02) if not TYPES[e[2]][1] else min(1.5, e[3] / W8[e[2]]) * SOFT.get(e[2], 1)
 size = C()
 for e in E: h = heft(e); size[e[0]] += h; size[e[1]] += h
-live.sort(key=lambda i: -size[i]); new = {i: k for k, i in enumerate(live)}; E = sorted((new[a], new[b], t, v) for a, b, t, v, n in E); N = [nodes[i] for i in live]; L = len(N)
-say("packing", L, "things", len(E), "links")
+live.sort(key=lambda i: -size[i]); new = {i: k for k, i in enumerate(live)}; ORIG = {(new[a], new[b], t): (a, b, t) for a, b, t, v, n in E}; E = sorted((new[a], new[b], t, v) for a, b, t, v, n in E); N = [nodes[i] for i in live]; L = len(N)
+import gc; edges.clear(); gc.collect(); say("packing", L, "things", len(E), "links")
 # ---- the opening map: the heaviest things and their heaviest links, pushed apart until it settles ----
 CORE = min(1500, L); per = DD(list)
 for k, e in enumerate(E):
-    if e[0] < CORE and e[1] < CORE: per[e[0]].append((heft(e), k)); per[e[1]].append((heft(e), k))
+    if e[0] < CORE and e[1] < CORE and (e[3] or not TYPES[e[2]][1]): per[e[0]].append((heft(e), k)); per[e[1]].append((heft(e), k))
 use = {k for l in per.values() for _, k in sorted(l, reverse=True)[:5]}; ce = [E[k] for k in use]; linked = {x for e in ce for x in e[:2]}
 import networkx as nx
 G = nx.Graph(); G.add_weighted_edges_from((e[0], e[1], .3 + heft(e)) for e in ce); main = max(nx.connected_components(G), key=len); ids = sorted(main); ix = {q: k for k, q in enumerate(ids)}
@@ -552,11 +665,21 @@ crowd("US Senate", [d for d in N if d["s"].endswith(", senator")]); HR = [d for 
 for c_ in ("Appropriations", "Ways and Means", "Financial Services", "Armed Services", "Budget", "Energy and Commerce"): crowd("House " + c_ + " Committee", [d for d in HR if any(c_ in q for q in d["x"].get("com", []))])
 crowd("UK House of Commons", [d for d in N if d["id"][:3] == "um:"])
 OUT.mkdir(parents=True, exist_ok=True); subprocess.run(["rm", "-rf", str(OUT / "d")])
-SRC = {"us": ["USAspending.gov", "https://www.usaspending.gov"], "fec": ["Federal Election Commission", "https://www.fec.gov/data/browse-data/?tab=bulk-data"], "irs": ["IRS nonprofit returns", "https://www.irs.gov/charities-non-profits/form-990-series-downloads"], "lda": ["US lobbying disclosures", "https://lda.gov"], "cra": ["Canada Revenue Agency", "https://open.canada.ca/data/en/dataset?q=list+of+charities"], "ec": ["Elections Canada", "https://www.elections.ca/content.aspx?section=fin&dir=oda&document=index&lang=e"], "cac": ["Canadian federal contracts", "https://search.open.canada.ca/contracts/"], "uk": ["UK Electoral Commission", "https://search.electoralcommission.org.uk"], "sipri": ["SIPRI Arms Industry Database", "https://www.sipri.org/databases/armsindustry"], "fara": ["US foreign agent filings", "https://efile.fara.gov"], "s117": ["US universities’ foreign money", "https://www.foreignfundinghighered.gov"], "votes": ["Senate and House roll calls", "https://www.senate.gov/legislative/votes_new.htm"], "ptr": ["House share trade reports", "https://disclosures-clerk.house.gov/FinancialDisclosure"], "wbk": ["World Bank contracts", "https://financesone.worldbank.org"], "eut": ["EU Transparency Register", "https://transparency-register.europa.eu"], "wd": ["Wikidata, for other spy agencies and heads of state", "https://www.wikidata.org"]}
+SRC = {"us": ["USAspending.gov", "https://www.usaspending.gov"], "fec": ["Federal Election Commission", "https://www.fec.gov/data/browse-data/?tab=bulk-data"], "irs": ["IRS nonprofit returns", "https://www.irs.gov/charities-non-profits/form-990-series-downloads"], "lda": ["US lobbying disclosures", "https://lda.gov"], "cra": ["Canada Revenue Agency", "https://open.canada.ca/data/en/dataset?q=list+of+charities"], "ec": ["Elections Canada", "https://www.elections.ca/content.aspx?section=fin&dir=oda&document=index&lang=e"], "cac": ["Canadian federal contracts", "https://search.open.canada.ca/contracts/"], "uk": ["UK Electoral Commission", "https://search.electoralcommission.org.uk"], "sipri": ["SIPRI Arms Industry Database", "https://www.sipri.org/databases/armsindustry"], "fara": ["US foreign agent filings", "https://efile.fara.gov"], "s117": ["US universities’ foreign money", "https://www.foreignfundinghighered.gov"], "votes": ["Senate and House roll calls", "https://www.senate.gov/legislative/votes_new.htm"], "ptr": ["House share trade reports", "https://disclosures-clerk.house.gov/FinancialDisclosure"], **({"sec": ["SEC fund and insider filings", "https://www.sec.gov/data-research"]} if (RAW / "sec_holdings.json").exists() else {}), "wbk": ["World Bank contracts", "https://financesone.worldbank.org"], "eut": ["EU Transparency Register", "https://transparency-register.europa.eu"], "wd": ["Wikidata, for other spy agencies and heads of state", "https://www.wikidata.org"]}
 total = C(); [total.update({TYPES[t][0]: v}) for *_, t, v in E]
 late = sorted({a for (a, k), y in YEAR.items() if y < FY and k == "grant"} & {d["n"] for d in N})
-meta = {"made": time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime()), "kinds": KINDS, "types": TYPES, "n": L, "links": len(E), "count": [sum(d["k"] == k for d in N) for k in range(len(KINDS))], "total": total, "fy": FY, "late": late, "cfy": CFY, "cycle": time.gmtime().tm_year + time.gmtime().tm_year % 2, "arms": AY, "lobyear": LY, "lobn": len(LB), "returns": len(best), "gifts": seen, "trades": ntr, "udate": UD, "people": PEOPLE, "scans": sum(x["scan"] for x in TR.values()), "src": SRC, "wd": WD}
+meta = {"made": time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime()), "kinds": KINDS, "types": TYPES, "n": L, "links": len(E), "count": [sum(d["k"] == k for d in N) for k in range(len(KINDS))], "total": total, "fy": FY, "late": late, "cfy": CFY, "cycle": time.gmtime().tm_year + time.gmtime().tm_year % 2, "arms": AY, "sec": (RAW / "sec_holdings.json").exists(), "lobyear": LY, "lobn": len(LB), "returns": len(best), "gifts": seen, "trades": ntr, "udate": UD, "people": PEOPLE, "scans": sum(x["scan"] for x in TR.values()), "src": SRC, "wd": WD}
 top = {}
+ys_ = [YRS_.get(ORIG[e[:3]], {}) for e in E]; dump(OUT / "hist.json", {"y0": Y0, "y1": Y1, "c": [len(h) for h in ys_], "y": [y - Y0 for h in ys_ for y in sorted(h)], "v": [round(h[y]) for h in ys_ for y in sorted(h)]})
+subprocess.run(["rm", "-rf", str(OUT / "e")])
+def refs(e):
+    l = sorted(CITE.get(ORIG[e[:3]], []), key=lambda q: -q[0]); out = []
+    for _, q in l:
+        if list(q) not in out: out.append(list(q))
+        if len(out) == 4: break
+    return out
+for k0 in range(0, len(E), 500): dump(OUT / "e" / f"{k0 // 500}.json", [refs(e) for e in E[k0:k0 + 500]])
+meta["w8"] = {t: float(v) for t, v in W8.items()}; meta["soft"] = SOFT; bare = C(TYPES[e[2]][0] for e in E if not CITE.get(ORIG[e[:3]])); say("links with no source record", dict(bare), "with years", sum(bool(h) for h in ys_))
 def rank(name, val, k=60, ok=lambda d: True):
     l, had = [], set()
     for v, i in sorted(((val(d), i) for i, d in enumerate(N) if ok(d) and val(d)), reverse=True):
@@ -569,8 +692,24 @@ g = lambda f: (lambda d: d["x"].get(f, 0)); io_ = [C() for _ in range(L)]
 for a, b, t, v in E: io_[a][(t, 0)] += v; io_[b][(t, 1)] += v
 for i, d in enumerate(N): d["io"] = io_[i]
 way = lambda t, s: (lambda d: d["io"][(TX[t], s)])
-rank("contract", way("contract", 1), 100); rank("given", g("given"), 60, lambda d: d["k"] == PER); rank("orggiven", g("given"), 60, lambda d: d["k"] not in (PER, PAC)); rank("lobby", g("lobby")); rank("arms", g("arms"), 100); rank("gave", g("gave")); rank("pay", g("pay"), 60, lambda d: d["k"] == PER); rank("politics", way("politics", 1), 60, lambda d: d["k"] == POL); rank("against", way("against", 1)); rank("for", way("for", 1)); rank("ca_contract", way("ca_contract", 1)); rank("crev", g("crev")); rank("uk", g("ukgiven")); rank("door", g("door")); rank("gov", g("gov")); rank("ctrl", g("ctrl"), 100); rank("news", way("gift", 1), 100, lambda d: d["x"].get("news")); rank("foreign", g("foreign")); rank("bought", lambda d: d["x"].get("trad", [0])[0]); rank("tv", g("tv")); rank("eul", g("eul")); rank("wb", way("wb", 1)); rank("uni", way("uni", 0), 60, lambda d: d["k"] == NAT); rank("fara", lambda d: active.get(d["n"], 0) if d["k"] == NAT else 0)
-dump(OUT / "core.json", {**meta, "map": MAP, "top": top, "names": {str(i): [N[i]["n"], N[i]["k"], N[i]["s"]] for i in {*MAP["i"], *(i for l in top.values() for i, _ in l)}}})
+rank("contract", way("contract", 1), 100); rank("given", g("given"), 60, lambda d: d["k"] == PER); rank("orggiven", g("given"), 60, lambda d: d["k"] not in (PER, PAC)); rank("lobby", g("lobby")); rank("arms", g("arms"), 100); rank("gave", g("gave")); rank("pay", g("pay"), 60, lambda d: d["k"] == PER); rank("politics", way("politics", 1), 60, lambda d: d["k"] == POL); rank("against", way("against", 1)); rank("for", way("for", 1)); rank("ca_contract", way("ca_contract", 1)); rank("crev", g("crev")); rank("uk", g("ukgiven")); rank("door", g("door")); rank("gov", g("gov")); rank("ctrl", g("ctrl"), 100); rank("news", way("gift", 1), 100, lambda d: d["x"].get("news")); rank("foreign", g("foreign")); rank("bought", lambda d: d["x"].get("trad", [0])[0]); rank("tv", g("tv")); rank("fund", g("fund")); rank("eul", g("eul")); rank("wb", way("wb", 1)); rank("uni", way("uni", 0), 60, lambda d: d["k"] == NAT); rank("fara", lambda d: active.get(d["n"], 0) if d["k"] == NAT else 0)
+# ---- what is rising and what is falling: the last full year against the three before it ----
+TREND = {}
+def trend(name, H, lo, y):
+    out = []
+    for i, h in H.items():
+        m = sum(h.get(q, 0) for q in range(y - 3, y)) / 3; v = h.get(y, 0)
+        if max(m, v) >= lo: out.append([i, round(m), round(v), [round(h.get(q, 0)) for q in range(max(Y0, y - 9), y + 1)]])
+    up = sorted((q for q in out if q[2] > q[1] * 1.25), key=lambda q: q[1] - q[2])[:25]; dn = sorted((q for q in out if q[2] < q[1] * .8), key=lambda q: q[2] - q[1])[:25]; TREND[name] = {"y": y, "y0": max(Y0, y - 9), "up": up, "down": dn}
+def total_of(t, side, only=None):
+    H = DD(C)
+    for e, h in zip(E, ys_):
+        if e[2] == TX[t] and (only is None or e[side] in only): H[e[side]].update(h)
+    return H
+fl = {i for i, d in enumerate(N) if d["k"] == NP}
+trend("contract", total_of("contract", 1), 2e8, FY); trend("agency", total_of("contract", 0), 1e8, FY); trend("grant", total_of("grant", 1, fl), 2e7, FY - 1); trend("uni", total_of("uni", 0), 5e6, Y1 - 1); trend("school", total_of("uni", 1), 5e6, Y1 - 1); trend("wb", total_of("wb", 1), 2e7, Y1 - 1); trend("ca_contract", total_of("ca_contract", 1), 2e7, Y1 - 1)
+trend("arms", {i: {y: v * 1e6 for y, v in d["x"]["armsh"]} for i, d in enumerate(N) if d["x"].get("armsh")}, 5e8, AY); meta["trend"] = TREND
+dump(OUT / "core.json", {**meta, "map": MAP, "top": top, "names": {str(i): [N[i]["n"], N[i]["k"], N[i]["s"]] for i in {*MAP["i"], *(i for l in top.values() for i, _ in l), *(q[0] for t in TREND.values() for w in ("up", "down") for q in t[w])}}})
 # columns: names in one string, then every link as three runs of small numbers
 o, last_ = [[], [], [], []], 0
 for a, b, t, v in E: o[0].append(a - last_); last_ = a; o[1].append(b); o[2].append(t); o[3].append(v)
@@ -647,6 +786,12 @@ dk = sorted(((sum(v for a, b, t, v in E if a == i and t == TX["politics"] and N[
 if len(dk) > 5: D.add("dark", "odd", "US politics", f"{len(dk)} nonprofits that can hide their donors put {usd(sum(v for v, _ in dk))} into political committees", f"The largest was {N[dk[0][1]]['n']}, with {usd(dk[0][0])}.", {"k": "bars", "u": "$", "rows": [[N[i]["n"], v, int(k == 0)] for k, (v, i) in enumerate(dk[:8])]}, .94, "Advocacy and trade groups on IRS records, matched by name to donors on FEC records.", "Hiding donors is legal for these groups. Some publish theirs anyway. Matched by name, so a few may be missing.", FE + ". IRS Form 990", go={"n": dk[0][1]})
 i = next((k for k, d in enumerate(N) if d["id"] == "cg:National Defence"), None)
 if i is not None: l = sorted(((v, b) for a, b, t, v in E if a == i and t == TX["ca_contract"]), reverse=True); T = sum(v for v, _ in l); D.add("dnd", "gap", "Canada", f"{N[l[0][1]]['n']} holds the most National Defence contract value", f"{usd(l[0][0])} of {usd(T)} in contracts worth $5 million or more, signed or changed in {CFY[0]} and {CFY[1]}.", {"k": "bars", "u": "$", "rows": [[N[b]["n"], v, int(k == 0)] for k, (v, b) in enumerate(l[:8])]}, .85, "Takes the latest value of each contract, so changes are not counted twice.", "In Canadian dollars. These are whole-life values, not one year’s spending.", "Government of Canada, contracts over $10,000", go={"n": i})
+TW = {"contract": ("US contracts", "{n}’s US contracts {d} {p}", SF, "Compares fiscal {y} with the three years before."), "uni": ("US universities", "Money from {n} to US universities {d} {p}", "US Department of Education, Section 117", "Compares {y} with the three years before."), "ca_contract": ("Canada", "New Canadian federal contracts to {n} {d} {p}", "Government of Canada, contracts over $10,000", "By the year each contract was signed."), "grant": ("US nonprofits", "US government grants to {n} {d} {p}", SF, "Compares fiscal {y} with the three years before."), "wb": ("World Bank", "World Bank-funded work for {n} {d} {p}", "World Bank contract awards", "Compares {y} with the three years before.")}
+for k, (pl, hd, sr, hw) in TW.items():
+    T_ = TREND[k]; D.tested("trends", len(T_["up"]) + len(T_["down"]))
+    for w in ("up", "down"):
+        for i, m_, v, h in [q for q in T_[w] if q[1] > 0 and q[2] > 0 and len(q[3]) > 4 and all(q[3][-4:-1]) and max(q[3][-4:-1]) < 2.1 * q[1] and (q[2] > max(q[3][-4:-1]) if w == "up" else q[1] * .06 < q[2] < min(q[3][-4:-1]))][:3]:      # a real move, not one odd year
+            pc_ = (v / m_ - 1) * 100; D.add(f"tr:{k}:{w}:{N[i]['id']}", "trend", pl, hd.format(n=N[i]["n"], d="rose" if w == "up" else "fell", p=f"{abs(pc_):.0f}%" if pc_ < 300 else f"to {v / m_:.0f} times the usual"), f"{usd(v)} in {T_['y']}, against {usd(m_)} a year over the three years before.", {"k": "line", "x0": T_["y"] - len(h) + 1, "u": "$", "s": [{"n": N[i]["n"], "v": h, "hi": 1}]}, min(.96, .6 + min(.3, abs(math.log(v / m_)) * .15) + min(.06, max(0, math.log10(max(v, m_) / 1e7)) * .03)), hw.format(y=T_["y"]), "One large deal can swing a year, and a merger or new name can look like a jump." + (" In Canadian dollars." if k == "ca_contract" else ""), sr, "tr" + k + w, go={"n": i})
 ap = next((q for q in PEOPLE if "Appropriations" in q[0]), None)
 if ap: D.add("women", "gap", "US House", f"{ap[2]} of the {ap[1]} House members who write the spending bills are women", f"Half of the committee is {ap[3]} or older.", {"k": "bars", "u": "%", "rows": [[q[0].replace(" Committee", "").replace("House of Commons", "Commons"), round(q[2] / q[1] * 100), int(q is ap)] for q in PEOPLE]}, .82, "Share of members recorded as women.", "Sex and birth dates come from legislative records. Vacant seats are left out.", "Clerk of the House, congress-legislators, UK Parliament")
 nw = C(); nn = DD(set)

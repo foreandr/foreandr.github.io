@@ -1,7 +1,7 @@
 """Downloads what Money Flows is built from. Official sources, except Wikidata for heads of agencies and states.
-Run: python collector/moneyflows_get.py RAW [part ...]   parts: fec irs canada uk congress arms agencies spending codes foreign votes trades worldbank eulobby lobby_names lobbying
+Run: python collector/moneyflows_get.py RAW [part ...]   parts: fec irs canada uk congress arms agencies spending codes foreign votes trades senate sec worldbank eulobby lobby_names lobbying
 """
-import concurrent.futures as cf, csv, io, json, re, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, zipfile, zlib
+import concurrent.futures as cf, csv, html, io, json, re, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, zipfile, zlib
 from pathlib import Path
 import xml.etree.ElementTree as ET
 RAW = Path(sys.argv[1]); RAW.mkdir(parents=True, exist_ok=True); UA = "power-graph-research/1.0"
@@ -235,7 +235,7 @@ def votes():
         out.append({"n": n, "pl": pl, "senate": v, "house": w, "sd": r.findtext("vote_date"), "hd": h.findtext("vote-metadata/action-date"), "su": f"https://www.senate.gov/legislative/LIS/roll_call_votes/vote119{ses}/vote_119_{ses}_{sn:05d}.htm", "hu": f"https://clerk.house.gov/Votes/{yr}{hn}", "bill": r.findtext("document/document_name")})
     save("us_votes.json", out)
 def trades():
-    """House members' own reports of buying and selling shares. The Senate's are behind an agreement a person has to accept, so they are not here."""
+    """House members' own reports of buying and selling shares."""
     f = RAW / "us_trades.json"; got = json.loads(f.read_text()) if f.exists() else {}; y = NOW.tm_year; todo = []
     for yr in (y - 1, y):
         z = zipfile.ZipFile(io.BytesIO(ask(f"https://disclosures-clerk.house.gov/public_disc/financial-pdfs/{yr}FD.zip")))
@@ -258,6 +258,64 @@ def trades():
         return i, {"y": yr, "n": f"{a} {b}", "st": st, "d": d, "t": o, "scan": not any(x.strip() for x in L)}
     with cf.ThreadPoolExecutor(5) as ex: got.update({i: v for i, v in ex.map(one_, todo) if v})
     save("us_trades.json", got)
+def senate():
+    """Senators' own reports of buying and selling shares. Andre accepted the site's terms on 30 December 2026: no unlawful, commercial (news excepted), credit-rating or fundraising use."""
+    import http.cookiejar
+    root = "https://efdsearch.senate.gov/search/"; jar = http.cookiejar.CookieJar(); op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar)); op.addheaders = [("User-Agent", UA)]
+    def go(u, d=None, h={}):
+        for k in range(4):
+            time.sleep(1)
+            try:
+                with op.open(urllib.request.Request(u, urllib.parse.urlencode(d).encode() if d is not None else None, {"Referer": root + ("home/" if "home" in u else ""), **h}), timeout=60) as r: return r.read().decode("utf8", "replace")
+            except urllib.error.HTTPError as e:
+                if e.code in (401, 403, 404): raise
+                time.sleep(15 * (k + 1))
+        raise RuntimeError("the Senate site did not answer")
+    page = go(root + "home/"); go(root + "home/", {"prohibition_agreement": "1", "csrfmiddlewaretoken": re.search(r'name="csrfmiddlewaretoken" value="([^"]+)', page)[1]})
+    tok = next(c.value for c in jar if c.name == "csrftoken"); f = RAW / "us_senate_trades.json"; got = json.loads(f.read_text()) if f.exists() else {}; at, rows = 0, []
+    while True:
+        r = json.loads(go(root + "report/data/", {"start": at, "length": 100, "report_types": "[11]", "filer_types": "[1]", "submitted_start_date": f"01/01/{NOW.tm_year - 1} 00:00:00", "submitted_end_date": "", "candidate_state": "", "senator_state": "", "office_id": "", "first_name": "", "last_name": "", "csrfmiddlewaretoken": tok}, {"X-CSRFToken": tok})); rows += r["data"]; at += 100
+        if at >= r["recordsTotal"] or not r["data"]: break
+    text = lambda h: re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", h))).strip()
+    for first, last, _, link, d in rows:
+        u = re.search(r'href="(/search/view/(ptr|paper)/([^/"]+)/)"', link)
+        if not u or u[3] in got: continue
+        o = {"n": f"{first} {last}".strip(), "d": d, "k": u[2], "t": []}
+        if u[2] == "ptr":
+            for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", go("https://efdsearch.senate.gov" + u[1]), re.S):
+                c = [text(x) for x in re.findall(r"<td[^>]*>(.*?)</td>", tr, re.S)]
+                if len(c) >= 8 and re.fullmatch(r"\d\d/\d\d/\d{4}", c[1]): m = re.search(r"\$([\d,]+)", c[7]); o["t"].append([c[4], c[3], c[5], c[6], c[1], int(m[1].replace(",", "")) if m else 0, c[2]])
+        got[u[3]] = o
+    save("us_senate_trades.json", got)
+def sec():
+    """What big fund managers own, and who runs listed companies. The SEC wants a contact address on every request: set SEC_CONTACT, and without it this part is skipped."""
+    import collections, os
+    me = os.environ.get("SEC_CONTACT", "").strip()
+    if not me: print("sec skipped: SEC_CONTACT is not set", flush=True); return
+    def go(u, to=None):
+        time.sleep(.5); q = urllib.request.Request(u, headers={"User-Agent": "Money Flows research " + me})
+        with urllib.request.urlopen(q, timeout=300) as a:
+            if not to: return a.read().decode("utf8", "replace")
+            with open(to, "wb") as w:
+                while b := a.read(1 << 20): w.write(b)
+    zips = lambda page: ["https://www.sec.gov" + h if h.startswith("/") else h for h in dict.fromkeys(re.findall(r'href="([^"]+\.zip)"', go(page)))]
+    rows = lambda z, n: csv.DictReader(io.TextIOWrapper(z.open(next(x for x in z.namelist() if x.upper().endswith(n))), "utf8", errors="replace"), delimiter="\t")
+    go(zips("https://www.sec.gov/data-research/sec-markets-data/form-13f-data-sets")[0], RAW / "sec13f.zip"); hold13f(zipfile.ZipFile(RAW / "sec13f.zip"), rows)
+    who_ = {}
+    for u in zips("https://www.sec.gov/data-research/sec-markets-data/insider-transactions-data-sets")[:4]: go(u, RAW / "sec345.zip"); insiders(zipfile.ZipFile(RAW / "sec345.zip"), rows, who_)
+    save("sec_insiders.json", {k: list(v.values()) for k, v in who_.items()})
+def hold13f(z, rows):
+    import collections
+    sub = {r["ACCESSION_NUMBER"]: r["PERIODOFREPORT"] for r in rows(z, "SUBMISSION.TSV") if r["SUBMISSIONTYPE"] == "13F-HR"}; last = collections.Counter(sub.values()).most_common(1)[0][0]
+    man = {r["ACCESSION_NUMBER"]: r["FILINGMANAGER_NAME"] for r in rows(z, "COVERPAGE.TSV") if sub.get(r["ACCESSION_NUMBER"]) == last}; v, names = collections.Counter(), {}
+    for r in rows(z, "INFOTABLE.TSV"):
+        if r["ACCESSION_NUMBER"] in man and not (r.get("PUTCALL") or "").strip(): k = (r["ACCESSION_NUMBER"], r["CUSIP"][:6]); v[k] += float(r["VALUE"] or 0); names.setdefault(k[1], r["NAMEOFISSUER"])
+    save("sec_holdings.json", {"period": last, "rows": [[man[a], a, names[c], c, round(x)] for (a, c), x in v.items() if x >= 5e8]})
+def insiders(z, rows, out):
+    sub = {r["ACCESSION_NUMBER"]: (r["ISSUERNAME"], r["ISSUERCIK"], r["FILING_DATE"]) for r in rows(z, "SUBMISSION.TSV")}
+    for r in rows(z, "REPORTINGOWNER.TSV"):
+        s_ = sub.get(r["ACCESSION_NUMBER"]); rel = r.get("RPTOWNER_RELATIONSHIP") or ""
+        if s_ and ("Officer" in rel or "Director" in rel): out.setdefault(s_[0] + "|" + s_[1], {}).setdefault(r["RPTOWNERCIK"], [r["RPTOWNERNAME"], (r.get("RPTOWNER_TITLE") or "").strip() or ("Director" if "Director" in rel else "Officer"), s_[2]])
 def worldbank():
     U_ = "https://datacatalogapi.worldbank.org/dexapps/fone/api/apiservice?datasetId=DS00005&resourceId=RS00005&type=json&top=1000&skip="; n = J(U_ + "0")["count"]; keep_ = ("borrower_country", "supplier", "supplier_country", "supplier_contract_amount_usd", "fiscal_year", "wb_contract_number", "supplier_id", "project_name")
     with cf.ThreadPoolExecutor(4) as ex: out = [[r.get(k) for k in keep_] for l in ex.map(lambda s: J(U_ + str(s), t=180)["data"], range(0, n, 1000)) for r in l if (r.get("fiscal_year") or 0) >= NOW.tm_year - 6]
@@ -268,8 +326,8 @@ def codes():
 
 if __name__ == "__main__":
     bad = 0
-    for p in sys.argv[2:] or ["fec", "irs", "canada", "uk", "congress", "arms", "agencies", "spending", "codes", "foreign", "votes", "trades", "worldbank", "eulobby", "lobby_names", "lobbying"]:
+    for p in sys.argv[2:] or ["fec", "irs", "canada", "uk", "congress", "arms", "agencies", "spending", "codes", "foreign", "votes", "trades", "senate", "sec", "worldbank", "eulobby", "lobby_names", "lobbying"]:
         t = time.time()
         try: globals()[p](); print("ok", p, round(time.time() - t), "s", flush=True)
         except Exception as e: bad = 1; print("MISSED", p, repr(e)[:300], flush=True)
-    sys.exit(bad)
+    if bad: print('::warning::some sources did not answer, see MISSED above')      # the builder stops by itself if a file it needs is not there
