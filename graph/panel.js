@@ -1,5 +1,5 @@
 // The side panel: what stands out, one person, one pair, or two shows.
-import { bars, columns, storageChart } from "/charts.js?v=4";
+import { bars, columns, storageChart } from "/charts.js?v=5";
 
 const num = value => Math.round(value).toLocaleString("en-CA");
 const short = value => value >= 1e9 ? (value / 1e9).toFixed(1) + "B" : value >= 1e6 ? (value / 1e6).toFixed(value < 1e7 ? 1 : 0) + "M" : value >= 1e3 ? Math.round(value / 1e3) + "K" : String(value);
@@ -26,7 +26,7 @@ function el(name, attrs, ...kids) {
 }
 
 import { network, reach, chain } from "./degrees.js?v=2";
-import { spreading } from "./spread.js?v=2";
+import { spreading } from "./spread.js?v=3";
 
 export function panels({ meta, person, find, links, map, body }) {
   meta_ = meta;                                             // for when()

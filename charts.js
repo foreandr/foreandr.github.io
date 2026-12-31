@@ -92,7 +92,7 @@ export const STORES = {
   science: [["science-data", { "p/": "Titles and links", "": "Retractions" }]],
   press: [["press-data", { "archive/articles/": "Every article read", "archive/posts/": "Every X post cited", "archive/": "Best posts and totals", "history/": "Past rankings", "spread-history/": "Past stories", "": "Latest data" }]],
   youtube: [["youtube-data", { state: "Channels and videos followed", "": "What this page shows" }]],
-  sentience: [["sky-data", { sats: "Satellite orbits", "": "Recorded flights" }], ["main", { "sentience/data/": "Saved maps and figures", "sentience/": "The app itself" }]],
+  sentience: [["city-data", { "": "Toronto city files" }], ["world-data", { "": "World Bank, regions and places" }], ["country-data", { "": "Fresh country figures" }], ["sky-data", { sats: "Satellite orbits", "": "Recorded flights" }], ["main", { "sentience/data/": "Saved maps and figures", "sentience/": "The app itself" }]],
   graph: [["main", { "graph/data/tiles": "The map, in squares", "graph/data/videos": "Every video, once", "graph/data/people": "People and search", "graph/data/links": "Who is linked to whom", "graph/data/": "Shows and topics", "graph/": "The app itself" }]],
 };
 

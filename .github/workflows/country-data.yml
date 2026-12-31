@@ -1,0 +1,35 @@
+# Monthly figures for every country, from FRED and the IMF, for Sentience.
+name: Fresh country figures
+on:
+  schedule:
+    - cron: "40 9 * * 1,4"   # Monday and Thursday, before the news desk runs
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: country-data
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Collect
+        run: |
+          git clone -q --depth 1 -b world-data "https://github.com/$GITHUB_REPOSITORY" world
+          python -u collector/countries.py out world
+      - name: Publish
+        run: |
+          test "$(ls out/c | wc -l)" -gt 190 && test -s out/index.json
+          cd out
+          git init -q -b country-data
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git commit -qm 'Fresh country figures'
+          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)" push -qf "https://github.com/$GITHUB_REPOSITORY" country-data
+        env:
+          TOKEN: ${{ github.token }}

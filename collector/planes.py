@@ -78,8 +78,7 @@ def satellites(out):
             with urllib.request.urlopen(req, timeout=60) as r:
                 rows = [[o[f] for f in FIELDS] for o in json.load(r)]
             if not rows: raise ValueError("empty")
-            (out / f"sats-{g}.json").write_text(json.dumps({"at": round(time.time()), "fields": FIELDS, "rows": rows}, separators=(",", ":")))
-            (out / f"sats-{g}.bin").write_bytes(orbits([dict(zip(FIELDS, r)) for r in rows], time.time()))
+            (out / f"sats-{g}.bin").write_bytes(orbits([dict(zip(FIELDS, r)) for r in rows], time.time())); (out / f"sats-{g}.json").unlink(missing_ok=True)
             print("orbits saved:", g, len(rows), flush=True)
         except Exception as e:
             print("kept the old orbits for", g, type(e).__name__, e, flush=True)

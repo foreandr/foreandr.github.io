@@ -1,0 +1,30 @@
+# Counts what came in and what is stored, for the report on the home page.
+name: Status
+on:
+  schedule:
+    - cron: "52 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: status
+jobs:
+  count:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Count and publish
+        run: |
+          git clone -q --depth 1 -b status-data "https://github.com/$GITHUB_REPOSITORY" out && rm -rf out/.git || mkdir -p out
+          python3 collector/status.py out
+          cd out
+          git init -q -b status-data
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git commit -qm 'Status'
+          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" push -qf "https://github.com/$GITHUB_REPOSITORY" status-data
+        env:
+          GH_TOKEN: ${{ github.token }}

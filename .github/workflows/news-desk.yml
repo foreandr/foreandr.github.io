@@ -40,6 +40,7 @@ jobs:
         if: github.event.schedule != '35 17,23 * * *'
         run: |
           git clone -q --depth 1 -b world-data "https://github.com/$GITHUB_REPOSITORY" world
+          git clone -q --depth 1 -b country-data "https://github.com/$GITHUB_REPOSITORY" country || echo "::warning::no fresh country figures"
           python -W ignore collector/leads.py leads.json && test -s leads.json && mv leads.json out/leads.json || echo "::warning::leads kept its last run"
           python -W ignore collector/desk_sentience.py out world raw --fresh || echo "::warning::sentience kept its last findings"
       - name: Publish

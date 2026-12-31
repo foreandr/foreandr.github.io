@@ -360,7 +360,7 @@ function chooser(){
  const d=el('details',{class:'files choose',...(S.choose?{open:''}:{})}),box=el('div'),f=el('input',{type:'search',class:'find',placeholder:`Find one of ${nf(wdiIndex.length)} datasets`,'aria-label':'Find a dataset','data-k':'wq',autocomplete:'off'});f.value=S.wq||'';d.ontoggle=()=>{S.choose=d.open;if(d.open)fill()};
  const use=c=>{S.metric=c;S.year=null;S.choose=0;S.force=1;paintWorld().then(()=>{Time.sync();refresh()})},line=x=>row(x[1],'',{sub:`${x[3]} to ${x[4]}, ${x[5]} places`,pressed:x[0]===S.metric,on:()=>use(x[0])});
  const fill=()=>{const v=(S.wq||'').toLowerCase().split(/\s+/).filter(Boolean);if(v.length){const l=wdiIndex.filter(x=>v.every(w=>x[1].toLowerCase().includes(w)));box.replaceChildren(l.length?rows(l.slice(0,60).map(line)):P('Nothing by that name.','note'));return}
-  const g={};for(const x of wdiIndex)(g[x[2]]||=[]).push(x);box.replaceChildren(...Object.keys(g).sort().map(k=>{const q=el('details',{class:'files'},el('summary',{},k,el('small',{},g[k].length)));q.ontoggle=()=>{if(q.open&&q.children.length<2)q.append(rows(g[k].map(line)))};return q}))};
+  const g={};for(const x of wdiIndex)(g[x[2]]||=[]).push(x);box.replaceChildren(...Object.keys(g).sort((a,b)=>(b==='Newest figures')-(a==='Newest figures')||a.localeCompare(b)).map(k=>{const q=el('details',{class:'files'},el('summary',{},k,el('small',{},g[k].length)));q.ontoggle=()=>{if(q.open&&q.children.length<2)q.append(rows(g[k].map(line)))};return q}))};
  f.oninput=()=>{S.wq=f.value;fill()};d.append(el('summary',{},title(S.metric)),f,box);if(S.choose)fill();return d}
 /* ---- the panel ---- */
 const body=$('#body'),layersBox=el('div',{id:'layers',role:'group','aria-label':'Layers on the map'});
@@ -461,7 +461,7 @@ const VIEW={
    legend(d.cuts,RAMP,v=>fmt(v,t)),P(`${list.length} of 215 places reported in ${S.year}. Colours are set by ${d.base} and held for every year.`,'note'),H('Highest, '+S.year),
    rows(list.slice(0,S.allw?999:12).map(([c,v],n)=>row(`${n+1}. ${C[c].name}`,fmt(v,t),{on:()=>pick({kind:'country',name:C[c].name})}))),more('w',12,list.length),csv(slug(t)+'-'+S.year,['rank','country','code',t,'year'],()=>list.map(([c,v],n)=>[n+1,C[c].name,c,v,S.year])),
    (q||st.length)&&H('Happening now'),Reel.on&&Reel.up>50&&rows(row('Planes in this view',nf(Reel.up),{sub:'Recorded '+Reel.day()+', replayed'})),q&&rows(row(q.place,'M '+q.m.toFixed(1),{sub:'Strongest quake in 24 hours, '+ago(q.t),on:()=>pick({kind:'quake',q})}),...st.map(e=>row(e.title,e.mag?e.mag+' '+e.unit:'',{sub:'Storm, last fix '+ago(e.t),on:()=>pick({kind:'event',e})}))),
-   sources([/^MAD/.test(S.metric)?'mad':'wdi','quakes','events','skyfi',...(S.sat?['gibs']:[]),...[...Spots.on].filter(k=>Feeds.src['p_'+k]).map(k=>'p_'+k),'geo'])];
+   sources([/^MAD/.test(S.metric)?'mad':/^F\./.test(S.metric)?'fresh':'wdi','quakes','events','skyfi',...(S.sat?['gibs']:[]),...[...Spots.on].filter(k=>Feeds.src['p_'+k]).map(k=>'p_'+k),'geo'])];
  },
  async country(){
   await statesReady;const h=S.home;if(h==='Canada'){
@@ -482,7 +482,7 @@ const VIEW={
   }
   if(!h)return[el('h2',{},'Open water'),U('No country here. Drag to land, or search.')];
   const [rv,c]=await Promise.all([Region.view(h).catch(()=>null),CARD.country({name:h,inline:1})]);
-  return[c[0]||c[1],...(rv||[U('No figures by region yet.')]),...c.slice(2,-1),...await around().catch(()=>[]),sources(['regions','wdi','geo',...[...Spots.on].map(k=>'p_'+k)].filter(k=>Feeds.src[k]))];
+  return[c[0]||c[1],...(rv||[U('No figures by region yet.')]),...c.slice(2,-1),...await around().catch(()=>[]),sources(['regions','fresh','wdi','geo',...[...Spots.on].map(k=>'p_'+k)].filter(k=>Feeds.src[k]))];
  },
  async sky(){
   const s=S.homeState,al=(LIVE.alerts||[]).filter(a=>ON.alerts),near=visibleTowns(9);
@@ -573,7 +573,7 @@ async function cityFile(g,at){
  const ring=(g.type==='Polygon'?[g.coordinates]:g.coordinates),pts=ring.flatMap(p=>p[0]),m=1/111320,kx=Math.cos(at[1]*D2R),pd=.0005,xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]),ks=new Set();
  for(const x of [Math.min(...xs)-pd,Math.max(...xs)+pd])for(const y of [Math.min(...ys)-pd,Math.max(...ys)+pd])ks.add(Math.floor((x+80)/.006)+'_'+Math.floor((y-43)/.004));
  const ix=S.cix||(S.cix=await fetch(CITY+'index.json').then(r=>{if(!r.ok)throw Error('city');return r.json()}));Feeds.log.city={ok:true,at:Date.parse(ix.made+'T12:00')};S.cset||=new Set(ix.cells);
- const all=(await Promise.all([...ks].filter(k=>S.cset.has(k)).map(k=>(S.cc||={})[k]||=fetch(CITY+k+'.json').then(r=>r.ok?r.json():[])))).flat();
+ const all=(await Promise.all([...ks].filter(k=>S.cset.has(k)).map(k=>(S.cc||={})[k]||=(S.cix.z?Pack.json(CITY+k+'.bin'):fetch(CITY+k+'.json').then(r=>r.ok?r.json():[])).catch(()=>[])))).flat();
  const d=a=>Math.min(...pts.map(p=>Math.hypot((p[0]-a[1])*kx,p[1]-a[2])))/m;let hit=all.filter(a=>inside([a[1],a[2]],g));
  if(!hit.length){const n=all.map(a=>[d(a),a]).filter(x=>x[0]<22).sort((x,y)=>x[0]-y[0])[0];if(n)hit=[n[1]]}
  const names=new Set(hit.map(a=>a[0]));hit=all.filter(a=>names.has(a[0])&&d(a)<160||hit.includes(a));
@@ -646,13 +646,13 @@ const CARD={
  async country({name,inline}){
   const c=Clist.find(x=>x.name===name),head=[!inline&&back('All countries'),el('h2',{},name)];
   if(!c?.iso)return[...head,U('No figures'),P('The World Bank publishes nothing separate for this place. That is a gap in the source, not a zero.'),sources(['wdi'])];
-  const ds=await Promise.all(MONEY.map(m=>Feeds.wdi(m))),[fx,pr]=await Promise.all([Feeds.fx().catch(()=>null),Feeds.press().catch(()=>null)]);Feeds.log.wdi={ok:true,saved:1};
+  const ds=await Promise.all(MONEY.map(m=>Feeds.wdi(m))),[fx,pr,nat]=await Promise.all([Feeds.fx().catch(()=>null),Feeds.press().catch(()=>null),Feeds.nation(c.iso).catch(()=>null)]);Feeds.log.wdi={ok:true,saved:1};
   const l=MONEY.map((m,i)=>{const r=ds[i].v[c.iso];if(!r)return;let j=r.length-1;while(j>=0&&r[j]==null)j--;if(j<0)return;const all=Object.entries(ds[i].v).filter(([k])=>C[k]).map(([,v])=>v[j]).filter(v=>v!=null),rank=all.filter(v=>v>r[j]).length+1,y=ds[i].years[j];
    return row(SHORT[m],fmt(r[j],title(m)),{sub:`${y}. ${ord(rank)} highest of ${all.length}`,spark:r.slice(-25),pressed:S.metric===m,on:()=>{S.metric=m;S.year=y;paintWorld().then(refresh)}})}).filter(Boolean);
   const cur=CUR[c.iso],arts=[];for(const p of pr?.posts||[])for(const t of p.citations)if(t.market===c.iso&&arts.length<40&&/^https?:/.test(t.url))arts.push([t,p]);arts.sort((a,b)=>b[0].seenAt-a[0].seenAt);
-  return[...head,cur&&fx?.[cur]?P(`1 US dollar buys ${fx[cur]>=100?nf(fx[cur]):fx[cur].toFixed(2)} ${cur} today.`):null,H(inline?'The whole country':'Colour the map by',ONE),rows(l),P('Lines run up to 25 years. Ranks compare the same year.','note'),
+  return[...head,cur&&fx?.[cur]?P(`1 US dollar buys ${fx[cur]>=100?nf(fx[cur]):fx[cur].toFixed(2)} ${cur} today.`):null,...latest(nat),H(inline?'The whole country, by year':'By year',ONE),rows(l),...allOf(nat),P('Lines run up to 25 years. Ranks compare the same year.','note'),
    arts.length&&H('What its press is quoting from X'),arts.length&&rows(arts.slice(0,4).map(([t,p])=>el('li',{},el('a',{class:'row',href:t.url,target:'_blank',rel:'noopener'},el('span',{class:'n'},t.title,el('small',{},`${t.domain}, citing @${p.author}`)))))),
-   !inline&&el('button',{class:'go',on:()=>{S.pick=null;fly(c.at,Math.min(5600,Math.max(900,Math.sqrt(c.area)*130)))}},'Go down to its regions'),sources(['wdi','fx','press'])];
+   !inline&&el('button',{class:'go',on:()=>{S.pick=null;fly(c.at,Math.min(5600,Math.max(900,Math.sqrt(c.area)*130)))}},'Go down to its regions'),sources(['fresh','wdi','fx','press'])];
  },
  async state({name,country}){
   const st=Slist.find(s=>s.name===name&&s.country===country),head=[back(country),el('h2',{},name),P(st?.kind||'','sub')],down=el('button',{class:'go',on:()=>{S.pick=null;fly(st.at,Math.min(560,Math.max(120,Math.sqrt(st.area)*45)))}},'Go down to the sky over it');
@@ -687,6 +687,16 @@ const CARD={
  call({s}){return[back(),el('h2',{},cap(s.what.toLowerCase())),P(s.where.split(' - ').map(x=>x.toLowerCase().replace(/\b\w/g,m=>m.toUpperCase())).join(' at '),'sub'),rows(row('Reported',ago(s.t))),P('This is what the caller reported. It has not been confirmed.','note'),sources(['calls'])]},
  async wiki({w}){const d=await Feeds.wiki(w.title);return[back(),el('h2',{},w.title),P(cap(w.desc),'sub'),d.thumbnail&&el('img',{src:d.thumbnail.source,alt:w.title,style:'width:100%;border-radius:6px;margin-bottom:12px'}),P(d.extract),link('Read more on Wikipedia',d.content_urls.desktop.page),sources(['wiki'])]}
 };
+/* one country: its newest monthly figures, then everything the World Bank has on it */
+const useMetric=(m,y)=>{S.metric=m;S.year=y??null;S.force=1;paintWorld().then(()=>{Time.sync();refresh()})};
+function latest(d){if(!d)return[];const l=Object.keys(d.ix.m).filter(k=>d.s[k]).map(k=>{const m=d.ix.m[k],[y,mo,v]=d.s[k],i=v.findLastIndex(x=>x!=null),t=y*12+mo-1+i*m.m,x=v[i],when=m.m===12?String(Math.floor(t/12)):new Date(Math.floor(t/12),t%12,15).toLocaleDateString('en-CA',{month:'short',year:'numeric'});
+  return row(m.n,m.u==='$'?fmt(x,'US$'):m.u==='%'?x.toFixed(1)+'%':nf(x,Math.abs(x)<10?2:Math.abs(x)<1000?1:0),{sub:when,spark:v,pressed:S.metric==='F.'+k,on:()=>useMetric('F.'+k)})});return l.length?[H('Newest figures',ONE),rows(l)]:[]}
+function allOf(d){if(!d?.w.length||!wdiIndex.length)return[];const by=new Map(wdiIndex.map(x=>[x[0],x])),l=d.w.map(w=>[by.get(d.ix.codes[w[0]]),...w.slice(1)]).filter(x=>x[0]),g={};for(const x of l)(g[x[0][2]]||=[]).push(x);
+ const line=([x,y,v,r,n])=>row(x[1].replace(/ \((% of [^)]*|%|current US\$|US\$)\)/,(m,u)=>/^% of/.test(u)?', '+u:''),fmt(v,x[1]),{sub:`${y}. ${r>n/2?ord(n-r+1)+' lowest':ord(r)+' highest'} of ${n}`,pressed:S.metric===x[0],on:()=>useMetric(x[0],y)});
+ const f=el('input',{type:'search',class:'find',placeholder:`Find one of ${nf(l.length)}`,'aria-label':'Find a figure for this country','data-k':'natq',autocomplete:'off'}),box=el('div');f.value=S.natq||'';
+ const fill=()=>{const q=(S.natq||'').toLowerCase().split(/\s+/).filter(Boolean);if(q.length){const m=l.filter(x=>q.every(w=>x[0][1].toLowerCase().includes(w)));return box.replaceChildren(m.length?rows(m.slice(0,60).map(line)):U('Nothing by that name'))}
+  box.replaceChildren(...Object.keys(g).sort().map(k=>{const t=el('details',{class:'files',...(S['nt'+k]?{open:''}:{})},el('summary',{},k,el('small',{},g[k].length))),put=()=>{if(t.children.length<2)t.append(rows(g[k].map(line)))};if(S['nt'+k])put();t.ontoggle=()=>{S['nt'+k]=t.open;if(t.open)put()};return t}))};
+ f.oninput=()=>{S.natq=f.value;fill()};fill();return[H('Everything on file',ONE),f,box]}
 const ord=n=>n+(n%100>10&&n%100<14?'th':['th','st','nd','rd'][n%10]||'th');
 
 /* ---- where am I ---- */

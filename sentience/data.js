@@ -1,5 +1,6 @@
 /* Unpacks the small binary files collector/pack.py writes, and loads what they hold only when it is needed. */
 const WORLD='https://raw.githubusercontent.com/foreandr/foreandr.github.io/world-data/';
+const NATION=WORLD.replace('world-data','country-data'); // monthly figures from FRED and the IMF, collector/countries.py
 const Pack=(()=>{
  const open=async u=>{const r=await fetch(u);if(!r.ok)throw Error(u);return new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer())};
  const reader=(b,p=0)=>()=>{let x=0,m=1,c;do{c=b[p++];x+=(c&127)*m;m*=128}while(c>127);return x%2?-(x+1)/2:x/2};
@@ -9,16 +10,20 @@ const Pack=(()=>{
    while(left>0){t+=go();let r=go();left-=2+r;while(r--){last+=go();row[t++]=e<0?last/m:last*m}}v[c]=row}
   return{years:Array.from({length:n},(_,i)=>y0+i),v}}
  async function points(u,kinds){const b=await open(u),k=word(b,0,4),n=word(b,4,4);let p=8+4*k;return Array.from({length:k},(_,i)=>{const l=word(b,8+4*i,4),s=b.subarray(p,p+l);p+=l;if(kinds[i]==='t')return new TextDecoder().decode(s).split('\n');const go=reader(s),o=new Int32Array(n);let a=0;for(let j=0;j<n;j++)o[j]=a+=go();return o})}
- return{open,reader,word,table,points};
+  const json=async u=>JSON.parse(new TextDecoder().decode(await open(u)));
+ return{open,json,reader,word,table,points};
 })();
 {const memo=new Map(),keep=(k,f)=>{if(!memo.has(k)){const p=f();memo.set(k,p);p.catch(()=>memo.delete(k))}return memo.get(k)},json=u=>fetch(WORLD+u).then(r=>{if(!r.ok)throw Error(u);return r.json()});
- Feeds.wdi=c=>keep('w'+c,()=>Pack.table(WORLD+'w/'+c+'.bin').then(d=>{Feeds.log.wdi={ok:true,saved:1};return d},e=>{Feeds.log.wdi={ok:false,at:Date.now()};throw e}));
- Feeds.catalogue=()=>keep('cat',()=>json('catalogue.json'));
+ Feeds.wdi=c=>keep('w'+c,()=>Pack.table((c.startsWith('F.')?NATION:WORLD)+'w/'+c+'.bin').then(d=>{Feeds.log.wdi={ok:true,saved:1};return d},e=>{Feeds.log.wdi={ok:false,at:Date.now()};throw e}));
+ Feeds.fresh=()=>keep('fresh',()=>fetch(NATION+'index.json').then(r=>{if(!r.ok)throw Error('fresh');return r.json()}).then(d=>{Feeds.log.fresh={ok:true,at:Date.parse(d.made+'T12:00')};return d}));
+ Feeds.catalogue=()=>keep('cat',()=>Promise.all([json('catalogue.json'),Feeds.fresh().catch(()=>null)]).then(([c,f])=>({...c,list:[...(f?.list||[]),...c.list]})));
+ Feeds.nation=iso=>keep('n'+iso,()=>Promise.all([Feeds.fresh(),Pack.json(NATION+'c/'+iso+'.bin')]).then(([ix,d])=>({ix,...d})));
  Feeds.regions=()=>keep('reg',()=>json('regions.json').then(d=>{Feeds.log.regions={ok:true,saved:1};return d}));
  Feeds.country=n=>keep('r'+n,()=>json('r/'+n.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')+'.json'));
  Feeds.layers=()=>keep('lay',()=>json('layers.json'));
  Object.assign(Feeds.src,{
   regions:['OECD regional database, The DHS Program and Wikidata','https://data-explorer.oecd.org/','Matched to the map by shape or name. Where a source only covers a larger area, the page says which. Survey years differ by country.'],
+  fresh:['FRED and the International Monetary Fund','https://fred.stlouisfed.org/','Monthly and quarterly series from the St. Louis Fed (OECD, BIS and IMF figures), IMF consumer prices, and the IMF World Economic Outlook. Collected twice a week. IMF estimates for the current year get revised.'],
   skyfi:['adsb.fi, community flight tracking','https://adsb.fi/','An hour over the whole world, recorded once a day. Each aircraft is seen every eight minutes or so and the path between is worked out from its headings and speed. Few receivers over oceans, deserts and some countries.'],
   gibs:['NASA Global Imagery Browse Services','https://www.earthdata.nasa.gov/engage/open-data-services-software/earthdata-developer-portal/gibs-api','The newest picture NASA has for each layer, usually yesterday or today. Black gaps are where no satellite passed.'],
   mad:['Maddison Project Database 2023, via Our World in Data','https://ourworldindata.org/grapher/gdp-per-capita-maddison-project-database','Incomes since 1950 with inflation and price differences taken out. Reconstructed by historians, so early years are estimates. CC BY 4.0.']});

@@ -29,6 +29,7 @@ jobs:
       - name: Publish
         run: |
           test "$(ls out | wc -l)" -gt 1500
+          python collector/squeeze.py out
           cd out
           git init -q -b city-data
           git config user.name 'github-actions[bot]'

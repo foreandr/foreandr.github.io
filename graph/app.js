@@ -2,7 +2,7 @@
 // on screen and big enough to read are fetched, drawn and kept, so the size of the whole graph doesn't matter.
 import { store } from "./store.js?v=1";
 import { view } from "./view.js?v=14";
-import { panels } from "./panel.js?v=9";
+import { panels } from "./panel.js?v=10";
 
 const $ = id => document.getElementById(id);
 const DATA = new URLSearchParams(location.search).get("data") === "test" ? "test/" : "data/";

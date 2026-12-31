@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Data journalism projects by Andre Foreman.">
   <title>Andre Foreman — Data Journalism</title>
-  <link rel="stylesheet" href="/style.css?v=yt1">
+  <link rel="stylesheet" href="/style.css?v=now2">
   <link rel="stylesheet" href="/charts.css?v=1">
   <script src="/press/coverage.js?v=tags1" type="module"></script>
 </head>
@@ -16,8 +16,9 @@
   </div></header>
   <main class="shell">
     <section class="intro">
-      <h1>Data journalism</h1>
-      <p>I build tools to collect public data and trace how stories move across the internet.</p>
+      <div><h1>Data journalism</h1>
+      <p>I build tools to collect public data and trace how stories move across the internet.</p></div>
+      <section class="now" id="now" aria-label="What came in" hidden></section>
     </section>
     <section class="projects" id="projects" aria-labelledby="projects-title">
       <h2 id="projects-title">Projects</h2>
@@ -104,8 +105,9 @@
       </div>
     </div>
   </dialog>
+  <script type="module" src="/now.js?v=1"></script>
   <script type="module">
-    import { fileSize, stored } from "/charts.js?v=4";
+    import { fileSize, stored } from "/charts.js?v=5";
     for (const line of document.querySelectorAll("[data-stores]")) {
       stored(line.dataset.stores).then(found => { line.textContent = "Stores " + fileSize(found.bytes) + " of data"; line.hidden = false; }).catch(() => { /* the line stays hidden */ });
     }

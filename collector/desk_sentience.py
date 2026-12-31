@@ -290,6 +290,27 @@ def records():
             else: sc = .4
             g = way(name) * (1 if up else -1); D.add(f"rec:{code}:{c}", "better" if g > 0 else "worse" if g < 0 else "record", The(c), f"{name} in {the(c)} has never been {'higher' if up else 'lower'}", f"{num(q, u)} in {y}. Records start in {t[0][0]}, when it was {num(t[0][1], u)}.", {"k": "line", "x0": y0, "u": u, "s": [{"n": The(c), "v": [sig(p, 3) for p in v], "hi": 1}]}, sc + (.08 if c in big else 0) + (.12 if c == "CA" else 0), f"Checked against {len(t)} years.", "", WBK, "wdi:" + " ".join(re.findall("[a-z]+", W[code][0][1].lower())[:2]), scope="canada" if c == "CA" else "world", iso=c, go={"wdi": code})
 attempt(records)
+FRESH = WORLD.parent / "country"; MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
+def fresh():
+    """Monthly and quarterly figures from FRED and the IMF, each against its own past: is it a record, and is the past year's change out of character?"""
+    import zlib; ix = json.loads((FRESH / "index.json").read_text()); good = {"cpi": -1, "jobless": -1, "exports": 1, "wui": -1}; words = {"cpi": "Inflation", "jobless": "Unemployment", "bond": "The government's 10-year borrowing rate", "short": "The three-month interest rate", "exports": "Goods exports", "imports": "Goods imports", "shares": "Share prices", "house": "House prices after inflation", "credit": "Household and business debt", "fx": "The price of a US dollar", "reer": "The currency's strength against trading partners", "reserves": "Foreign reserves", "wui": "Economic uncertainty"}; n = 0; now = time.gmtime(); now = now.tm_year * 12 + now.tm_mon - 1
+    for c in NAME:
+        f = FRESH / "c" / f"{c}.bin"
+        if not f.exists(): continue
+        for k, (y, m, v) in json.loads(zlib.decompress(f.read_bytes(), -15))["s"].items():
+            step = ix["m"][k]["m"]; u = ix["m"][k]["u"]; lag = 12 // step; t0 = y * 12 + m - 1; at = max(i for i, q in enumerate(v) if q is not None); end = t0 + at * step
+            if step == 12 or sum(q is not None for q in v) < (60 if step == 1 else 36) or now - end > 9: continue
+            n += 1; q = v[at]; past = [p for p in v[:at] if p is not None]; pct = u == "%"; mon = lambda t: f"{MONTHS[t % 12]} {t // 12}"; val = lambda x: num(x, u) if u else f"{x:,.1f}"
+            ch = [(v[i] - v[i - lag] if pct else (v[i] / v[i - lag] - 1) * 100) if i >= lag and v[i] is not None and v[i - lag] not in (None, 0) else None for i in range(at + 1)]; h = [x for x in ch[:-1] if x is not None]; name = words[k]; src = "IMF consumer prices" if k == "cpi" else "FRED, Federal Reserve Bank of St. Louis"
+            chart = {"k": "line", "x0": round(t0 / 12, 4), "step": step / 12, "u": u, "s": [{"n": The(c), "v": [sig(p, 3) for p in v[:at + 1]], "hi": 1}]}; own = dict(scope="canada" if c == "CA" else "world", iso=c, go={"wdi": "F." + k}); big_ = (.1 if c in big else 0) - (.2 if k == "wui" else 0); g = lambda up: {1: "better", -1: "worse", 0: "trend"}[good.get(k, 0) * (1 if up else -1)]
+            if ch[-1] is not None and len(h) >= 40:
+                z = float(oddness(h + [ch[-1]])[-1]); beat = sum(abs(x) < abs(ch[-1]) for x in h) / len(h)
+                if abs(z) > 3.2 and beat > .97 and abs(ch[-1]) > (1 if pct else 5):
+                    up = ch[-1] > 0; D.add(f"fresh:{k}:{c}", g(up), The(c), f"{name} in {the(c)} {'jumped' if up else 'dropped'} to {val(q)}, from {val(v[at - lag])} a year earlier", f"{mon(end)}. Only {(1 - beat) * 100:.0f}% of 12-month changes since {t0 // 12} were bigger." if beat < .995 else f"{mon(end)}. No 12-month change since {t0 // 12} was bigger.", chart, .42 + min(.3, abs(z) / 30) + big_ + (.12 if c == "CA" else 0), f"Compared with {len(h)} earlier 12-month changes in the same country.", "One month can be revised." if step == 1 else "Quarterly figures get revised.", src, "fresh:" + k, **own); continue
+            if len(past) >= 60 and (q > max(past) or q < min(past)) and k not in ("exports", "imports", "shares", "house", "credit", "reserves"):
+                up = q > max(past); D.add(f"freshrec:{k}:{c}", g(up), The(c), f"{name} in {the(c)} is the {'highest' if up else 'lowest'} since at least {t0 // 12}", f"{val(q)} in {mon(end)}. The previous {'high' if up else 'low'} was {val(max(past) if up else min(past))}.", chart, .4 + big_ + (.12 if c == "CA" else 0), f"Checked against {len(past)} earlier figures.", "The series kept here starts then, so older records are not ruled out.", src, "fresh:" + k, **own)
+    D.tested("monthly country figures against their own past", n)
+if FRESH.exists(): attempt(fresh)
 def slide():
     for code, name in [("NY.GDP.PCAP.CD", "GDP per person"), ("SP.DYN.LE00.IN", "life expectancy"), ("SP.DYN.IMRT.IN", "infant deaths"), ("MAD.PC", "GDP per person, with prices evened out")]:
         x, y0, n, r = W[code]; end = max(y for _, y in newest(code).values()); a, b = end - y0, end - 25 - y0; cs = [c for c in r if c in NAME and r[c][a] is not None and r[c][b] is not None]

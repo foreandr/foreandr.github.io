@@ -4,7 +4,7 @@
 const Atlas=(()=>{
  const BASE=CITY+'atlas/',INK=['#c2410c','#1d4ed8','#86198f','#0f766e','#be123c','#4d7c0f','#92400e','#a16207','#0369a1','#6d28d9','#374151','#15803d'];
  const OWN={green:'#3b8f45',trees:'#4d8a3f',wild:'#2f6b3a',subway:'#1d4ed8',rail:'#b91c1c',cycling:'#0f766e',mains:'#0369a1',bigmains:'#0369a1',hydrants:'#dc2626',beaches:'#0891b2'},on=new Map(),files={},cells={},trees={};let ix=null,want=null,kinds=null,by={},M={},drawnCells='',drawnTrees='';
- const get=u=>fetch(BASE+u).then(r=>{if(!r.ok)throw Error(u);return r.json()});
+ const get=u=>ix?.z?Pack.json(BASE+u.replace('.json','.bin')):fetch(BASE+u).then(r=>{if(!r.ok)throw Error(u);return r.json()}); // squeezed by collector/squeeze.py
  const none={type:'FeatureCollection',features:[]};
  function load(){return want||=get('index.json').then(j=>{ix=j;for(const s of j.sets)by[s.k]=s;for(const m of j.metrics)M[m.k]=m;ix.has=new Set(j.cells);Feeds.log.atlas={ok:true,at:Date.parse(j.made+'T12:00')};for(const s of j.sets)if(s.on)start.add(s.k);refresh();return j}).catch(e=>{Feeds.log.atlas={ok:false,at:Date.now()};setTimeout(()=>want=null,6e4);throw e})}
  const start=new Set(),page=u=>'https://open.toronto.ca/dataset/'+u+'/';
