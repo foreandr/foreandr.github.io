@@ -1,0 +1,92 @@
+[
+  {
+    "c": "Hot Ones",
+    "h": "@firstwefeast",
+    "min_duration": 300,
+    "host": "Sean Evans",
+    "must_add": true,
+    "list_limit": 3000,
+    "video_limit": 3000
+  },
+  {
+    "c": "Oxford Union",
+    "h": "@OxfordUnion",
+    "min_duration": 120,
+    "host": "",
+    "must_add": true,
+    "list_limit": 3000,
+    "video_limit": 3000
+  },
+  {
+    "c": "The Deen Show",
+    "h": "@TheDeenShowTV",
+    "min_duration": 180,
+    "host": "Eddie Redzovic",
+    "must_add": true,
+    "list_limit": 3000,
+    "video_limit": 3000
+  },
+  {
+    "c": "The Tonight Show",
+    "h": "@fallontonight",
+    "min_duration": 120,
+    "host": "Jimmy Fallon",
+    "must_add": true,
+    "list_limit": 3000,
+    "video_limit": 3000
+  },
+  {
+    "c": "Top Rank Boxing",
+    "h": "@toprank",
+    "min_duration": 90,
+    "host": "",
+    "must_add": true,
+    "list_limit": 3000,
+    "video_limit": 3000
+  },
+  {
+    "c": "Anna Cramling",
+    "h": "@AnnaCramling",
+    "min_duration": 90,
+    "host": "Anna Cramling",
+    "must_add": true,
+    "list_limit": 3000,
+    "video_limit": 3000
+  },
+  {
+    "c": "Hoover Institution",
+    "h": "@HooverInstitution",
+    "min_duration": 180,
+    "host": "",
+    "must_add": true,
+    "list_limit": 3000,
+    "video_limit": 3000
+  },
+  {
+    "c": "OnePath Network",
+    "h": "@OnePathNetwork",
+    "min_duration": 120,
+    "host": "",
+    "must_add": true,
+    "list_limit": 3000,
+    "video_limit": 3000
+  },
+  {
+    "c": "Junkyard Love Podcast",
+    "h": "@TheJunkyardLovePodcast",
+    "min_duration": 180,
+    "host": "",
+    "must_add": true,
+    "list_limit": 3000,
+    "video_limit": 3000
+  },
+  {
+    "c": "The Last Theory",
+    "h": "@lasttheory",
+    "min_duration": 90,
+    "host": "Mark Jeffery",
+    "must_add": true,
+    "list_limit": 3000,
+    "video_limit": 3000
+  }
+]
