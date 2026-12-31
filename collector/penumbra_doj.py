@@ -21,6 +21,7 @@ def quotes(t):
 
 
 JE = re.compile(r"je+[vy]?.?acation|jeffrey\s*(?:e\b|e\.|=|epstein)|jeff\s+epstein|epstein,?\s*jeff|jeeproject|jeffreyepstein|\bjep\b|^\W*j\W*$|^\W*jee?\W*$|^\W*jeffrey\W*(?:<.*)?$", re.I)
+OFFICE = (("Lesley Groff", re.compile(r"\bgroff\b|lesley\s*g\b", re.I)), ("Ghislaine Maxwell", re.compile(r"\bg\.?\s?max(?:well)?\b|gmax|ghislaine", re.I)))      # people wrote to his assistant and to Maxwell too
 FOOT = re.compile(r"the\s{1,3}information\s{1,3}contained\s{1,3}in\s{1,3}this\s{1,3}communication\s{1,3}is", re.I)
 ENDF = re.compile(r"all\s{1,3}rights\s{1,3}reserved|including\s{1,3}all\s{1,3}attachments\.?", re.I)
 PLIST = re.compile(r"<\?xml|<!DOCTYPE plist", re.I)
@@ -101,9 +102,14 @@ def work(f):
             st["docs"] += 1
             for s, to, dt, sub, body, kind in split(t):
                 st["messages"] += 1; a, z = bool(JE.search(s)), bool(JE.search(to))
+                via = ""
+                if not a and not z:
+                    for w, r in OFFICE:
+                        x, y = bool(r.search(s)), bool(r.search(to))
+                        if x != y: a, z, via = x, y, w; break
                 if a == z or not body or not re.search(r"[A-Za-z]{2}", body) or (a and len(to) < 3) or (z and len(s) < 3): continue
-                o = to if a else s; q = hashlib.md5((("1" if a else "0") + re.sub(r"\W", "", o.lower())[:12] + re.sub(r"\W", "", body.lower())[:180]).encode()).digest()
-                v = (int(a), o[:600], dt[:80], sub[:200], body[:6000], k, kind, len(body))
+                o = to if a else s; q = hashlib.md5((via + ("1" if a else "0") + re.sub(r"\W", "", o.lower())[:12] + re.sub(r"\W", "", body.lower())[:180]).encode()).digest()
+                v = (int(a), o[:600], dt[:80], sub[:200], body[:6000], k, kind, len(body), via)
                 if q not in out or (kind == "h") > (out[q][6] == "h"): out[q] = v
     st["kept"] = len(out); print(f.split("/")[-1], dict(st), flush=True); return out
 

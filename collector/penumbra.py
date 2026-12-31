@@ -15,7 +15,7 @@ Text and sender were read off scans by software, so the page tells people to che
 import collections, csv, hashlib, io, json, os, re, sys, unicodedata, zipfile
 import pyarrow.parquet as pq
 from dateutil import parser as when
-from penumbra_people import EPSTEIN, MENTIONED, PEOPLE, PLACES
+from penumbra_people import EPSTEIN, MENTIONED, MORE_PEOPLE, PEOPLE, PLACES
 CUT = 1100
 RISK = re.compile(r"victim|survivor|\bjane\s*doe|\bdoe\b|plaintiff|accuser|accus(?:ed|ation)|alleg|under-?\s?age|\bminors?\b|teen|school\s?girl|\bgirls?\b|massage|masseuse|\brape|molest|abus|assault|traffick|prostitut|\bsex|nude|naked|virgin\b|depos(?:ition|ed)|testif|affidavit|settle(?:d|ment)|complaint|lawsuit|subpoena|grand jury|immunity|non-?prosecution|\bNPA\b|\b1[2-7]\s?(?:yr|year|yo\b)|age of consent|\bvisa\b|passport|pregnan|abortion|suicid|overdose|rehab|\bHIV\b|\bSTD\b", re.I)
 SMEAR = re.compile(r"\b(she|her|girl|girls|woman|accuser|kan girl)\b[\s\S]{0,260}\b(liar|lying|lied|credib\w*|warrant|never 1\d|drug|extort\w*|prostitut\w*|fabricat\w*)\b|\b(liar|credib\w*|never 1\d)\b[\s\S]{0,160}\b(she|girl|accuser)\b", re.I)
@@ -49,8 +49,10 @@ class Mask:
         s.low, s.up, s.F, s.L = low, up, F, L; s.k = max(1, len(texts) / 16000)
         pub = [r.split("|")[0] for r in PEOPLE.strip().split("\n")] + [n.strip() for n in MENTIONED.replace("\n", " ").split(";") if n.strip()]
         s.full = {tuple(re.findall(W, fold(n).lower())) for n in pub}; s.full |= {(a[0], a[-1]) for a in s.full if len(a) > 1}
+        extra = {tuple(re.findall(W, fold(r.split('|')[0]).lower())) for r in MORE_PEOPLE.split('\n')}
         # a surname on its own is fine when only a public person is likely meant; short or everyday ones are not
         s.sur = {a[-1] for a in s.full if len(a) > 1 and len(a[-1]) > 3 and a[-1] not in ("brown", "black", "stone", "miller", "jones", "johnson", "harris", "church", "allen", "king", "cohen", "stern", "robert", "page", "ward", "rose", "cook", "rice", "stewart", "watson", "jackson", "thomas", "farkas", "roberts", "boyden", "maxwell", *("mitchell morris barrett hanson hill rubin bishop baron lloyd klein pierce marsh beck lang mitchell collardi wolfe hauser".split()))} | {"maxwell"}
+        s.full |= extra | {(a[0], a[-1]) for a in extra if len(a) > 1}      # after the surnames: these only show in full
         s.one = {"donald", "barack", "hillary", "vladimir", "ghislaine", "jeffrey", "jeff", "bibi", "ivanka", "jared", "melania", "potus"}
         s.place = set(PLACES)
 

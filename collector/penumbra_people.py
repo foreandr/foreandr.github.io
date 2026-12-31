@@ -188,3 +188,132 @@ Talulah Riley; Donald Trump; Melania Trump; Ivanka Trump; Jared Kushner; Eric Tr
 """
 EPSTEIN = "jeffrey e.;jeffrey epstein;j;jeevacation@gmail.com;jeffrey;ee;jeevacation;jeff epstein;je vacation;j jep;epstein jeffrey;jeffrey@jeffreyepstein.org;jefffrey epstein;jeeproject@yahoo.com;jeff;jeffrey epstein jeevacation@gmail.com;uncle f jeffrey epstein;jeffery edwards;j j;jee;jeffrey e;j e;jeffrey epstein <jeevacation@gmail.com>"
 PLACES = "paris london austin dallas jordan israel china india asia houston lincoln jackson trenton stanford princeton harvard columbia santa barbara san diego francisco jose palm beach orlando denver phoenix charleston virgin islands thomas james john croix york jersey manhattan brooklyn hampton georgetown washington kennedy geneva vienna berlin milan rome florence monaco cannes nice brussels oslo stockholm moscow dubai doha riyadh abu dhabi qatar beijing shanghai tokyo mumbai delhi singapore maldives male africa america europe berkeley oxford cambridge mit nyu yale christian islam muslim jewish catholic easter april may june august january summer monday tuesday wednesday thursday friday saturday sunday king queen prince princess lord duke dean judge pope florida carolina france iran arabia boston aspen munich ibiza september july october november december north south east west royal justice general home hill story index center business world street news daily red french top park gala us article president department secret reuters fox forbes attorney strategy boca lauderdale teterboro texas california chicago atlanta seattle zurich davos norway sweden egypt syria turkey russia ukraine korea japan canada mexico brazil cuba haiti lebanon libya kuwait bahrain oman yemen iraq pakistan nigeria kenya england scotland ireland wales spain italy greece germany poland netherlands belgium denmark finland bitcoin google apple microsoft amazon twitter facebook goldman morgan barclays jan feb mar apr jun jul aug sep sept oct nov dec mara lago brookings un".split()
+
+# Second list, from going through everyone else in the Justice Department emails. Their surnames alone stay hidden inside messages.
+MORE_PEOPLE = """
+Bobby Kotick|Former chief executive of Activision Blizzard|kotick, bobby
+Sean Parker|First president of Facebook, co-founder of Napster|
+Bob Kerrey|Former US senator and governor of Nebraska|
+Val Kilmer|Actor|
+Nick Pritzker|Investor, member of the Hyatt family|nicholas j. pritzker; nicholas pritzker; pritzker, nick
+Hardeep Singh Puri|Indian politician and former diplomat|hardeep puri
+Kenneth Mapp|Former governor of the US Virgin Islands|ken mapp; kenneth e. mapp
+John de Jongh|Former governor of the US Virgin Islands|john de jongh jr; john dejongh
+Shing-Tung Yau|Mathematician, Fields Medal winner|shing tung yau; yau shing tung
+Karim Wade|Senegalese politician, son of a former president|
+Philip Levine|Former mayor of Miami Beach|
+Michel Hazanavicius|Film director|
+Cédric Villani|Mathematician and former French politician|
+Lee Smolin|Physicist|
+Frédéric Fekkai|Hairdresser and entrepreneur|frederic fekkai
+Philip Rosedale|Founder of Second Life|
+Leon Botstein|President of Bard College|bard president; president bard
+Eric Lander|Geneticist, former US science adviser|
+John Markoff|Technology journalist|
+Nicholas Christakis|Sociologist at Yale|christakis, nicholas
+Helen Fisher|Anthropologist|
+Richard Axel|Neuroscientist, Nobel winner|
+Brian Greene|Physicist and author|
+David Gergen|Adviser to four US presidents|
+Neri Oxman|Designer, former MIT professor|
+Eliezer Yudkowsky|AI researcher|
+Jack Horner|Palaeontologist|
+Matthieu Ricard|Buddhist monk and author|
+David Rubenstein|Co-founder of the Carlyle Group|
+Dominic Lawson|British journalist|
+George Whitesides|Harvard chemist|george m. whitesides
+Whitfield Diffie|Cryptographer|
+Joe Lockhart|Former White House press secretary|
+Pablos Holman|Inventor|
+Jason Pontin|Editor and investor|
+Eva Dichand|Austrian publisher|
+Kjell Magne Bondevik|Former prime minister of Norway|
+Nicholas Negroponte|Founder of the MIT Media Lab|
+Albert-László Barabási|Network scientist|albert laszlo barabasi
+Sam Harris|Author and podcaster|
+Karl Sigmund|Mathematician|
+Antonio Damasio|Neuroscientist|
+Daniel Kahneman|Psychologist, Nobel winner|
+Jerome Kagan|Harvard psychologist|kagan, jerome
+Henry Rosovsky|Former Harvard dean|rosovsky, henry
+Ian Lipkin|Virologist at Columbia|w. ian lipkin
+John Cacioppo|Neuroscientist|
+Dean Ornish|Doctor and author|
+Chris Poole|Founder of 4chan|
+Petra Nemcova|Model and charity founder|
+Silas Chou|Fashion investor|
+Donald Tang|Banker|donald w. tang
+David Berlinski|Writer|
+Peter Diamandis|Founder of the X Prize|
+Vlad Doronin|Property developer|
+Sebastian Seung|Neuroscientist|
+Judith Donath|Former MIT Media Lab professor|
+Max Brockman|Literary agent|
+Dick Cavett|Television host|
+Frances Arnold|Chemist, Nobel winner|frances h. arnold
+Aubrey de Grey|Ageing researcher|
+Stuart Hameroff|Anaesthesiologist, consciousness researcher|hameroff, stuart r; stuart r. hameroff
+Stuart Pivar|Art collector|
+Nina Zagat|Founder of the Zagat guides|
+Jean Pigozzi|Art collector and investor|
+Tamara Mellon|Co-founder of Jimmy Choo|
+Dmitry Itskov|Russian media entrepreneur|
+Jem Bendell|Sustainability professor|
+Merlin Sheldrake|Biologist and author|
+Nicholas Jarecki|Film director|
+Edward Jay Epstein|Investigative journalist, no relation|edward epstein; ed epstein
+Steve Susman|Trial lawyer|
+Paul Tweed|Media lawyer|
+Victoria Stodden|Statistician|victoria c. stodden
+Corina Tarnita|Princeton mathematical biologist|
+Moshe Hoffman|Game theorist|
+Brian Boyd|Literary scholar|
+Jackie Martling|Comedian|john martling
+Nick Di Paolo|Comedian|
+Bruce Reinhart|Lawyer, now a US magistrate judge|
+Ellis Rubinstein|Former head of the New York Academy of Sciences|
+Isabel Maxwell|Technology executive, sister of Ghislaine Maxwell|
+Peter Thomas Roth|Skincare entrepreneur|
+Reinaldo Avila da Silva|Husband of Peter Mandelson|
+Benjamin Wegg-Prosser|Former adviser to Tony Blair, business partner of Peter Mandelson|benjamin wegg prosser
+Fabrice Aidan|French diplomat|
+Hank Sheinkopf|Political consultant|
+Giuseppe Cipriani|Restaurateur|
+Eduardo Teodorani|Business executive|teodorani eduardo
+Gino Yu|Hong Kong academic|
+Harry Fisch|Urologist and author|
+Robert Couturier|Architect and designer|
+Alan Halperin|Estates lawyer|halperin, alan s; alan s. halperin
+Carlyn McCaffrey|Estates lawyer|mccaffrey, carlyn
+Francesca Amfitheatrof|Jewellery designer|
+Barbro Ehnbom|Swedish businesswoman|barbro c. ehnbom
+Lisa Emelia Svensson|Former Swedish ambassador for the oceans|lisa emelia
+Morits Skaugen|Norwegian shipping executive|
+Grace Reksten Skaugen|Norwegian business executive|
+Charles Songhurst|Investor, former Microsoft executive|
+Daniel Schmachtenberger|Social philosopher|
+Mariette DiChristina|Former editor of Scientific American|dichristina, mariette
+Lila Azam Zanganeh|Writer|
+Caleb Harper|Former MIT researcher|
+Tenzin Priyadarshi|Buddhist monk at MIT|
+Kevin Slavin|Former MIT Media Lab professor|
+Ted Kaptchuk|Harvard placebo researcher|kaptchuk, ted
+Matt Glassman|Investor|
+Charles Harper Jr.|Former Templeton Foundation executive|charles l. harper jr; charles l harper, jr
+John Underkoffler|Interface designer|
+Steve Forbes|Publisher|
+Jim Rutt|Former head of Network Solutions|
+Alexandre Allard|Property developer|
+Miriam Blemur|| 
+Peter Fenwick|Neuropsychiatrist|
+Purevsuren Lundeg|Mongolian diplomat, former foreign minister|lundeg purevsuren
+Raafat Alsabbagh|Adviser to the Saudi royal court|raafat al sabbagh
+Anas Alrasheed|Kuwaiti academic and former minister|anas al rasheed
+Lyndon Lea|Private equity investor|
+Annabelle Neilson|British model and author|
+Donna Air|British television presenter|
+Clare Iveagh|Countess of Iveagh|clare, lady iveagh
+Jide Zeitlin|Former chief executive of Tapestry|
+Jen Tarr|| 
+"""
+MORE_PEOPLE = "\n".join(l for l in MORE_PEOPLE.strip().split("\n") if l.split("|")[1].strip() and l.split("|")[0] not in PEOPLE)
