@@ -579,11 +579,23 @@ say("share trades", ntr, "by", len(mt), "members")
 
 # ================= big funds and listed companies, when the SEC files are there =================
 if (RAW / "sec_holdings.json").exists():
-    H13 = J("sec_holdings.json"); ft, ic = C(), C()
-    for f, acc, n, c, v in H13["rows"]: ft[f] += v; ic[c] += v
+    # the reports write names their own way: DISNEY WALT CO, COMCAST CORP NEW, BANK OF AMERICA CORP /DE/
+    FIX = {"DISNEY WALT": "Walt Disney", "NEW YORK TIMES": "The New York Times Company", "GENERAL DYNAMICS": "General Dynamics", "LILLY ELI": "Eli Lilly", "SCHWAB CHARLES": "Charles Schwab", "DEERE": "John Deere", "PARAMOUNT SKYDANCE": "Paramount Skydance", "BLACKROCK": "BlackRock", "FMR": "Fidelity (FMR)", "STATE STREET": "State Street"}
+    def sec_name(n):
+        n = re.sub(r"\s*/[A-Z]{2,3}/?\s*$", "", n.strip()); n = re.sub(r"(?i)\s+(MTN BE|NEW|DEL|COM|CL [A-C]|ORD|SHS|N Y|I?N?C? ?DEL)$", "", n)
+        if re.match(r"(?i)vanguard (group|capital|portfolio|global|fiduciary)", n): return "Vanguard"
+        return FIX.get(key(n), n)
+    FUNDS = re.compile(r"(?i)\b(ishares|spdr|etf|etfs|index f|vanguard (index|scottsdale|bd|intl|star|world|whitehall|specialized|tax|mun|malvern|admiral)|invesco (qqq|exch)|proshares|select sector|fds|funds?|trust ser|schwab strategic|first tr|wisdomtree|vaneck|global x|j ?p ?morgan exchange|dimensional|ssga|tr(ust)?$)\b")
+    MEDIA = re.compile(r"(?i)^(walt disney|fox corp|news corp|comcast|the new york times|warner bros|paramount|netflix|alphabet|meta platforms|nexstar|sinclair|gray media|tegna|gannett|usa today|lee enter|scripps|iheart|siriusxm|sirius xm|spotify|reddit|snap|pinterest|charter comm|rumble|trump media|omnicom|thomson reuters|nielsen|liberty media|versant)\b")
+    H13, ft, ic, HV = J("sec_holdings.json"), C(), C(), {}
     for f, acc, n, c, v in H13["rows"]:
-        if ft[f] < 5e10 or v < 1e9: continue
-        a = org(f, CO, "Fund manager"); b = org(n, CO, "Listed company", "", ic[c] >= 5e9)
+        if FUNDS.search(n): continue
+        f, n = sec_name(f), sec_name(n); ft[f] += v; ic[n] += v; q = HV.setdefault((f, n), [0, acc, 0]); q[0] += v
+        if v > q[2]: q[1], q[2] = acc, v
+    for (f, n), (v, acc, _) in HV.items():
+        near = MEDIA.match(n) or (byname.get(key(n)) is not None and nodes[byname[key(n)]].get("s") == "Arms maker")
+        if not near and (ft[f] < 5e10 or v < 1e9): continue
+        a = org(f, CO, "Fund manager"); b = org(n, CO, "Listed company", "", bool(near) or ic[n] >= 5e9)
         if a is None or b is None or a == b: continue
         link(a, b, "holds", v); cite(a, b, "holds", v, "x", f"Quarterly holdings report, {H13['period']}", f"https://www.sec.gov/Archives/edgar/data/{int(acc[:10])}/{acc.replace('-', '')}/"); nodes[a]["x"]["fund"] = round(ft[f])
 if (RAW / "sec_insiders.json").exists():
@@ -591,7 +603,7 @@ if (RAW / "sec_insiders.json").exists():
         n, cik = k.rsplit("|", 1); i = byname.get(key(n))
         if i is None or nodes[i]["k"] != CO or team.get(i): continue
         flip = lambda q: person(re.sub(r"^(\S+)\s+(.+)$", r"\2 \1", q) if "," not in q else q)
-        team[i] = [[flip(q[0]), nice(q[1].upper())[:70], 0, f"web:https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK={cik}&type=4"] for q in sorted(l, key=lambda q: (not re.search(r"(?i)chief exec|\bceo\b", q[1]), not re.search(r"(?i)chief|president|chair", q[1])))[:25] if not NOTAPERSON.search(q[0])]
+        team[i] = [[flip(q[0]), nice(q[1].upper())[:70] + " (filed " + q[2][3:6].title() + " " + q[2][-4:] + ")", 0, f"web:https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK={cik}&type=4"] for q in sorted(l, key=lambda q: (not re.search(r"(?i)chief exec|\bceo\b", q[1]), not re.search(r"(?i)chief|president|chair", q[1])))[:25] if not NOTAPERSON.search(q[0])]
 say("fund holdings", sum(t == TX["holds"] for _, _, t in edges))
 
 # ================= lobbying =================
