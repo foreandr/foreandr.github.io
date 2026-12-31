@@ -11,7 +11,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -43,6 +43,9 @@ jobs:
         run: |
           curl -sf "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/money-flows-data/desk.json" -o old_desk.json || true
           python -W ignore collector/moneyflows.py raw out past
+          git clone -q --depth 1 -b money-flows-data "https://github.com/${{ github.repository }}" old && mkdir -p out/p && cp old/p/*.json out/p/ 2>/dev/null || true
+          (cd collector && timeout 5400 python moneyflows_statepol.py ../raw_pol ../out; python moneyflows_statepol.py ../raw_pol ../out all) || { rm -f out/statepol.json; echo '::warning::state donations were not refreshed'; }
+          rm -rf raw_pol old
           python collector/moneyflows_states.py raw/states out || { rm -rf out/states.json out/s; echo '::warning::states were not refreshed, the page uses its own copy'; }
           node money-flows/groups.js out | tail -1
           python collector/moneyflows_groups.py raw/groups out/groups.json || { rm -f out/groups.json; echo '::warning::groups were not refreshed, the page uses its own copy'; }
