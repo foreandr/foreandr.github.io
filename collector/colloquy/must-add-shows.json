@@ -1,0 +1,296 @@
+[
+  {
+    "h": "@Dr.AliAtaie",
+    "c": "Ali Ataie",
+    "must_add": true,
+    "min_duration": 120,
+    "list_limit": 1800
+  },
+  {
+    "h": "@matanevenoff",
+    "c": "Matan Even",
+    "must_add": true,
+    "min_duration": 120,
+    "list_limit": 1800
+  },
+  {
+    "h": "@AsrarRashidOfficial",
+    "c": "Asrar Rashid - Official",
+    "must_add": true,
+    "min_duration": 120,
+    "list_limit": 1800
+  },
+  {
+    "h": "@SafinaSociety",
+    "c": "Safina Society",
+    "must_add": true,
+    "min_duration": 120,
+    "list_limit": 1800
+  },
+  {
+    "h": "@SapienceInstitute",
+    "c": "Sapience Institute",
+    "must_add": true,
+    "min_duration": 120,
+    "list_limit": 1800
+  },
+  {
+    "h": "@WorldScienceFestival",
+    "c": "World Science Festival",
+    "must_add": true,
+    "min_duration": 120,
+    "list_limit": 1800
+  },
+  {
+    "h": "@PIOutreach",
+    "c": "Perimeter Institute for Theoretical Physics",
+    "must_add": true,
+    "min_duration": 120,
+    "list_limit": 1800
+  },
+  {
+    "h": "@TheInstituteOfArtAndIdeas",
+    "c": "The Institute of Art and Ideas",
+    "must_add": true,
+    "min_duration": 120,
+    "list_limit": 1800
+  },
+  {
+    "h": "@CoachZahabi",
+    "c": "Tristar Gym",
+    "must_add": true,
+    "min_duration": 120,
+    "list_limit": 1800
+  },
+  {
+    "h": "@niallferguson5684",
+    "c": "Niall Ferguson",
+    "must_add": true,
+    "min_duration": 120,
+    "list_limit": 1800
+  },
+  {
+    "h": "@themagnuscarlsen",
+    "c": "Magnus Carlsen",
+    "must_add": true,
+    "min_duration": 120,
+    "list_limit": 1800
+  },
+  {
+    "h": "@TheEconomicClub",
+    "c": "The Economic Club of Washington, D.C.",
+    "must_add": true,
+    "min_duration": 120,
+    "list_limit": 1800
+  },
+  {
+    "h": "@InterestingTimesNYT",
+    "c": "Interesting Times",
+    "must_add": true,
+    "min_duration": 120,
+    "list_limit": 1800
+  },
+  {
+    "h": "@thinkable.events",
+    "c": "Thinkable",
+    "must_add": true,
+    "min_duration": 120,
+    "list_limit": 1800
+  },
+  {
+    "h": "@pfanderfilms",
+    "c": "PfanderFilms",
+    "must_add": true,
+    "min_duration": 120,
+    "list_limit": 1800
+  },
+  {
+    "h": "@SimonsFoundation",
+    "c": "Simons Foundation",
+    "must_add": true,
+    "min_duration": 120,
+    "list_limit": 1800
+  },
+  {
+    "h": "@KyleBosman",
+    "c": "Kyle Bosman",
+    "must_add": true,
+    "min_duration": 120,
+    "list_limit": 1800
+  },
+  {
+    "h": "@YuvalNoahHarari",
+    "c": "Yuval Noah Harari",
+    "must_add": true,
+    "min_duration": 120,
+    "list_limit": 1800
+  },
+  {
+    "h": "@videosfromIAS",
+    "c": "Institute for Advanced Study",
+    "must_add": true,
+    "min_duration": 120,
+    "list_limit": 1800
+  },
+  {
+    "h": "@imaginationinaction",
+    "c": "Imagination in Action",
+    "must_add": true,
+    "min_duration": 120,
+    "list_limit": 1800
+  },
+  {
+    "h": "@cambridgeunionsoc1815",
+    "c": "Cambridge Union",
+    "must_add": true,
+    "min_duration": 120,
+    "list_limit": 1800
+  },
+  {
+    "h": "@TheMunkDebates",
+    "c": "TheMunkDebates",
+    "must_add": true,
+    "min_duration": 120,
+    "list_limit": 1800
+  },
+  {
+    "h": "@OpentoDebate",
+    "c": "Open to Debate",
+    "must_add": true,
+    "min_duration": 120,
+    "list_limit": 1800
+  },
+  {
+    "h": "@DohaDebates",
+    "c": "Doha Debates",
+    "must_add": true,
+    "min_duration": 120,
+    "list_limit": 1800
+  },
+  {
+    "h": "@ModernDayDebate",
+    "c": "Modern-Day Debate",
+    "must_add": true,
+    "min_duration": 120,
+    "list_limit": 1800
+  },
+  {
+    "h": "@thesohoforum9409",
+    "c": "The Soho Forum",
+    "must_add": true,
+    "min_duration": 120,
+    "list_limit": 1800
+  },
+  {
+    "h": "@RealityCheckNN",
+    "c": "Reality Check with Ross Coulthart",
+    "must_add": true,
+    "min_duration": 120,
+    "list_limit": 1800
+  },
+  {
+    "h": "@TheRoyalInstitution",
+    "c": "The Royal Institution",
+    "must_add": true,
+    "min_duration": 120,
+    "list_limit": 1800
+  },
+  {
+    "h": "@SFIScience",
+    "c": "Santa Fe Institute",
+    "must_add": true,
+    "min_duration": 120,
+    "list_limit": 1800
+  },
+  {
+    "h": "@word-on-fire",
+    "c": "Word on Fire Institute",
+    "must_add": true,
+    "min_duration": 120,
+    "list_limit": 1800
+  },
+  {
+    "h": "@AscensionPresents",
+    "c": "Ascension Presents",
+    "must_add": true,
+    "min_duration": 120,
+    "list_limit": 1800
+  },
+  {
+    "h": "@CapturingChristianity",
+    "c": "Capturing Christianity",
+    "must_add": true,
+    "min_duration": 120,
+    "list_limit": 1800
+  },
+  {
+    "h": "@WesHuff",
+    "c": "Wes Huff",
+    "must_add": true,
+    "min_duration": 120,
+    "list_limit": 1800
+  },
+  {
+    "h": "@MohammedHijab",
+    "c": "Mohammed Hijab",
+    "must_add": true,
+    "min_duration": 120,
+    "list_limit": 1800
+  },
+  {
+    "h": "@EFDawah",
+    "c": "EFDawah",
+    "must_add": true,
+    "min_duration": 120,
+    "list_limit": 1800
+  },
+  {
+    "h": "@TowardsEternity",
+    "c": "Towards Eternity",
+    "must_add": true,
+    "min_duration": 120,
+    "list_limit": 1800
+  },
+  {
+    "h": "@commentarypodcast",
+    "c": "The Commentary Magazine Podcast",
+    "must_add": true,
+    "min_duration": 120,
+    "list_limit": 1800
+  },
+  {
+    "h": "@MeaningfulPeople",
+    "c": "Meaningful People",
+    "must_add": true,
+    "min_duration": 120,
+    "list_limit": 1800
+  },
+  {
+    "h": "@LivingLchaim",
+    "c": "Living Lchaim",
+    "must_add": true,
+    "min_duration": 120,
+    "list_limit": 1800
+  },
+  {
+    "h": "@EasyAllies",
+    "c": "Easy Allies",
+    "must_add": true,
+    "min_duration": 120,
+    "list_limit": 1800
+  },
+  {
+    "h": "@minnmax",
+    "c": "MinnMax",
+    "must_add": true,
+    "min_duration": 120,
+    "list_limit": 1800
+  },
+  {
+    "h": "@KindaFunnyGames",
+    "c": "Kinda Funny Games",
+    "must_add": true,
+    "min_duration": 120,
+    "list_limit": 1800
+  }
+]

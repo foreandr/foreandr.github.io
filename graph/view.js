@@ -643,9 +643,9 @@ export function view({ meta, square, gl: canvas, names, tip, status }) {
     canvas.classList.toggle("hit", !!over);
     if (!over) { tip.hidden = true; return; }
     const title = document.createElement("b"), rest = [];
-    if (dot) { const p = dot.person; title.textContent = p.name; rest.push(p.host ? `${p.host.name}, ${p.host.guests.toLocaleString("en-CA")} guests` : `${p.count === 1 ? "Once" : p.count + " times"} on ${p.on === 1 ? shows[p.home].name : p.on + " shows"}`, boostText(p.boost)); }
+    if (dot) { const p = dot.person; title.textContent = p.name; rest.push(p.id >= meta.people ? "Chess player" : p.host ? `${p.host.name}, ${p.host.guests.toLocaleString("en-CA")} guests` : `${p.count === 1 ? "Once" : p.count + " times"} on ${p.on === 1 ? shows[p.home].name : p.on + " shows"}`, boostText(p.boost)); }
     else if (link.road) { title.textContent = link.a.host + " and " + link.b.host; rest.push(`${link.shared} guests in common`, link.together ? times(link.together) : ""); }
-    else { title.textContent = link.a.name + " and " + (link.name ?? known(link.id) ?? "someone off screen"); rest.push(times(link.n), boostText(link.boost)); }
+    else { title.textContent = link.a.name + " and " + (link.name ?? known(link.id) ?? "someone off screen"); rest.push(link.kind === "chess" ? link.n.toLocaleString("en-CA") + (link.n === 1 ? " chess game" : " chess games") : times(link.n), boostText(link.boost)); }
     tip.replaceChildren(title, ...rest.filter(Boolean).flatMap((text, i) => i ? [document.createElement("br"), text] : [text]));
     tip.hidden = false;
     const box = tip.getBoundingClientRect();
@@ -764,13 +764,13 @@ export function view({ meta, square, gl: canvas, names, tip, status }) {
     orbit(on) { orbit = on; mark(); wake(); },
     zoom(by) { whole = false; flight = null; fly({ dist: clamp(cam.dist * by, ...range()) }, 280); wake(); },
     home() { whole = true; fly({ x: meta.left + meta.side / 2, y: meta.top + meta.side / 2, z: 0, dist: fit() * (is3 ? 1.22 : 1) }); wake(); },
-    /** Lights up a person or a pair. people: [id, name, p, home, count]; links: [index a, index b, n, boost] */
+    /** Lights up a person or a pair. people: [id, name, p, home, count]; links: [index a, index b, n, boost, kind?] */
     light(people, links, frameIt) {
       if (glow) { drop(glow.nodes); drop(glow.lines); }
       chosen = [people, links];
       links = links.filter(([a, b]) => !rings_.has(people[a][0]) && !rings_.has(people[b][0]));
       const made = people.map(([id, name, p, home, count, swell = 1]) => { const host = shows.find(show => show.p === id); return { id, name, p, home, count, host, on: 1, boost: 0, born: 0, width: 0, size: (host ? showSize(host) : 4 + 1.5 * Math.log2(count || 1)) * swell }; });
-      const ties = links.map(([a, b, n, boost]) => ({ a: made[a], id: made[b].id, name: made[b].name, p: made[a].p, q: made[b].p, n, boost, home: made[b].home, born: 0 }));
+      const ties = links.map(([a, b, n, boost, kind]) => ({ a: made[a], id: made[b].id, name: made[b].name, p: made[a].p, q: made[b].p, n, boost, kind, home: made[b].home, born: 0 }));
       made[0].size += 3;
       const thin = clamp(Math.sqrt(260 / ties.length), .3, 1);      // thousands of lines from one circle would be a solid blob
       glow = { people: made, links: ties, nodes: batch(made.map(m => [...m.p, rings_.has(m.id) ? 0 : m.size, [...tone(m.p, m.home, m.id), 255], m.boost, 0]), NODE), lines: batch(ties.map(l => [...l.p, ...l.q, (1.3 + Math.log2(l.n)) * thin, [...tone(l.p, l.a.home, l.a.id), 175 * thin ** 1.6], [...tone(l.q, l.home, l.id), 0], l.boost, 0]), LINE) };

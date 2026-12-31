@@ -6,7 +6,8 @@
     "host": "Sean Evans",
     "must_add": true,
     "list_limit": 3000,
-    "video_limit": 3000
+    "video_limit": 3000,
+    "channel_id": "UCPD_bxCRGpmmeQcbe2kpPaA"
   },
   {
     "c": "Oxford Union",
@@ -15,7 +16,8 @@
     "host": "",
     "must_add": true,
     "list_limit": 3000,
-    "video_limit": 3000
+    "video_limit": 3000,
+    "channel_id": "UCY7dD6waquGnKTZSumPMTlQ"
   },
   {
     "c": "The Deen Show",
@@ -24,7 +26,8 @@
     "host": "Eddie Redzovic",
     "must_add": true,
     "list_limit": 3000,
-    "video_limit": 3000
+    "video_limit": 3000,
+    "channel_id": "UCXHz5brnR9qwqvQvF3VJdgQ"
   },
   {
     "c": "The Tonight Show",
@@ -33,7 +36,8 @@
     "host": "Jimmy Fallon",
     "must_add": true,
     "list_limit": 3000,
-    "video_limit": 3000
+    "video_limit": 3000,
+    "channel_id": "UC8-Th83bH_thdKZDJCrn88g"
   },
   {
     "c": "Top Rank Boxing",
@@ -42,7 +46,8 @@
     "host": "",
     "must_add": true,
     "list_limit": 3000,
-    "video_limit": 3000
+    "video_limit": 3000,
+    "channel_id": "UCbzRzJNHx7ZLlJML9BjZQVQ"
   },
   {
     "c": "Anna Cramling",
@@ -51,7 +56,8 @@
     "host": "Anna Cramling",
     "must_add": true,
     "list_limit": 3000,
-    "video_limit": 3000
+    "video_limit": 3000,
+    "channel_id": "UCOVfq3NNYjlYCz1iou69FwQ"
   },
   {
     "c": "Hoover Institution",
@@ -60,7 +66,8 @@
     "host": "",
     "must_add": true,
     "list_limit": 3000,
-    "video_limit": 3000
+    "video_limit": 3000,
+    "channel_id": "UCzWwWbbKHg4aodl0S35R6XA"
   },
   {
     "c": "OnePath Network",
@@ -69,7 +76,8 @@
     "host": "",
     "must_add": true,
     "list_limit": 3000,
-    "video_limit": 3000
+    "video_limit": 3000,
+    "channel_id": "UCQHRLH8RQIrdGWMhf5heWiA"
   },
   {
     "c": "Junkyard Love Podcast",
@@ -78,7 +86,8 @@
     "host": "",
     "must_add": true,
     "list_limit": 3000,
-    "video_limit": 3000
+    "video_limit": 3000,
+    "channel_id": "UCefLIKWeYDhe8aW8enjdarA"
   },
   {
     "c": "The Last Theory",
@@ -87,6 +96,7 @@
     "host": "Mark Jeffery",
     "must_add": true,
     "list_limit": 3000,
-    "video_limit": 3000
+    "video_limit": 3000,
+    "channel_id": "UClX6kNQ9Kt3LL6kLd4hC7sQ"
   }
 ]

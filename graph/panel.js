@@ -28,7 +28,7 @@ function el(name, attrs, ...kids) {
 import { network, reach, chain } from "./degrees.js?v=2";
 import { spreading } from "./spread.js?v=3";
 
-export function panels({ meta, person, find, links, map, body }) {
+export function panels({ meta, person, find, links, map, chess, body }) {
   meta_ = meta;                                             // for when()
   let turn = 0, waves = null;
   const shows = meta.shows, showOf = id => shows.findIndex(show => show.p === id);
@@ -132,7 +132,7 @@ export function panels({ meta, person, find, links, map, body }) {
         el("p", {}, "Nobody sorted people into topics by hand. Shows that share guests are pulled together, the groups that form got a name, and colour follows position: people near each other look alike, and one topic's colour runs into the next one's."),
         el("p", {}, "A Python script lists every video on each channel. A name-finding model picks people out of titles and descriptions, and rules decide whether each one is a guest or only talked about. Videos where that isn't clear are left out, so some guests are missing and a few are wrong."),
         el("p", {}, "“Usual” is the middle view count of the 40 nearest uploads of the same kind on the same channel, so an old video isn't compared with a new one. It shows what went together, not what caused it: a big week in the news lifts views too. Rogan's numbers swing the most, since many of his 2020 to 2024 episodes have few views on YouTube and the famous ones have millions."),
-        el("p", {}, "Apart from Lex Fridman's channel, only videos over 20 minutes count. YouTube gives rough upload dates in these lists, so older videos can be a year off."),
+        el("p", {}, "Apart from Lex Fridman's channel, older channels generally used a 20-minute cutoff. Reviewed interviews, debates, and other appearances can be shorter. YouTube upload dates are approximate."),
         el("p", {}, "Fights come from the record tables on fighters' Wikipedia pages and the UFC's own results, with videos from the promotions' YouTube channels where the fight is up. Boxing only has bouts where both fighters have a Wikipedia page. Someone who shares a name with a podcast guest is kept apart, marked “(fighter)” or “(boxer)”, unless it's clearly the same person."),
         el("p", {}, "Data collected " + new Date(meta.made).toLocaleString("en-CA", { dateStyle: "long", timeStyle: "short" }) + ".")));
     storageChart("graph").then(chart => charts.append(chart), () => charts.append(el("p", {}, "Map data: " + (meta.bytes / 1e6).toFixed(1) + " MB.")));
@@ -166,7 +166,7 @@ export function panels({ meta, person, find, links, map, body }) {
       const mine = ++turn, text = box.value.trim(), found = text === chosen ? [] : await find(text);
       if (mine !== turn) return;
       hits = found.slice(0, 6);
-      list.replaceChildren(...hits.map(row => el("li", {}, el("button", { type: "button", class: "row", onclick: () => done(row[0]) }, el("strong", {}, row[1]), el("small", {}, (row[7] ? row[7] + ", " : "") + plural(row[6], "video"))))),
+      list.replaceChildren(...hits.map(row => el("li", {}, el("button", { type: "button", class: "row", onclick: () => done(row[0]) }, el("strong", {}, row[1]), el("small", {}, row[7] === "Chess player" ? row[7] : (row[7] ? row[7] + ", " : "") + plural(row[6], "video"))))),
         ...(!hits.length && text.length > 1 && text !== chosen ? [el("li", { class: "none" }, "Nobody by that name")] : []));
     };
     box.addEventListener("input", show);
@@ -179,6 +179,7 @@ export function panels({ meta, person, find, links, map, body }) {
     let all, ends;
     try { [all, ...ends] = await Promise.all([network(links), a == null ? null : person(a), b == null ? null : person(b)]); } catch { return mine() && failed(); }
     if (!mine()) return;
+    all = chess?.network(all) ?? all;
     const [from, to] = ends;
     const random = () => {                                  // two people worth guessing about: known enough, and not next to each other
       const pool = [...shows].filter(show => !show.fight && show.p >= 0).sort((p, q) => q.guests - p.guests).slice(0, 250).map(show => show.p);
@@ -190,6 +191,7 @@ export function panels({ meta, person, find, links, map, body }) {
     };
     const form = [chooser("From", from?.n ?? "", id => six(id, b === id ? null : b)), chooser("To", to?.n ?? "", id => six(a === id ? null : a, id)),
       el("div", { class: "pair" }, el("button", { class: "more", onclick: random }, "Random pair"), from && to ? el("button", { class: "more", onclick: () => six(b, a, avoid) }, "Swap") : null)];
+    if (chess?.enabled()) form.push(el("small", {}, "Chess links included"));
     if (!from || !to) {
       map.clear();
       put(back(), title, el("p", {}, "Pick two people and see how few conversations or fights it takes to get from one to the other."), form);
@@ -207,11 +209,14 @@ export function panels({ meta, person, find, links, map, body }) {
       const other = people[i], [small, id] = who.v.length < other.v.length ? [who, path[i]] : [other, path[i + 1]];
       return small.v.filter(row => row[7].includes(id));
     });
-    map.light(people.map((who, i) => [path[i], who.n, who.at, who.h, who.v.length]), shared.map((rows, i) => [i, i + 1, rows.length + 3, mean(rows.map(row => row[5]))]), "path");
+    const games = people.slice(1).map((_, i) => chess?.pair(path[i], path[i + 1]));
+    map.light(people.map((who, i) => [path[i], who.n, who.at, who.h, who.v.length]), shared.map((rows, i) => !rows.length && games[i] ? [i, i + 1, games[i].games, 0, "chess"]
+      : [i, i + 1, rows.length + 3, mean(rows.map(row => row[5]))]), "path");
     const n = path.length - 1, rows = people.flatMap((who, i) => [
       el("li", { class: "stop" }, el("i", { style: `background:rgb(${map.shows[who.h].rgb})` }), el("button", { class: "text", onclick: () => one(path[i], true) }, who.n),
         i && i < n ? el("button", { class: "around", onclick: () => six(a, b, [...avoid, path[i]]) }, "Go around") : null),
-      i < n ? el("li", { class: "leg" }, video(shared[i][0]), shared[i].length > 1 ? el("button", { class: "back", onclick: () => pair(path[i], path[i + 1], true) }, `All ${num(shared[i].length)} times together`) : null) : null]);
+      i < n ? el("li", { class: "leg" }, shared[i].length ? video(shared[i][0]) : null, games[i] && !shared[i].length ?
+        el("button", { class: "back", onclick: () => pair(path[i], path[i + 1], true) }, plural(games[i].games, "chess game")) : null, shared[i].length > 1 ? el("button", { class: "back", onclick: () => pair(path[i], path[i + 1], true) }, `All ${num(shared[i].length)} times together`) : null) : null]);
     const count = [];
     for (const d of steps) if (d > 0) count[d] = (count[d] ?? 0) + 1;
     put(back(), title, form,
@@ -221,12 +226,54 @@ export function panels({ meta, person, find, links, map, body }) {
       el("p", {}, `${num((count[1] ?? 0) + (count[2] ?? 0) + (count[3] ?? 0))} of ${num(all.length - 1)} people are within three steps. The furthest is ${count.length - 1}.`));
   }
 
+  function chessRecord(record) {
+    if (!record) return null;
+    return [el("h3", {}, "Chess record"),
+      facts([["games", num(record.games)], [record.players[0] + " wins", num(record.wins)],
+        ["draws", num(record.draws)], [record.players[1] + " wins", num(record.losses)]]),
+      el("p", {}, record.first_year === record.last_year ? record.first_year : record.first_year + "–" + record.last_year),
+      el("ul", { class: "rows" }, record.events.map(event => el("li", {}, event.event + " " + event.year + " · " + plural(event.games, "game"))))];
+  }
+
+  function chessOpponents(id) {
+    const records = chess?.forPerson(id) ?? [];
+    if (!records.length) return null;
+    return [el("h3", {}, "Chess opponents"), ...some([...records].sort((a, b) => b.games - a.games), record => {
+      const other = id === record.a ? record.b : record.a;
+      const label = id === record.a ? record.players[1] : record.players[0];
+      return el("button", { class: "row", onclick: () => pair(id, other, true) }, el("strong", {}, label),
+        el("small", {}, plural(record.games, "game")));
+    })];
+  }
+
+  function chessOverview() {
+    wait();
+    const layer = chess?.overview();
+    if (!layer) return home();
+    const { data, pairs, nodes } = layer;
+    const list = [...nodes.values()], indices = new Map(list.map((row, index) => [row[0], index]));
+    map.light(list, pairs.map(pair => [indices.get(pair.a), indices.get(pair.b), pair.games, 0, "chess"]), "path");
+    put(back(), el("h2", {}, "Chess history"),
+      facts([["players", num(data.totals.players)], ["player pairs", num(data.totals.pairs)], ["games", num(data.totals.games)]]),
+      el("p", {}, data.totals.first_year + "–" + data.totals.last_year + ". Select a pair for results."),
+      ...some([...pairs].sort((a, b) => b.games - a.games), record => el("button", { class: "row", onclick: () => pair(record.a, record.b, true) },
+        el("strong", {}, record.players.join(" and ")), el("small", {}, plural(record.games, "game"))), 16),
+      el("p", {}, data.source.attribution, " ", el("a", { href: data.source.project }, "Data source"), " · ",
+        el("a", { href: data.licence }, "CC BY-SA 4.0"),
+        ...data.source.broadcasts.map((url, index) => [" · ", el("a", { href: url }, "Lichess broadcast " + (index + 1))])));
+  }
+
   // ---- one person
   async function one(id, frame = false) {
     const mine = wait();
     let who;
     try { who = await person(id); } catch { return mine() && failed(); }
     if (!mine() || !who) return;
+    if (who.chessOnly) {
+      map.light([[id, who.n, who.at, who.h, 1]], [], frame && "person");
+      return put(back(), el("h2", {}, who.n), chessOpponents(id),
+        el("button", { class: "more", onclick: () => six(id) }, "How far from someone else?"));
+    }
     const ring_ = p => shows.some(s => s.fight && s.p === p), ties = showOf(id) >= 0 ? who.l : who.l.filter(t => !ring_(t[0])), slot = showOf(id), show = shows[slot], near = ties.slice(0, 1500);
     map.light([[id, who.n, who.at, who.h, who.v.length], ...near.map(t => [t[0], t[1], [t[5], t[6], t[7]], t[8], t[2]])], near.map((t, i) => [0, i + 1, t[2], t[3]]), frame && "person");
     link([who.n]);
@@ -243,6 +290,7 @@ export function panels({ meta, person, find, links, map, body }) {
       el("h3", {}, ring ? "Fighters" : show ? "Guests" : bouts.length === who.v.length ? "Fought" : bouts.length ? "Fought or appeared with" : "Appeared with"),
       better.length > 2 ? tabs([["Most together", () => some(ties, tie, 8)], ["Best for views", () => [el("p", {}, "Two or more videos together."), ...some(better, tie, 8)]], ["Most views", () => some([...ties].sort((a, b) => b[4] - a[4]), tie, 8)]]) : some(ties, tie, 8),
       bouts.length ? [el("h3", {}, "Fights"), ...some([...bouts].sort((a, b) => ring ? b[2] - a[2] || b[3] - a[3] : b[3] - a[3]), video)] : null,
+      chessOpponents(id),
       bouts.length < who.v.length ? [el("h3", {}, "Videos"), videos(bouts.length ? who.v.filter(talked) : who.v)] : null);
   }
 
@@ -255,19 +303,20 @@ export function panels({ meta, person, find, links, map, body }) {
     if (showOf(b) >= 0 && showOf(a) < 0) { [a, b] = [b, a]; [x, y] = [y, x]; }
     const small = x.v.length < y.v.length ? [x, b] : [y, a], rows = small[0].v.filter(row => row[7].includes(small[1])).sort((p, q) => fought(q) - fought(p)), bouts = rows.filter(fought), both = bouts.length === rows.length, rated = rows.filter(row => row[5]), boost = mean(rated.map(row => row[5]));
     const other = new Map(y.l.map(t => [t[0], t])), common = x.l.filter(t => other.has(t[0]) && t[0] !== a && t[0] !== b).map(t => ({ t, sum: t[4] + other.get(t[0])[4], n: t[2] + other.get(t[0])[2] })).sort((p, q) => q.sum - p.sum);
-    const extra = common.slice(0, 60);
+    const extra = common.slice(0, 60), games = chess?.pair(a, b);
     map.light([[a, x.n, x.at, x.h, x.v.length], [b, y.n, y.at, y.h, y.v.length], ...extra.map(({ t }) => [t[0], t[1], [t[5], t[6], t[7]], t[8], t[2]])],
-      [...(rows.length ? [[0, 1, rows.length + 3, boost]] : []), ...extra.flatMap(({ t }, i) => [[0, i + 2, 1, t[3]], [1, i + 2, 1, other.get(t[0])[3]]])], (frame === "seek" ? !(map.sees(x.at) && map.sees(y.at)) : frame) && "pair");
+      [...(rows.length ? [[0, 1, rows.length + 3, boost]] : games ? [[0, 1, games.games, 0, "chess"]] : []), ...extra.flatMap(({ t }, i) => [[0, i + 2, 1, t[3]], [1, i + 2, 1, other.get(t[0])[3]]])], (frame === "seek" ? !(map.sees(x.at) && map.sees(y.at)) : frame) && "pair");
     link([x.n, y.n]);
     const views = rows.map(row => row[2]).filter(Boolean);
     put(back(x.h), el("h2", {}, el("button", { class: "text", onclick: () => one(a, true) }, x.n), " and ", el("button", { class: "text", onclick: () => one(b, true) }, y.n)),
       rows.length && bouts.length ? [facts([[bouts.length === 1 ? "fight" : "fights", num(bouts.length)], ...(showOf(a) >= 0 || showOf(b) >= 0 ? [] : [["won by " + x.n.split(" ").pop(), num(record(x.n, bouts)[0])], ["won by " + y.n.split(" ").pop(), num(record(y.n, bouts)[0])]])]), el("h3", {}, "Fights"), ...some(bouts.sort((p, q) => q[3] - p[3]), video), both ? null : [el("h3", {}, "Videos together"), videos(rows.filter(talked))]].flat()
         : rows.length ? [verdict(boost, rated.length, "Videos with both", true, rows.length), facts([["videos together", num(rows.length)], ["views, typical video", short(middle(views))], ["total views", short(views.reduce((s, v) => s + v, 0))]]), years(rows, "Together by year"), el("h3", {}, "Videos together"), videos(rows)].flat()
-        : el("p", {}, "No video with both of them was found. They're linked through the guests they share."),
+        : games ? null : el("p", {}, "No video with both of them was found. They're linked through the guests they share."),
+      chessRecord(games),
       common.length ? [el("h3", {}, showOf(a) >= 0 && showOf(b) >= 0 ? `${plural(common.length, "guest")} in common` : `${plural(common.length, "person", "people")} in common`),
         ...some(common, ({ t, n, sum }) => el("button", { class: "row", onclick: () => one(t[0], true) }, el("strong", {}, t[1]), el("em", {}, short(sum)), el("small", {}, `${plural(n, "video")} between the two, by total views`)), 10)] : null);
   }
   const setLink = name => { link(null); if (!name) return; const q = new URLSearchParams(location.search); q.set("spread", name); history.replaceState(null, "", location.pathname + "?" + q); document.title = name + ", spreading | Colloquy"; };
   waves = spreading({ meta, map, el, put, tabs, some, wait, video, areas, setLink, showOn: { person: one, facts, home: out } });
-  return { home, topic, person: one, pair, six, waves };
+  return { home, topic, person: one, pair, six, chess: chessOverview, waves };
 }

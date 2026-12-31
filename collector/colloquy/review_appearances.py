@@ -18,7 +18,11 @@ def reviewed_videos(videos, appearances):
         if not appearance.get("evidence") or not appearance.get("people"):
             raise ValueError(f"Missing evidence or participants for {primary}")
         used.update(ids)
-        result.append({**by_id[primary], "people": list(dict.fromkeys(appearance["people"]))})
+        result.append({
+            **by_id[primary], "people": list(dict.fromkeys(appearance["people"])),
+            "verified": True, "evidence": appearance["evidence"],
+            "debate": bool(appearance.get("debate")),
+        })
     return result
 
 

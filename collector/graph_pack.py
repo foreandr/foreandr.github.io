@@ -9,6 +9,7 @@ links.bin   deflated: who is linked to whom and how often, for six degrees
 index.bin   deflated: where each block and square starts"""
 import collections, json, shutil, sys, zlib
 from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
 BLOCK = 64
 
 def deflate(b): c = zlib.compressobj(9, zlib.DEFLATED, -15); return c.compress(b) + c.flush()
@@ -37,8 +38,11 @@ def split(b):
 
 def old(G):
     P = {}
-    for f in (G / "p").glob("*.json"):
-        j = json.loads(f.read_text()); P.update({int(f.stem[1:]): j} if f.stem[0] == "h" else {int(k): v for k, v in j.items()})
+    files = list((G / "p").glob("*.json"))
+    with ThreadPoolExecutor(max_workers=16) as pool:
+        for f, content in zip(files, pool.map(Path.read_bytes, files)):
+            j = json.loads(content)
+            P.update({int(f.stem[1:]): j} if f.stem[0] == "h" else {int(k): v for k, v in j.items()})
     return P
 
 def pack(G):
@@ -53,16 +57,18 @@ def pack(G):
     vid = [deflate(json.dumps(rows[i:i + BLOCK], ensure_ascii=False, separators=(",", ":")).encode()) for i in range(0, len(rows), BLOCK)]
     names = "\n".join(P[i]["n"] for i in range(n)); assert names.count("\n") == n - 1
     people = columns([names.encode(), *(ints(round(P[i]["at"][k] * 10) for i in range(n)) for k in range(3)), ints(P[i]["h"] for i in range(n)), ints(len(m) for m in mine), ints(d for m in mine for d in steps(m))])
-    links = json.loads((G / "links.json").read_text())
+    links = json.loads((G / "links.json").read_text(encoding="utf-8"))
     link = columns([ints(len(r) // 2 for r in links), ints(d for r in links for d in steps(r[::2])), ints(c for r in links for c in r[1::2])])
-    T = sorted((tuple(map(int, f.stem.split("_"))), f) for f in (G / "t").glob("*.json")); tile = [deflate(f.read_bytes()) for _, f in T]
+    T = sorted((tuple(map(int, f.stem.split("_"))), f) for f in (G / "t").glob("*.json"))
+    with ThreadPoolExecutor(max_workers=16) as pool:
+        tile = list(pool.map(lambda entry: deflate(entry[1].read_bytes()), T))
     (G / "people.bin").write_bytes(people); (G / "links.bin").write_bytes(link); (G / "videos.bin").write_bytes(b"".join(vid)); (G / "tiles.bin").write_bytes(b"".join(tile))
     (G / "index.bin").write_bytes(columns([ints(map(len, vid)), ints(t[0][0] for t in T), ints(t[0][1] for t in T), ints(t[0][2] for t in T), ints(map(len, tile))]))
     if "--check" in sys.argv: check(G, P, links, T)
-    m = json.loads((G / "meta.json").read_text()); m.pop("big", None); m.pop("per", None); m["block"] = BLOCK
+    m = json.loads((G / "meta.json").read_text(encoding="utf-8")); m.pop("big", None); m.pop("per", None); m["block"] = BLOCK
     for d in ("p", "s", "t"): shutil.rmtree(G / d, ignore_errors=True)
     (G / "links.json").unlink()
-    m["bytes"] = sum(f.stat().st_size for f in G.glob("*.bin")); (G / "meta.json").write_text(json.dumps(m, ensure_ascii=False, separators=(",", ":")))
+    m["bytes"] = sum(f.stat().st_size for f in G.glob("*.bin")); (G / "meta.json").write_text(json.dumps(m, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     for f in sorted(G.iterdir()): print(f.name, f.stat().st_size)
 
 def people(G):
@@ -93,7 +99,12 @@ def check(G, P, links, T):
         for _ in range(k): p += next(ids); s += [p, next(c)]
         assert s == r
     b = (G / "tiles.bin").read_bytes(); at = 0
-    for (_, f), s in zip(T, read(split((G / "index.bin").read_bytes())[4])): assert zlib.decompress(b[at:at + s], -15) == f.read_bytes(); at += s
+    sizes = read(split((G / "index.bin").read_bytes())[4])
+    with ThreadPoolExecutor(max_workers=16) as pool:
+        for content, size in zip(pool.map(Path.read_bytes, (f for _, f in T)), sizes):
+            assert zlib.decompress(b[at:at + size], -15) == content
+            at += size
+    assert at == len(b)
     print("checked", len(P), "people,", len(links), "rows of links,", len(T), "squares. Listed now but cut from the old files:", more)
 
 if __name__ == "__main__": pack(Path(sys.argv[1]))

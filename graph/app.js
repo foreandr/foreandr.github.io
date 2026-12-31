@@ -1,8 +1,9 @@
 // Colloquy. The map is cut into squares, and each depth splits a square in four. Only the squares
 // on screen and big enough to read are fetched, drawn and kept, so the size of the whole graph doesn't matter.
 import { store } from "./store.js?v=2";
-import { view } from "./view.js?v=14";
-import { panels } from "./panel.js?v=12";
+import { view } from "./view.js?v=15";
+import { panels } from "./panel.js?v=13";
+import { chessLayer } from "./chess.js";
 
 const $ = id => document.getElementById(id);
 const DATA = new URLSearchParams(location.search).get("data") === "test" ? "test/" : "data/";
@@ -10,9 +11,12 @@ const DATA = new URLSearchParams(location.search).get("data") === "test" ? "test
 async function start() {
   const reply = await fetch(DATA + "meta.json", { cache: "no-cache" });
   if (!reply.ok) throw new Error("meta.json " + reply.status);
-  const meta = await reply.json(), data = store(DATA, meta), { person, find, key } = data;
+  const meta = await reply.json(), data = store(DATA, meta), { key } = data;
+  const chess = meta.chess ? chessLayer({ meta, find: data.find, key, url: DATA + "chess.json" }) : null;
+  const person = id => chess?.person(id) ?? data.person(id);
+  const find = async name => [...await data.find(name), ...(chess?.find(name) ?? [])];
   const map = view({ meta, square: data.square, gl: $("gl"), names: $("names"), tip: $("tip"), status: $("status") });
-  const panel = panels({ meta, person, find, links: data.links, map, body: $("body") });
+  const panel = panels({ meta, person, find, links: data.links, map, chess, body: $("body") });
   map.onPick = hit => {
     unfold();
     if (!hit) panel.home();
@@ -61,6 +65,27 @@ async function start() {
   $("year-out").textContent = last;
   $("orbit").onclick = () => { const on = $("orbit").getAttribute("aria-pressed") !== "true"; $("orbit").setAttribute("aria-pressed", on); $("orbit").textContent = on ? "Stop turning" : "Turn slowly"; map.orbit(on); };
   $("spread").onclick = () => { unfold(); panel.waves.list(); };
+  if (chess) {
+    const toggle = document.createElement("button");
+    toggle.textContent = "Chess";
+    toggle.id = "chess-toggle";
+    toggle.setAttribute("aria-pressed", "false");
+    $("six").after(toggle);
+    toggle.onclick = async () => {
+      toggle.disabled = true;
+      try {
+        const on = await chess.toggle();
+        toggle.setAttribute("aria-pressed", on);
+        unfold();
+        if (on) panel.chess();
+        else panel.home();
+      } catch {
+        $("status").textContent = "Chess records could not load. Try again.";
+      } finally {
+        toggle.disabled = false;
+      }
+    };
+  }
   $("six").onclick = () => { unfold(); panel.six(); };
   $("whole").onclick = () => { panel.home(); map.home(); };
   $("in").onclick = () => map.zoom(.6);
@@ -83,8 +108,9 @@ async function start() {
       const item = document.createElement("li"), count = document.createElement("span");
       item.id = "hit" + i;
       item.setAttribute("role", "option");
-      count.textContent = row[6] === 1 ? "once" : row[6].toLocaleString("en-CA") + " times";
-      if (row[7]) { const by = document.createElement("small"); by.textContent = row[1]; const both = document.createElement("div"); both.append(row[7], by); item.append(both, count); } else item.append(row[1], count);
+      count.textContent = row[7] === "Chess player" ? "Chess player" :
+        row[6] === 1 ? "once" : row[6].toLocaleString("en-CA") + " times";
+      if (row[7] && row[7] !== "Chess player") { const by = document.createElement("small"); by.textContent = row[1]; const both = document.createElement("div"); both.append(row[7], by); item.append(both, count); } else item.append(row[1], count);
       item.onpointerdown = event => { event.preventDefault(); go(row); };
       return item;
     }));
