@@ -6,7 +6,7 @@
 <title>Sentience: the Earth at every height</title>
 <meta name="description" content="Fall from orbit to a Toronto street. Each height has its own live data: satellites, economies, provinces, planes, neighbourhoods, streets.">
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 <link rel="stylesheet" href="/desk/desk.css?v=2">
 </head>
 <body>
@@ -31,10 +31,9 @@
 <div id="era" class="bar" role="group" aria-label="Year" hidden><button>Play</button><output></output><input type="range" min="0" max="1" step="1" value="0" aria-label="Year"><select aria-label="Speed"><option value="700">Slow</option><option value="330" selected>Normal</option><option value="140">Fast</option></select></div>
 <div id="reel" class="bar" role="group" aria-label="Flight recording" hidden><button></button><output></output><input type="range" min="0" max="1" step="1" value="0" aria-label="Time in the recording"><select aria-label="Speed"><option value="10">10×</option><option value="30" selected>30×</option><option value="90">90×</option></select></div>
 <div id="clock" class="bar" role="group" aria-label="Clock" hidden><button>Pause</button><output></output><input type="range" min="-1440" max="1440" step="1" value="0" aria-label="Move time, up to a day either way"><button hidden>Now</button><select aria-label="Speed"><option value="1">1×</option><option value="60">60×</option><option value="600">600×</option><option value="3600">3,600×</option></select></div>
-<div id="layers" role="group" aria-label="Layers at this height"></div>
 <p id="keys"><kbd>W A S D</kbd> move <kbd>R F</kbd> climb, drop <kbd>Q E</kbd> turn <kbd>1</kbd> to <kbd>0</kbd> jump heights <kbd>H</kbd> history <kbd>N</kbd> news desk</p>
 </div>
-<aside id="desk" aria-label="News desk"></aside><button id="deskbtn" hidden>News desk</button>
+<aside id="desk" aria-label="News desk"><button id="deskhide" aria-label="Hide the news desk">Hide</button><section id="story" class="story" aria-label="About this view"></section><div id="news"></div></aside><button id="deskbtn" hidden>News desk</button>
 <div id="tip" hidden></div>
 <div id="credit"></div>
 <script src="vendor/maplibre-gl.js"></script>
@@ -45,8 +44,8 @@
 <script src="sky.js?v=2"></script>
 <script src="space.js?v=3"></script>
 <script src="/desk/desk.js?v=1"></script>
-<script src="app.js?v=5"></script>
-<script src="toronto.js?v=2"></script>
-<script src="cockpit.js?v=2"></script>
+<script src="app.js?v=6"></script>
+<script src="toronto.js?v=3"></script>
+<script src="cockpit.js?v=3"></script>
 </body>
 </html>

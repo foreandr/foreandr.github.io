@@ -83,37 +83,37 @@ const Atlas=(()=>{
  const seen=m=>m.d&&/^\d{4}-\d\d/.test(m.d)?'Updated '+new Date(m.d+'T12:00').toLocaleDateString('en-CA',{month:'long',year:'numeric'}):m.d||'';
  function metric(){
   const m=M[S.am],r=rate(m),l=ix.hoods.map((h,i)=>[Hoods.features.find(f=>+f.properties.HOOD_ID===h).properties,r[i],m.v[i]]).filter(x=>x[1]!=null).sort((a,b)=>b[1]-a[1]),mid=l[l.length>>1],u=per(m),line=([p,v,c],i)=>row(`${i}. ${p.AREA_NAME}`,fm(m,v),{sub:m.c?nf(c)+' in all':'',on:()=>pick({kind:'hood',p})});
-  return[P(`${m.n}: ${fm(m,l[0][1])}${u?' '+u:''} in ${l[0][0].AREA_NAME}, ${fm(m,l.at(-1)[1])} in ${l.at(-1)[0].AREA_NAME}.`,'lead'),chooser(),el('div',{style:'height:12px'}),legend(S.hoodCuts,LIGHT,v=>fm(m,v)),P([u&&cap(u)+'.','The middle neighbourhood is '+mid[0].AREA_NAME+', at '+fm(m,mid[1])+'.',m.s,m.d==='2021 census'?'From the 2021 census.':seen(m)+'.'].filter(Boolean).join(' '),'note'),
-   rows(l.slice(0,5).map((x,i)=>line(x,i+1))),H('At the other end'),rows(l.slice(-3).map((x,i)=>line(x,l.length-2+i))),
+  return[P(`${m.n}: ${fm(m,l[0][1])}${u?' '+u:''} in ${l[0][0].AREA_NAME}, ${fm(m,l.at(-1)[1])} in ${l.at(-1)[0].AREA_NAME}.`,'lead'),H('Colour the map by',ONE),chooser(),legend(S.hoodCuts,LIGHT,v=>fm(m,v)),u&&U(cap(u)),P(['The middle neighbourhood is '+mid[0].AREA_NAME+', at '+fm(m,mid[1])+'.',m.s,m.d==='2021 census'?'From the 2021 census.':seen(m)+'.'].filter(Boolean).join(' '),'note'),H('Highest'),
+   rows(l.slice(0,5).map((x,i)=>line(x,i+1))),H('Lowest'),rows(l.slice(-3).map((x,i)=>line(x,l.length-2+i))),
    csv('toronto-'+slug(m.n),['neighbourhood','id',m.n+(u?' '+u:''),...(m.c?['count']:[])],()=>l.map(([p,v,c])=>[p.AREA_NAME,p.HOOD_ID,Math.round(v*100)/100,...(m.c?[c]:[])]))];
  }
  /* one neighbourhood, everything known */
  function hood(p){
   if(!ix)return[];const i=ix.hoods.indexOf(+p.HOOD_ID),g={};for(const m of ix.metrics)(g[m.g]||=[]).push(m);
-  return['people',...ix.groups.map(x=>x[0])].filter(k=>g[k]).flatMap(k=>[H(group(k)),rows(g[k].filter(m=>m.v[i]!=null).map(m=>{const r=rate(m),rk=r.filter(v=>v!=null&&v>r[i]).length+1,n=r.filter(v=>v!=null).length;return row(m.n,m.c?nf(m.v[i]):fm(m,m.v[i]),{sub:`${m.c?fm(m,r[i])+' '+per(m)+', ':''}${rk>n/2?ord(n-rk+1)+' lowest':ord(rk)+' highest'} of ${n}`,pressed:S.am===m.k,on:()=>{S.am=m.k;ON.hoods=1;S.force=1;bar();hoods().then(refresh)}})}))]);
+  return['people',...ix.groups.map(x=>x[0])].filter(k=>g[k]).flatMap(k=>[H(group(k),ONE),rows(g[k].filter(m=>m.v[i]!=null).map(m=>{const r=rate(m),rk=r.filter(v=>v!=null&&v>r[i]).length+1,n=r.filter(v=>v!=null).length;return row(m.n,m.c?nf(m.v[i]):fm(m,m.v[i]),{sub:`${m.c?fm(m,r[i])+' '+per(m)+', ':''}${rk>n/2?ord(n-rk+1)+' lowest':ord(rk)+' highest'} of ${n}`,pressed:S.am===m.k,on:()=>{S.am=m.k;ON.hoods=1;S.force=1;bar();hoods().then(refresh)}})}))]);
  }
 
  /* ---- the list of layers ---- */
  function list(){
-  if(!ix)return[H('City files'),P(down('atlas')?'The city files did not load. Trying again in a minute.':'Loading the city files.','note')];
+  if(!ix)return[H('City files'),U(down('atlas')?'Did not load. Trying again in a minute.':'Loading')];
   const f=el('input',{type:'search',class:'find',placeholder:`Find one of ${ix.sets.length}`,'aria-label':'Find a city file','data-k':'atq',autocomplete:'off'}),box=el('div',{});f.value=S.atq||'';
-  const line=s=>row(s.n,big(s.c),{sub:s.wait?'Loading':s.bad?'Did not load':s.h&&on.has(s.k)&&map.getZoom()<(s.t==='tree'?15:13.4)?'On. Go down to street height to see them':'',pressed:on.has(s.k),on:()=>flip(s.k)});
-  const fill=()=>{const v=(S.atq||'').toLowerCase().trim();box.replaceChildren(...(v?[rows(ix.sets.filter(s=>(s.n+' '+group(s.g)).toLowerCase().includes(v)).map(line))]:ix.groups.map(([k,n])=>{const l=ix.sets.filter(s=>s.g===k),a=l.filter(s=>on.has(s.k)).length,d=el('details',{class:'files',...(S['at'+k]?{open:''}:{})},el('summary',{},n,el('small',{},a?`${a} on, ${l.length} in all`:l.length+' files')),rows(l.map(line)));d.ontoggle=()=>S['at'+k]=d.open;return d})));if(v&&!box.querySelector('li'))box.replaceChildren(P('Nothing by that name.','note'))};
+  const line=s=>row(s.n,big(s.c),{sub:s.wait?'Loading':s.bad?'Did not load':s.h&&on.has(s.k)&&map.getZoom()<(s.t==='tree'?15:13.4)?'Shows at street height':'',many:1,ink:on.get(s.k),pressed:on.has(s.k),on:()=>flip(s.k)});
+  const fill=()=>{const v=(S.atq||'').toLowerCase().trim();box.replaceChildren(...(v?[rows(ix.sets.filter(s=>(s.n+' '+group(s.g)).toLowerCase().includes(v)).map(line))]:ix.groups.map(([k,n])=>{const l=ix.sets.filter(s=>s.g===k),a=l.filter(s=>on.has(s.k)).length,d=el('details',{class:'files',...(S['at'+k]?{open:''}:{})},el('summary',{},n,el('small',{class:a?'some':''},a?`${a} of ${l.length} on`:l.length)),rows(l.map(line)));d.ontoggle=()=>S['at'+k]=d.open;return d})));if(v&&!box.querySelector('li'))box.replaceChildren(P('Nothing by that name.','note'))};
   f.oninput=()=>{S.atq=f.value;fill()};fill();
-  return[H('Put it on the map'),P(`${nf(ix.sets.reduce((a,s)=>a+s.c,0))} records from ${ix.sets.length} city files. Turn on as many as you like, then click one.`,'note'),f,box,on.size>1&&el('button',{class:'back',on:()=>{[...on.keys()].forEach(hide);again()}},'Turn them all off')];
+  return[H('City files',ANY),P(`${nf(ix.sets.reduce((a,s)=>a+s.c,0))} records in ${ix.sets.length} files. Turn some on, then click one on the map.`,'note'),on.size>0&&act(`Turn off all ${on.size}`,()=>{[...on.keys()].forEach(hide);again()},'off'),f,box];
  }
  function figures(){
   if(!ix)return[];const g={};for(const f of ix.figures)(g[f[0]]||=[]).push(f);
   const val=f=>typeof f[2]==='string'?f[2]:f[6]==='$'?'$'+big(f[2]):f[6]==='%'?nf(f[2],f[2]<1?2:1)+'%':nf(f[2]);
-  return[H('The city in numbers'),...['money','home','move','help','kids','park','fun'].filter(k=>g[k]).map(k=>{const d=el('details',{class:'files',...(S['fg'+k]?{open:''}:{})},el('summary',{},group(k),el('small',{},g[k].length+' figures')),rows(g[k].map(f=>row(f[1],val(f),{sub:f[3],spark:f[5].length>3?f[5]:null}))));d.ontoggle=()=>S['fg'+k]=d.open;return d})];
+  return[H('The city in numbers'),...['money','home','move','help','kids','park','fun'].filter(k=>g[k]).map(k=>{const d=el('details',{class:'files',...(S['fg'+k]?{open:''}:{})},el('summary',{},group(k),el('small',{},g[k].length)),rows(g[k].map(f=>row(f[1],val(f),{sub:f[3],spark:f[5].length>3?f[5]:null}))));d.ontoggle=()=>S['fg'+k]=d.open;return d})];
  }
 
  /* ---- street level ---- */
  const m=d=>d<1000?Math.round(d/10)*10+' m':(d/1000).toFixed(1)+' km';
  async function street(c){
   const R=300,n=await near(c.lng,c.lat,R).catch(()=>null);if(!n)return[];const ks=Object.keys(n),all=ks.reduce((a,k)=>a+n[k].length,0);if(!all)return[];
-  return[H(`City files within ${R} m`),P(`${nf(all)} records from ${ks.length} files around the middle of the screen. Click one to put it on the map.`,'note'),...ix.groups.map(([g,t])=>{const l=ix.sets.filter(s=>s.g===g&&n[s.k]);if(!l.length)return null;
-   const d=el('details',{class:'files',...(S['nr'+g]?{open:''}:{})},el('summary',{},t,el('small',{},nf(l.reduce((a,s)=>a+n[s.k].length,0)))),rows(l.map(s=>{const[q,r]=n[s.k][0];return row(s.n,nf(n[s.k].length),{sub:`Closest: ${r[2]}, ${m(q)}`,pressed:on.has(s.k),on:()=>{on.has(s.k)?flip(s.k):go(s.k,r)}})})));d.ontoggle=()=>S['nr'+g]=d.open;return d}),on.has('trees')||!by.trees?null:el('button',{class:'back',on:()=>flip('trees')},'Show the street trees')];
+  return[H(`City files within ${R} m`,ANY),P(`${nf(all)} records from ${ks.length} files around the middle of the screen.`,'note'),...ix.groups.map(([g,t])=>{const l=ix.sets.filter(s=>s.g===g&&n[s.k]);if(!l.length)return null;
+   const d=el('details',{class:'files',...(S['nr'+g]?{open:''}:{})},el('summary',{},t,el('small',{},nf(l.reduce((a,s)=>a+n[s.k].length,0)))),rows(l.map(s=>{const[q,r]=n[s.k][0];return row(s.n,nf(n[s.k].length),{sub:`Closest: ${r[2]}, ${m(q)}`,many:1,ink:on.get(s.k),pressed:on.has(s.k),on:()=>{on.has(s.k)?flip(s.k):go(s.k,r)}})})));d.ontoggle=()=>S['nr'+g]=d.open;return d}),on.has('trees')||!by.trees?null:rows(row('Street trees','',{many:1,pressed:false,on:()=>flip('trees')}))];
  }
  async function building(o){
   const n=await near(o.at[0],o.at[1],600).catch(()=>null);if(!n)return[];
@@ -130,11 +130,11 @@ const Atlas=(()=>{
   return[back(),el('h2',{},r[2]),P([r[3],r[3]&&s.n.toLowerCase().startsWith(r[3].toLowerCase())?'':s.n].filter(Boolean).join('. '),'sub'),r[6]&&(()=>{const i=el('img',{src:r[6]+(k==='cams'?'?'+Math.floor(Date.now()/12e4):''),alt:r[2],style:'width:100%;border-radius:6px;margin-bottom:12px'});i.onerror=()=>i.remove();return i})(),
    ...l.filter(x=>x[1].length>70).map(x=>P(x[1])),l.some(x=>x[1].length<=70)&&rows(l.filter(x=>x[1].length<=70).map(x=>row(x[0],x[1]))),
    el('div',{style:'height:14px'}),r[5]&&/^https?:/.test(r[5])&&P(link('Open its page',r[5])),map.getZoom()<14.5&&s.t!=='a'&&el('button',{class:'go',on:()=>fly([r[0],r[1]],.9)},'Go down to it'),
-   s.s&&P(s.s,'note'),P([link('City of Toronto: '+s.n.toLowerCase(),page(s.u)),seen(s)?'. '+seen(s)+'.':'']),on.has(k)&&el('button',{class:'back',on:()=>{S.pick=null;flip(k)}},'Take this file off the map')].filter(x=>x)};
+   s.s&&P(s.s,'note'),P([link('City of Toronto: '+s.n.toLowerCase(),page(s.u)),seen(s)?'. '+seen(s)+'.':'']),on.has(k)&&act('Take this file off the map',()=>{S.pick=null;flip(k)},'off')].filter(x=>x)};
  CARD.tree=({n,p})=>[back(),el('h2',{},cap(n)),P('Street tree','sub'),rows(row('Trunk',p.d?p.d+' cm across':'Not measured'),row('Street trees of this kind in view',nf(new Set(map.querySourceFeatures('at-trees',{filter:['==',['get','s'],p.s]}).map(f=>f.properties.x+','+f.properties.y)).size))),P('The size on the map is a guess from the trunk. The city does not record height.','note'),P(link('City of Toronto: street trees',page('street-tree-data')))];
 
  const busy=()=>[...on.keys()].some(k=>by[k].t!=='tree');
- const chips=()=>[...on].map(([k,c])=>el('button',{'aria-pressed':'true',title:'Take it off the map',on:()=>flip(k)},el('i',{style:`background:${c};box-shadow:0 0 0 1.5px #fff`}),by[k].n));
+ const chips=()=>[...on].map(([k,c])=>el('button',{role:'checkbox','aria-checked':'true','data-k':'a:'+k,on:()=>flip(k)},mark(c),by[k].n));
  const find=n=>!ix?[]:[...ix.sets.filter(s=>s.n.toLowerCase().includes(n)).slice(0,4).map(s=>[s.n,`Toronto, ${nf(s.c)} on the map`,()=>{if(!on.has(s.k))flip(s.k);if(!inToronto()||s.h)fly([-79.385,s.h?43.65:43.7],s.h?1.4:42)}]),...ix.metrics.filter(q=>q.n.toLowerCase().includes(n)).slice(0,3).map(q=>[q.n,'Toronto, by neighbourhood',()=>{S.am=q.k;ON.hoods=1;hoods();fly([-79.385,43.7],42)}])];
  /* called whenever the view settles */
  function settle(TO){if(!TO)return;load().then(()=>{if(S.b.id==='street'&&!S.touched&&!S.began){S.began=1;for(const k of ['trees','subway','cams','art','events'])show(k).then(bar)}bar();blocks()}).catch(()=>{})}
