@@ -21,7 +21,7 @@ function el(name, attrs, ...kids) {
     else if (key === "class") node.className = value;
     else node.setAttribute(key, value === true ? "" : value);
   }
-  node.append(...kids.flat().filter(kid => kid != null && kid !== false && kid !== ""));
+  node.append(...kids.flat(9).filter(kid => kid != null && kid !== false && kid !== ""));
   return node;
 }
 
@@ -33,7 +33,7 @@ export function panels({ meta, person, find, links, map, body }) {
   let turn = 0, waves = null;
   const shows = meta.shows, showOf = id => shows.findIndex(show => show.p === id);
   const wait = () => { waves?.stop(); const mine = ++turn; return () => mine === turn; };
-  const put = (...kids) => { body.replaceChildren(...kids.flat().filter(Boolean)); body.scrollTop = 0; };
+  const put = (...kids) => { body.replaceChildren(...kids.flat(9).filter(Boolean)); body.scrollTop = 0; };
   const areas = map.areas, spot = area => el("i", { class: "spot", style: `background:rgb(${area.rgb})` });
   const out = () => { home(); map.home(); };
   /** The way back: all topics, then the topic this person is in. */
@@ -53,7 +53,7 @@ export function panels({ meta, person, find, links, map, body }) {
 
   function tabs(list) {
     const strip = el("div", { class: "tabs", role: "tablist" }), hold = el("div");
-    const open = i => { [...strip.children].forEach((tab, k) => tab.setAttribute("aria-selected", i === k)); hold.replaceChildren(...[list[i][1]()].flat()); };
+    const open = i => { [...strip.children].forEach((tab, k) => tab.setAttribute("aria-selected", i === k)); hold.replaceChildren(...[list[i][1]()].flat(9)); };
     list.forEach(([label], i) => strip.append(el("button", { role: "tab", onclick: () => open(i) }, label)));
     open(0);
     return [strip, hold];

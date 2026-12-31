@@ -12,3 +12,6 @@
 
 .pair.one{grid-template-columns:minmax(0,440px)}.stem{list-style:none;margin:6px 0 2px;padding:0}.stem .stem{margin:2px 0 6px 5px;padding-left:22px;border-left:2px solid #d3d6dd}.stem li{padding:5px 0}.hop{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:1px 12px;max-width:560px}.hop .nm{border:0;background:none;padding:0;text-align:left;font:500 19px/1.25 News,Georgia,serif}.hop .nm:hover{text-decoration:underline}.hop b{font-weight:650}.hop i{grid-column:1/3;height:5px;border-radius:0 3px 3px 0;background:var(--c);margin:3px 0 2px}.hop small{grid-column:1/3;color:var(--soft);font-size:13.5px}.hop small button{border:0;background:none;padding:0;font-size:13.5px;color:var(--ink);text-decoration:underline;text-align:left}.stem .more{padding:3px 0}
 @media(max-width:760px){.stem .stem{padding-left:13px;margin-left:3px}.pair.one{grid-template-columns:1fr}}
+
+#key{align-items:center}#key .lab{font-size:13px;color:var(--soft);margin-right:2px}.chip.dot.all::before{display:none}.sum em{font-style:normal;font-size:11.5px;font-weight:700;color:#fff;border-radius:3px;padding:1px 6px;margin-right:7px;vertical-align:1px}.sum .in{background:#00866f}.sum .out{background:#c2540f}
+.about{border-top:1px solid var(--line);margin-top:22px;padding-top:10px}.about summary{cursor:pointer;font-weight:650;font-size:14px}

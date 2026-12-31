@@ -21,7 +21,7 @@ def add(k, t, n):
     if t >= WEEK and n: h = t // 3600 * 3600; hours.setdefault(k, {}); hours[k][h] = hours[k].get(h, 0) + n
 
 # ---- size and age of every store
-STORE = {"provenance": ["press-data"], "groundswell": ["youtube-data"], "sentience": ["sky-data", "city-data", "world-data", "country-data"], "erratum": ["science-data"], "desk": ["desk-data", "x-posts"]}
+STORE = {"provenance": ["press-data"], "groundswell": ["youtube-data"], "sentience": ["sky-data", "city-data", "world-data", "country-data"], "erratum": ["science-data"], "money-flows": ["money-flows-data"], "desk": ["desk-data", "x-posts"]}
 size, tip, files = {}, {}, {}
 for app, branches in STORE.items():
     size[app] = 0
@@ -71,6 +71,10 @@ def graph():
 def science():
     if not changed("science-data"): return
     j = json.loads(raw("science-data", "core.json")); n = j["n"]; add("erratum", stamp(j["made"]), max(0, n - mark["science-n"]) if "science-n" in mark else 0); mark["science-n"] = n; mark["science-data"] = tip["science-data"][0]; held["erratum"] = [n, "retracted papers"]
+def flows():
+    if not changed("money-flows-data"): return
+    j = json.loads(raw("money-flows-data", "core.json")); n = j["links"]; add("money-flows", tip["money-flows-data"][1], n); held["money-flows"] = [j["n"], "names", n, "links"]; mark["money-flows-data"] = tip["money-flows-data"][0]
+    k = json.loads(raw("money-flows-data", "desk.json")); mark["flows-stats"] = [sum(v for a, v in k.get("tested", {}).items() if "false alarm" not in a), len(k["f"])]
 def stats():
     """Checks run by the statistics, and what they kept, app by app."""
     if not changed("desk-data"): return
@@ -80,12 +84,12 @@ def stats():
         if j["made"] != mark.get("desk-" + a): add("checks", stamp(j["made"]), n); mark["desk-" + a] = j["made"]
     j = json.loads(raw("desk-data", "leads.json")); keep["dug"] = len(j["leads"])
     if j["made"] != mark.get("desk-leads"): add("checks", stamp(j["made"]), j["tests"]); mark["desk-leads"] = j["made"]
-    mark["desk-data"] = tip["desk-data"][0]; old["stats"] = keep
+    mark["desk-data"] = tip["desk-data"][0]; old["stats"] = {**keep, "money-flows": mark.get("flows-stats", [0, 0])}
 held = old.get("held", {}); last = {}
-for f in (press, youtube, sky, city, countries, graph, science, stats): attempt(f)
+for f in (press, youtube, sky, city, countries, graph, science, flows, stats): attempt(f)
 if files.get("press-data"): held["provenance"] = [json.loads(raw("press-data", "feed.json"))["configuredSources"], "news sites"]
 held["sentience"] = [mark.get("city-n", 0) + mark.get("fresh-n", 0), "city and country figures"]
-last.update(provenance=tip.get("press-data", [0, 0])[1], groundswell=tip.get("youtube-data", [0, 0])[1], erratum=tip.get("science-data", [0, 0])[1], desk=tip.get("desk-data", [0, 0])[1], sentience=max([tip[b][1] for b in STORE["sentience"] if b in tip] or [0]))
+last.update(provenance=tip.get("press-data", [0, 0])[1], groundswell=tip.get("youtube-data", [0, 0])[1], erratum=tip.get("science-data", [0, 0])[1], desk=tip.get("desk-data", [0, 0])[1], **{"money-flows": tip.get("money-flows-data", [0, 0])[1]}, sentience=max([tip[b][1] for b in STORE["sentience"] if b in tip] or [0]))
 # ---- jobs run on GitHub in the past week. The news crawl lives in another repository, so it is not counted.
 runs = {}
 def jobs():
