@@ -1,5 +1,5 @@
 // Topics moving between shows. The counting happens in collector/spread.py; this lists the waves and plays them on the map.
-import { columns } from "/charts.js?v=3";
+import { columns } from "/charts.js?v=4";
 const FILE = "https://raw.githubusercontent.com/foreandr/foreandr.github.io/desk-data/topics.json";
 const num = n => n.toLocaleString("en-CA"), date = (d, year = true) => new Date(d * 864e5).toLocaleDateString("en-CA", { month: "short", day: "numeric", ...(year ? { year: "numeric" } : {}), timeZone: "UTC" });
 

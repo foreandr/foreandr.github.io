@@ -1,5 +1,5 @@
 // The side panel: what stands out, one person, one pair, or two shows.
-import { bars, columns, storageChart } from "/charts.js?v=3";
+import { bars, columns, storageChart } from "/charts.js?v=4";
 
 const num = value => Math.round(value).toLocaleString("en-CA");
 const short = value => value >= 1e9 ? (value / 1e9).toFixed(1) + "B" : value >= 1e6 ? (value / 1e6).toFixed(value < 1e7 ? 1 : 0) + "M" : value >= 1e3 ? Math.round(value / 1e3) + "K" : String(value);
@@ -25,10 +25,10 @@ function el(name, attrs, ...kids) {
   return node;
 }
 
-import { network, reach, chain } from "./degrees.js?v=1";
-import { spreading } from "./spread.js?v=1";
+import { network, reach, chain } from "./degrees.js?v=2";
+import { spreading } from "./spread.js?v=2";
 
-export function panels({ meta, person, find, load, map, body }) {
+export function panels({ meta, person, find, links, map, body }) {
   meta_ = meta;                                             // for when()
   let turn = 0, waves = null;
   const shows = meta.shows, showOf = id => shows.findIndex(show => show.p === id);
@@ -177,7 +177,7 @@ export function panels({ meta, person, find, load, map, body }) {
   async function six(a = null, b = null, avoid = []) {
     const mine = wait(), title = el("h2", {}, "Six degrees");
     let all, ends;
-    try { [all, ...ends] = await Promise.all([network(load), a == null ? null : person(a), b == null ? null : person(b)]); } catch { return mine() && failed(); }
+    try { [all, ...ends] = await Promise.all([network(links), a == null ? null : person(a), b == null ? null : person(b)]); } catch { return mine() && failed(); }
     if (!mine()) return;
     const [from, to] = ends;
     const random = () => {                                  // two people worth guessing about: known enough, and not next to each other

@@ -3,13 +3,12 @@ for working out who said something first, so this asks for each video's own date
 Run: python collector/dates.py DATES.json.gz MINUTES     Keeps what it has, newest episodes first, and stops early if refused."""
 import concurrent.futures as cf, datetime as dt, gzip, http.client, json, ssl, sys, threading, time
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).parent)); from graph_pack import people
 G = Path(__file__).resolve().parent.parent / "graph/data"; F = Path(sys.argv[1]); END = time.time() + float(sys.argv[2]) * 60; WORK = int(sys.argv[3]) if len(sys.argv) > 3 else 12
 HAVE = json.loads(gzip.decompress(F.read_bytes())) if F.exists() else {}
 want = {}
-for f in G.glob("p/*.json"):
-    for o in json.loads(f.read_text()).values():
-        if isinstance(o, dict):
-            for x in o.get("v", []): want[x[0]] = x[3]
+for o in people(G).values():
+    for x in o["v"]: want[x[0]] = x[3]
 todo = sorted((k for k in want if k not in HAVE and len(k) == 11), key=lambda k: -(want[k] or 0)); L = threading.local(); bad = 0; print(len(want), "videos,", len(HAVE), "dated,", len(todo), "to do", flush=True)
 FIELDS = "contents.twoColumnWatchNextResults.results.results.contents.videoPrimaryInfoRenderer.dateText"
 def ask(v):

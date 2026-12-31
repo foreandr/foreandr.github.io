@@ -2,14 +2,12 @@
 import collections, json, math, sys
 from pathlib import Path
 import numpy as np
-sys.path.insert(0, str(Path(__file__).parent)); from desk import *
+sys.path.insert(0, str(Path(__file__).parent)); from desk import *; from graph_pack import people
 OUT = Path(sys.argv[1]); D = Desk("colloquy"); G = Path(__file__).resolve().parent.parent / "graph/data"; meta = json.loads((G / "meta.json").read_text()); SHOW = S0 = dict(enumerate(meta["shows"])); SRC = "Colloquy, public YouTube pages"
 N, vids, app = {}, {}, collections.defaultdict(list)
-for f in G.glob("p/*.json"):
-    for k, v in json.loads(f.read_text()).items():
-        if not isinstance(v, dict): continue
-        N[int(k)] = (v["n"], v["h"])
-        for x in v["v"]: app[int(k)].append(x); vids.setdefault(x[0], (x[1], x[2], x[3], x[4], x[5], x[6]))
+for k, v in people(G).items():
+        N[k] = (v["n"], v["h"])
+        for x in v["v"]: app[k].append(x); vids.setdefault(x[0], (x[1], x[2], x[3], x[4], x[5], x[6]))
 year = lambda d: 1970 + d / 365.2425; fight = {k for k, s in SHOW.items() if s.get("area") is not None and meta["areas"][s["area"]]["name"] == "Fighting"}; talk = {k: v for k, v in vids.items() if v[5] in SHOW and v[5] not in fight and v[2] and v[1]}; y1 = max(int(year(v[2])) for v in talk.values()); name = lambda i: N[i][0] if i in N else "someone"; show = lambda i: SHOW[i]["name"] if i in SHOW else "?"; who = lambda *i: {"who": [name(j) for j in i]}
 print(len(N), "people", len(vids), "videos", len(talk), "podcast episodes, newest year", y1); D.tested("people compared", len(N)); D.tested("videos compared", len(vids)); NOTE = "Finds people from titles and descriptions, so some guests are missed."
 YS = list(range(y1 - 9, y1 + 1)); hosts = {s["p"] for s in meta["shows"]}

@@ -105,7 +105,7 @@
     </div>
   </dialog>
   <script type="module">
-    import { fileSize, stored } from "/charts.js?v=3";
+    import { fileSize, stored } from "/charts.js?v=4";
     for (const line of document.querySelectorAll("[data-stores]")) {
       stored(line.dataset.stores).then(found => { line.textContent = "Stores " + fileSize(found.bytes) + " of data"; line.hidden = false; }).catch(() => { /* the line stays hidden */ });
     }

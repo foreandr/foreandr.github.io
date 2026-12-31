@@ -1,4 +1,4 @@
-import { bars, columns, storageChart } from "/charts.js?v=1";
+import { bars, columns, storageChart } from "/charts.js?v=4";
 import { ago, element, link, market, number, pager, setOptions } from "/press/ui.js?v=tags1";
 
 const source = "https://raw.githubusercontent.com/foreandr/foreandr.github.io/youtube-data/trends.json";

@@ -1,0 +1,31 @@
+# Colloquy's build writes graph/data the long way (p/, s/, t/, links.json). When that lands, this packs it to a fifth of the size.
+name: Pack Colloquy
+on:
+  push:
+    branches: [main]
+    paths: ["graph/data/p/**"]
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+concurrency:
+  group: pack-graph
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Pack
+        run: |
+          [ -d graph/data/p ] || exit 0
+          python collector/graph_pack.py graph/data --check
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A graph/data && git commit -qm 'Pack Colloquy' && git push
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" || true
+        env:
+          GH_TOKEN: ${{ github.token }}

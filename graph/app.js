@@ -1,49 +1,18 @@
 // Colloquy. The map is cut into squares, and each depth splits a square in four. Only the squares
 // on screen and big enough to read are fetched, drawn and kept, so the size of the whole graph doesn't matter.
-import { view } from "./view.js?v=13";
-import { panels } from "./panel.js?v=8";
+import { store } from "./store.js?v=1";
+import { view } from "./view.js?v=14";
+import { panels } from "./panel.js?v=9";
 
 const $ = id => document.getElementById(id);
 const DATA = new URLSearchParams(location.search).get("data") === "test" ? "test/" : "data/";
-const cache = new Map();
-
-/** Fetches a data file once. The last 40 stay in memory. */
-export async function load(path) {
-  if (cache.has(path)) {
-    const kept = cache.get(path);
-    cache.delete(path);
-    cache.set(path, kept);
-    return kept;
-  }
-  const wait = fetch(DATA + path + "?" + (meta?.made ?? "")).then(reply => { if (!reply.ok) throw new Error(path + " " + reply.status); return reply.json(); });
-  cache.set(path, wait);
-  wait.catch(() => cache.delete(path));
-  while (cache.size > 40) cache.delete(cache.keys().next().value);
-  return wait;
-}
-let meta = null;
-
-const LETTERS = { ł: "l", ø: "o", đ: "d", ß: "ss", æ: "ae", œ: "oe", ı: "i", ð: "d", þ: "th" };
-const key = text => text.toLowerCase().replace(/[łøđßæœıðþ]/g, c => LETTERS[c]).normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ").trim();
-async function find(text) {
-  const words = key(text).split(/\s+/).filter(Boolean);
-  const long = words.filter(word => word.length > 1).sort((a, b) => b.length - a.length)[0];
-  if (!long) return [];
-  let rows;
-  try { rows = await load("s/" + long.slice(0, 2) + ".json"); } catch { return []; }
-  return rows.filter(row => { const parts = key(row[1]).split(/\s+/); return words.every(word => parts.some(part => part.startsWith(word))); });
-}
-
-const big = () => new Set(meta.big);
-async function person(id) {
-  if (big().has(id)) return load(`p/h${id}.json`);
-  return (await load(`p/${id % meta.per}.json`))[id];
-}
 
 async function start() {
-  meta = await load("meta.json");
-  const map = view({ meta, load, gl: $("gl"), names: $("names"), tip: $("tip"), status: $("status") });
-  const panel = panels({ meta, person, find, load, map, body: $("body") });
+  const reply = await fetch(DATA + "meta.json", { cache: "no-cache" });
+  if (!reply.ok) throw new Error("meta.json " + reply.status);
+  const meta = await reply.json(), data = store(DATA, meta), { person, find, key } = data;
+  const map = view({ meta, square: data.square, gl: $("gl"), names: $("names"), tip: $("tip"), status: $("status") });
+  const panel = panels({ meta, person, find, links: data.links, map, body: $("body") });
   map.onPick = hit => {
     unfold();
     if (!hit) panel.home();
@@ -101,6 +70,7 @@ async function start() {
   // search box
   let hits = [], at = -1, turn = 0;
   const box = $("q"), list = $("hits");
+  box.addEventListener("focus", data.warm, { once: true });
   const close = () => { list.hidden = true; box.setAttribute("aria-expanded", "false"); box.removeAttribute("aria-activedescendant"); at = -1; };
   const mark = () => { [...list.children].forEach((item, i) => item.setAttribute("aria-selected", i === at)); if (at >= 0) { box.setAttribute("aria-activedescendant", "hit" + at); list.children[at].scrollIntoView({ block: "nearest" }); } };
   const go = row => { close(); box.value = ""; box.blur(); unfold(); panel.person(row[0], true); };

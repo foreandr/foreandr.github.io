@@ -105,7 +105,7 @@ void main() {
   outCol = vec4(c + grain / 160., 1.);
 }`;
 
-export function view({ meta, load, gl: canvas, names, tip, status }) {
+export function view({ meta, square, gl: canvas, names, tip, status }) {
   const gl = canvas.getContext("webgl2", { antialias: true, alpha: false, powerPreference: "high-performance" });
   if (!gl) throw new Error("WebGL 2 is off");
   const pen = names.getContext("2d");
@@ -360,7 +360,7 @@ export function view({ meta, load, gl: canvas, names, tip, status }) {
     if (tiles.has(name) || asked >= 10 || (retry.get(name) ?? 0) > stamp) return;
     asked++;
     tiles.set(name, null);
-    load("t/" + name + ".json").then(raw => { tiles.set(name, make(name, raw)); }, () => { tiles.delete(name); retry.set(name, stamp + 240); }).finally(() => { asked--; touch(); });
+    square(name).then(raw => { tiles.set(name, make(name, raw)); }, () => { tiles.delete(name); retry.set(name, stamp + 240); }).finally(() => { asked--; touch(); });
   }
   function choose() {                                        // which squares to draw: on screen, and big enough to read
     stamp++;

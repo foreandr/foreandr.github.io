@@ -1,9 +1,9 @@
-// Six degrees: the shortest chain between two people. links.json lists every link once, so it's only fetched when this is used.
+// Six degrees: the shortest chain between two people. links.bin lists every link once, so it's only fetched when this is used.
 let ready = null;
 
 /** Every person's links as [id, videos together, id, videos together, ...] */
-export function network(load) {
-  return ready ??= load("links.json").then(rows => {
+export function network(links) {
+  return ready ??= links().then(rows => {
     const all = rows.map(row => [...row]);
     rows.forEach((row, i) => { for (let k = 0; k < row.length; k += 2) all[row[k]].push(i, row[k + 1]); });
     return all;

@@ -1,7 +1,7 @@
 import { ago, articleDate, data, element, link, localDate, market, number, pager, time, whole } from "./ui.js?v=tags1";
 import { clearTweets, tweet } from "./embeds.js?v=tags1";
 import { deskViews, hideDesk, loadDesk, renderDesk } from "./desk.js?v=angles1";
-import { bars, storageChart } from "/charts.js?v=1";
+import { bars, storageChart } from "/charts.js?v=4";
 import { allows, areaTag, mainArea, nothingOn, onPick, passesAreas, pickCountry, setChoices } from "./picker.js?v=tags1";
 
 const list = document.querySelector("#posts");
