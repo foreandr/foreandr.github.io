@@ -63,6 +63,13 @@
           <p class="card-storage" data-stores="money-flows" hidden></p>
         </article>
         <article class="project">
+          <img class="app-icon" src="/assets/penumbra-icon.png" width="56" height="56" alt="">
+          <h3><a href="/penumbra/">Penumbra</a></h3>
+          <p>Jeffrey Epstein’s emails with public figures, laid out as conversations you can read and search, from the documents his estate gave the US House of Representatives. Private people’s names are hidden.</p>
+          <a class="button" href="/penumbra/">Open app <span aria-hidden="true">↗</span></a>
+          <p class="card-storage" data-stores="penumbra" hidden></p>
+        </article>
+        <article class="project">
           <img class="app-icon" src="/assets/science-icon.png" width="56" height="56" alt="">
           <h3><a href="/science/">Erratum</a></h3>
           <p>Every scientific paper that was taken back, about 69,000 of them. See which fields, countries, universities and funders they came from, who shares them, and which are still being cited. Paste in any paper to see if it rests on retracted work.</p>
@@ -114,7 +121,7 @@
   </dialog>
   <script type="module" src="/now.js?v=2"></script>
   <script type="module">
-    import { fileSize, stored } from "/charts.js?v=mf2";
+    import { fileSize, stored } from "/charts.js?v=pe1";
     for (const line of document.querySelectorAll("[data-stores]")) {
       stored(line.dataset.stores).then(found => { line.textContent = "Stores " + fileSize(found.bytes) + " of data"; line.hidden = false; }).catch(() => { /* the line stays hidden */ });
     }
