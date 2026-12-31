@@ -17,13 +17,16 @@ const Pack=(()=>{
  Feeds.wdi=c=>keep('w'+c,()=>Pack.table((c.startsWith('F.')?NATION:WORLD)+'w/'+c+'.bin').then(d=>{Feeds.log.wdi={ok:true,saved:1};return d},e=>{Feeds.log.wdi={ok:false,at:Date.now()};throw e}));
  Feeds.fresh=()=>keep('fresh',()=>fetch(NATION+'index.json').then(r=>{if(!r.ok)throw Error('fresh');return r.json()}).then(d=>{Feeds.log.fresh={ok:true,at:Date.parse(d.made+'T12:00')};return d}));
  Feeds.catalogue=()=>keep('cat',()=>Promise.all([json('catalogue.json'),Feeds.fresh().catch(()=>null)]).then(([c,f])=>({...c,list:[...(f?.list||[]),...c.list]})));
+ /* what a country read on Wikipedia, two days ago */
+ Feeds.reads=iso=>keep('v'+iso,()=>{const d=new Date(Date.now()-2*864e5).toISOString().slice(0,10).replace(/-/g,'/');return fetch(`https://wikimedia.org/api/rest_v1/metrics/pageviews/top-per-country/${iso}/all-access/${d}`).then(r=>{if(!r.ok)throw Error('reads');return r.json()}).then(j=>{Feeds.log.reads={ok:true,at:Date.now()};return j.items[0].articles.filter(a=>!/^(Main_Page|[^:]+:|-$|Wikipedia)/.test(a.article)&&!/(^|_)(Main|Principal|Accueil|Hauptseite|Portada)/.test(a.article)).slice(0,8)})});
  Feeds.nation=iso=>keep('n'+iso,()=>Promise.all([Feeds.fresh(),Pack.json(NATION+'c/'+iso+'.bin')]).then(([ix,d])=>({ix,...d})));
  Feeds.regions=()=>keep('reg',()=>json('regions.json').then(d=>{Feeds.log.regions={ok:true,saved:1};return d}));
  Feeds.country=n=>keep('r'+n,()=>json('r/'+n.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')+'.json'));
  Feeds.layers=()=>keep('lay',()=>json('layers.json'));
  Object.assign(Feeds.src,{
   regions:['OECD regional database, The DHS Program and Wikidata','https://data-explorer.oecd.org/','Matched to the map by shape or name. Where a source only covers a larger area, the page says which. Survey years differ by country.'],
-  fresh:['FRED and the International Monetary Fund','https://fred.stlouisfed.org/','Monthly and quarterly series from the St. Louis Fed (OECD, BIS and IMF figures), IMF consumer prices, and the IMF World Economic Outlook. Collected twice a week. IMF estimates for the current year get revised.'],
+  fresh:['FRED, IMF, BIS, WHO and Our World in Data','https://fred.stlouisfed.org/','Monthly figures from the St. Louis Fed, the IMF and the Bank for International Settlements. Rights and corruption scores from V-Dem and Transparency International, conflict deaths from the Uppsala programme, disease counts from WHO, temperatures from Copernicus. Collected twice a week. Newest figures get revised.'],
+  reads:['Wikimedia pageviews','https://wikimedia.org/api/rest_v1/','The most opened Wikipedia pages from each country, a day or two behind. Counts are rounded up to protect readers.'],
   skyfi:['adsb.fi, community flight tracking','https://adsb.fi/','An hour over the whole world, recorded once a day. Each aircraft is seen every eight minutes or so and the path between is worked out from its headings and speed. Few receivers over oceans, deserts and some countries.'],
   gibs:['NASA Global Imagery Browse Services','https://www.earthdata.nasa.gov/engage/open-data-services-software/earthdata-developer-portal/gibs-api','The newest picture NASA has for each layer, usually yesterday or today. Black gaps are where no satellite passed.'],
   mad:['Maddison Project Database 2023, via Our World in Data','https://ourworldindata.org/grapher/gdp-per-capita-maddison-project-database','Incomes since 1950 with inflation and price differences taken out. Reconstructed by historians, so early years are estimates. CC BY 4.0.']});

@@ -1,5 +1,5 @@
-"""Turns one lead into an email you can take in at a glance, without reading: a short headline, two or three
-giant numbers, charts, and three one-line facts. The full notes go in an attached file.
+"""Turns the morning's leads into one email you can take in at a glance, without reading. The best one gets a short headline,
+two or three giant numbers, charts and three one-line facts. Then a short list of what else is on the desk, from every app. The full notes go in an attached file.
 Run: python collector/lead_email.py lead.json OUT_FOLDER   (needs matplotlib, fonttools, brotli)
 Writes email.html, email.txt, notes.txt, preview.html (opens in a browser) and att0.png, att1.png...
 The html shows the pictures as cid:att0, cid:att1, so attach them inline first, in that order, then notes.txt.
@@ -15,12 +15,13 @@ lead.json: {
   {"type": "bars", "title": "", "alt": "", "rows": [["Jails", 25, true], ["Rest of city", -6]], "unit": "%"},
   {"type": "map", "title": "", "alt": "", "points": [[lat, lon, "label", size, "left|right"]]}],          Toronto
  "facts": [["New?", "..."], ["Catch", "..."], ["Ask", "..."]],     twelve words or fewer each
+ "also": [{"tag": "Canada", "h": "twelve words or fewer", "n": "one number", "state": "Checked|Still checking", "url": "https://..."}],     up to six
  "button": ["words", "url"],
  "notes": {"why": "...", "catches": ["..."], "ask": ["..."], "sources": [["name", "url"]]}}
 """
 import html, io, json, sys
 from pathlib import Path
-import matplotlib; matplotlib.use("Agg")
+import matplotlib; matplotlib.use("Agg"); matplotlib.rcParams["text.parse_math"] = False      # dollar signs are dollar signs
 import matplotlib.pyplot as plt
 from matplotlib import font_manager
 HERE = Path(__file__).resolve().parent.parent
@@ -70,8 +71,8 @@ DRAW = {"line": line, "bars": bars, "map": toronto}
 
 def main():
     L = json.loads(Path(sys.argv[1]).read_text()); out = Path(sys.argv[2]); out.mkdir(parents=True, exist_ok=True); e = html.escape
-    long = [f"{w} ({len(t.split())} words, {n} allowed): {t}" for w, t, n in [("headline", L["headline"], 10)] + [("number label", x[1], 5) for x in L["numbers"]] + [("chart title", c["title"], 7) for c in L["charts"]] + [("fact", f[1], 12) for f in L["facts"]] if len(t.split()) > n]
-    if long or len(L["charts"]) > 2 or len(L["numbers"]) > 3 or len(L["facts"]) > 3: sys.exit("Too much to scan:\n" + "\n".join(long or ["too many charts, numbers or facts"]))
+    long = [f"{w} ({len(t.split())} words, {n} allowed): {t}" for w, t, n in [("headline", L["headline"], 10)] + [("number label", x[1], 5) for x in L["numbers"]] + [("chart title", c["title"], 7) for c in L["charts"]] + [("fact", f[1], 12) for f in L["facts"]] + [("also", a["h"], 12) for a in L.get("also", [])] if len(t.split()) > n]
+    if long or len(L["charts"]) > 2 or len(L["numbers"]) > 3 or len(L["facts"]) > 3 or len(L.get("also", [])) > 6: sys.exit("Too much to scan:\n" + "\n".join(long or ["too many charts, numbers or facts"]))
     F = "font-family:Helvetica,Arial,sans-serif;"; S = "font-family:Georgia,'Times New Roman',serif;"; o = []
     row = lambda inner, pad: o.append(f'<tr><td style="padding:{pad}">{inner}</td></tr>')
     row(f'<div style="{S}font-size:32px;line-height:37px;font-weight:bold;color:{INK}">{e(L["headline"])}</div>', "26px 26px 0")
@@ -80,10 +81,13 @@ def main():
         fig = DRAW[c["type"]](c); fig.savefig(out / f"att{i}.png", facecolor=PAPER); plt.close(fig)
         row(f'<div style="{F}font-size:17px;line-height:23px;font-weight:bold;color:{INK};padding-bottom:6px">{e(c["title"])}</div><img src="cid:att{i}" width="548" alt="{e(c["alt"], quote=True)}" style="display:block;width:100%;max-width:548px;height:auto;border:0">', "28px 26px 0")
     row('<table role="presentation" width="100%" cellpadding="0" cellspacing="0">' + "".join(f'<tr><td width="74" valign="top" style="{F}font-size:16px;line-height:22px;font-weight:bold;color:{HOT};padding:10px 0;border-top:1px solid {FAINT}">{e(a)}</td><td style="{F}font-size:16px;line-height:22px;color:{INK};padding:10px 0;border-top:1px solid {FAINT}">{e(b)}</td></tr>' for a, b in L["facts"]) + "</table>", "24px 26px 0")
+    if L.get("also"):
+        cell = lambda a: f'<tr><td valign="top" style="{F}font-size:16px;line-height:22px;color:{INK};padding:11px 12px 11px 0;border-top:1px solid {FAINT}"><span style="font-size:13px;color:{SOFT}">{e(a["tag"])} &middot; <span style="color:{GREEN if a["state"] == "Checked" else HOT}">{e(a["state"])}</span></span><br><a href="{e(a["url"], quote=True)}" style="color:{INK};text-decoration:none;font-weight:bold">{e(a["h"])}</a></td><td align="right" valign="middle" style="{F}font-size:24px;line-height:28px;font-weight:bold;letter-spacing:-.5px;color:{INK};white-space:nowrap;border-top:1px solid {FAINT}">{e(a["n"])}</td></tr>'
+        row(f'<div style="{S}font-size:24px;line-height:30px;font-weight:bold;color:{INK};padding-bottom:8px">Also on the desk</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0">' + "".join(map(cell, L["also"])) + "</table>", "26px 26px 0")
     row(f'<a href="{e(L["button"][1], quote=True)}" style="{F}display:inline-block;border:2px solid {GREEN};color:{GREEN};text-decoration:none;font-size:16px;font-weight:bold;padding:11px 18px;border-radius:6px">{e(L["button"][0])}</a>', "16px 26px 26px")
     body = f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1f0e8"><tr><td align="center" style="padding:16px 8px"><table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:{PAPER};border-radius:8px;text-align:left">' + "".join(o) + "</table></td></tr></table>"
     (out / "email.html").write_text(body); (out / "preview.html").write_text('<meta charset="utf-8"><meta name="viewport" content="width=device-width"><body style="margin:0">' + body.replace("cid:att0", "att0.png").replace("cid:att1", "att1.png"))
     N = L["notes"]; top = [L["headline"], "\n".join(f"{n} {t}" for n, t, _ in L["numbers"])]
-    (out / "email.txt").write_text("\n\n".join(top + ["\n".join(f"{a}: {b}" for a, b in L["facts"]), L["button"][1]]))
+    (out / "email.txt").write_text("\n\n".join(top + ["\n".join(f"{a}: {b}" for a, b in L["facts"])] + (["ALSO ON THE DESK\n" + "\n".join(f'- {a["h"]} ({a["n"]}). {a["tag"]}, {a["state"].lower()}. {a["url"]}' for a in L["also"])] if L.get("also") else []) + [L["button"][1]]))
     (out / "notes.txt").write_text("\n\n".join(top + ["CHARTS\n" + "\n".join("- " + c["alt"] for c in L["charts"]), "WHY IT COULD BE A STORY\n" + N["why"], "WHAT COULD SINK IT\n" + "\n".join("- " + x for x in N["catches"]), "WHO TO ASK\n" + "\n".join("- " + x for x in N["ask"]), "SOURCES\n" + "\n".join(f"- {n}: {u}" for n, u in N["sources"])]))
 if __name__ == "__main__": main()

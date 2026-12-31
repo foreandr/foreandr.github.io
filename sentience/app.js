@@ -460,6 +460,7 @@ const VIEW={
   return[el('h2',{},'Countries'),H('Colour countries by',ONE),chooser(),
    legend(d.cuts,RAMP,v=>fmt(v,t)),P(`${list.length} of 215 places reported in ${S.year}. Colours are set by ${d.base} and held for every year.`,'note'),H('Highest, '+S.year),
    rows(list.slice(0,S.allw?999:12).map(([c,v],n)=>row(`${n+1}. ${C[c].name}`,fmt(v,t),{on:()=>pick({kind:'country',name:C[c].name})}))),more('w',12,list.length),csv(slug(t)+'-'+S.year,['rank','country','code',t,'year'],()=>list.map(([c,v],n)=>[n+1,C[c].name,c,v,S.year])),
+   ...globe(await Feeds.fresh().catch(()=>null)),
    (q||st.length)&&H('Happening now'),Reel.on&&Reel.up>50&&rows(row('Planes in this view',nf(Reel.up),{sub:'Recorded '+Reel.day()+', replayed'})),q&&rows(row(q.place,'M '+q.m.toFixed(1),{sub:'Strongest quake in 24 hours, '+ago(q.t),on:()=>pick({kind:'quake',q})}),...st.map(e=>row(e.title,e.mag?e.mag+' '+e.unit:'',{sub:'Storm, last fix '+ago(e.t),on:()=>pick({kind:'event',e})}))),
    sources([/^MAD/.test(S.metric)?'mad':/^F\./.test(S.metric)?'fresh':'wdi','quakes','events','skyfi',...(S.sat?['gibs']:[]),...[...Spots.on].filter(k=>Feeds.src['p_'+k]).map(k=>'p_'+k),'geo'])];
  },
@@ -646,13 +647,14 @@ const CARD={
  async country({name,inline}){
   const c=Clist.find(x=>x.name===name),head=[!inline&&back('All countries'),el('h2',{},name)];
   if(!c?.iso)return[...head,U('No figures'),P('The World Bank publishes nothing separate for this place. That is a gap in the source, not a zero.'),sources(['wdi'])];
-  const ds=await Promise.all(MONEY.map(m=>Feeds.wdi(m))),[fx,pr,nat]=await Promise.all([Feeds.fx().catch(()=>null),Feeds.press().catch(()=>null),Feeds.nation(c.iso).catch(()=>null)]);Feeds.log.wdi={ok:true,saved:1};
+  const ds=await Promise.all(MONEY.map(m=>Feeds.wdi(m))),[fx,pr,nat,rd]=await Promise.all([Feeds.fx().catch(()=>null),Feeds.press().catch(()=>null),Feeds.nation(c.iso).catch(()=>null),Feeds.reads(c.iso).catch(()=>null)]);Feeds.log.wdi={ok:true,saved:1};
   const l=MONEY.map((m,i)=>{const r=ds[i].v[c.iso];if(!r)return;let j=r.length-1;while(j>=0&&r[j]==null)j--;if(j<0)return;const all=Object.entries(ds[i].v).filter(([k])=>C[k]).map(([,v])=>v[j]).filter(v=>v!=null),rank=all.filter(v=>v>r[j]).length+1,y=ds[i].years[j];
    return row(SHORT[m],fmt(r[j],title(m)),{sub:`${y}. ${ord(rank)} highest of ${all.length}`,spark:r.slice(-25),pressed:S.metric===m,on:()=>{S.metric=m;S.year=y;paintWorld().then(refresh)}})}).filter(Boolean);
   const cur=CUR[c.iso],arts=[];for(const p of pr?.posts||[])for(const t of p.citations)if(t.market===c.iso&&arts.length<40&&/^https?:/.test(t.url))arts.push([t,p]);arts.sort((a,b)=>b[0].seenAt-a[0].seenAt);
-  return[...head,cur&&fx?.[cur]?P(`1 US dollar buys ${fx[cur]>=100?nf(fx[cur]):fx[cur].toFixed(2)} ${cur} today.`):null,...latest(nat),H(inline?'The whole country, by year':'By year',ONE),rows(l),...allOf(nat),P('Lines run up to 25 years. Ranks compare the same year.','note'),
+  return[...head,cur&&fx?.[cur]?P(`1 US dollar buys ${fx[cur]>=100?nf(fx[cur]):fx[cur].toFixed(2)} ${cur} today.`):null,...latest(nat),H(inline?'The whole country, by year':'By year',ONE),rows(l),P('Lines run up to 25 years. Ranks compare the same year.','note'),...allOf(nat),
+   rd?.length&&H('Most read on Wikipedia'),rd?.length&&rows(rd.map(a=>el('li',{},el('a',{class:'row',href:`https://${a.project}.org/wiki/${encodeURIComponent(a.article)}`,target:'_blank',rel:'noopener'},el('span',{class:'n'},a.article.replace(/_/g,' '),el('small',{},a.project.split('.')[0]+'.wikipedia')),el('b',{},big(a.views_ceil)))))),
    arts.length&&H('What its press is quoting from X'),arts.length&&rows(arts.slice(0,4).map(([t,p])=>el('li',{},el('a',{class:'row',href:t.url,target:'_blank',rel:'noopener'},el('span',{class:'n'},t.title,el('small',{},`${t.domain}, citing @${p.author}`)))))),
-   !inline&&el('button',{class:'go',on:()=>{S.pick=null;fly(c.at,Math.min(5600,Math.max(900,Math.sqrt(c.area)*130)))}},'Go down to its regions'),sources(['fresh','wdi','fx','press'])];
+   !inline&&el('button',{class:'go',on:()=>{S.pick=null;fly(c.at,Math.min(5600,Math.max(900,Math.sqrt(c.area)*130)))}},'Go down to its regions'),sources(['fresh','wdi','fx','press','reads'])];
  },
  async state({name,country}){
   const st=Slist.find(s=>s.name===name&&s.country===country),head=[back(country),el('h2',{},name),P(st?.kind||'','sub')],down=el('button',{class:'go',on:()=>{S.pick=null;fly(st.at,Math.min(560,Math.max(120,Math.sqrt(st.area)*45)))}},'Go down to the sky over it');
@@ -687,6 +689,8 @@ const CARD={
  call({s}){return[back(),el('h2',{},cap(s.what.toLowerCase())),P(s.where.split(' - ').map(x=>x.toLowerCase().replace(/\b\w/g,m=>m.toUpperCase())).join(' at '),'sub'),rows(row('Reported',ago(s.t))),P('This is what the caller reported. It has not been confirmed.','note'),sources(['calls'])]},
  async wiki({w}){const d=await Feeds.wiki(w.title);return[back(),el('h2',{},w.title),P(cap(w.desc),'sub'),d.thumbnail&&el('img',{src:d.thumbnail.source,alt:w.title,style:'width:100%;border-radius:6px;margin-bottom:12px'}),P(d.extract),link('Read more on Wikipedia',d.content_urls.desktop.page),sources(['wiki'])]}
 };
+/* oil, food, the air: one line each for the whole world */
+function globe(d){const g=d?.world;if(!g)return[];const f=(x,u)=>u==='$'?'$'+nf(x,x<100?2:0):nf(x,x<10?2:x<1000?1:0),when=(y,m,n)=>{const t=y*12+m-1+n-1;return new Date(Math.floor(t/12),t%12,15).toLocaleDateString('en-CA',{month:'short',year:'numeric'})};return[H('World prices and climate'),rows(Object.values(g).map(([n,u,y,m,v])=>{const a=v.at(-13),x=v.at(-1),c=a&&!/temperature/i.test(n)?(x/a-1)*100:null;return row(n,f(x,u),{sub:when(y,m,v.length)+(c==null?'':`, ${c>0?'+':'−'}${nf(Math.abs(c),Math.abs(c)<10?1:0)}% a year`),spark:v})}))]}
 /* one country: its newest monthly figures, then everything the World Bank has on it */
 const useMetric=(m,y)=>{S.metric=m;S.year=y??null;S.force=1;paintWorld().then(()=>{Time.sync();refresh()})};
 function latest(d){if(!d)return[];const l=Object.keys(d.ix.m).filter(k=>d.s[k]).map(k=>{const m=d.ix.m[k],[y,mo,v]=d.s[k],i=v.findLastIndex(x=>x!=null),t=y*12+mo-1+i*m.m,x=v[i],when=m.m===12?String(Math.floor(t/12)):new Date(Math.floor(t/12),t%12,15).toLocaleDateString('en-CA',{month:'short',year:'numeric'});

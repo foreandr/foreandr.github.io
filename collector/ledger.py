@@ -28,6 +28,7 @@ def docs(p):
             try: take(json.loads(l))
             except ValueError: pass
     return out
+def area(x): return {"buy": "contracts", "yr": "rights", "price": "prices", "fresh": "prices"}.get(x["from"].split(":")[0], x["app"])      # Sentience covers many subjects, so each counts on its own
 def key(app, id): return slug(app + "-" + id, 80)
 def figures(t):
     """The numbers in a headline, years left out."""
@@ -41,7 +42,7 @@ def moved(a, b):
     """Biggest change among matching numbers. Different counts of numbers means the sentence itself changed."""
     x, y = figures(a), figures(b)
     return 1.0 if len(x) != len(y) else max((abs(q - p) / max(abs(p), abs(q)) for p, q in zip(x, y) if p != q), default=0.0)
-LOCAL = ("hood", "spot", "city", "dash", "cma", "share", "odd")
+LOCAL = ("hood", "spot", "city", "dash", "cma", "share", "odd", "buy")
 def lean(app, id, h):
     """Where he wants to look first: one specific place in Toronto, then Toronto and Canada, then science, then the rest."""
     if app == "police" or app == "sentience" and id.split(":")[0] in ("spot", "hood"): return 1.6      # one place, one offence: the kind he asked for
@@ -94,7 +95,7 @@ def plan(items, log, posts=(), slots=12, seed=None):
     out.sort(key=lambda x: -x["rank"]); pick, used, per = [], {}, {}
     for x in out:                                   # no more than two of one kind a day
         f = family(x["app"], x["from"])
-        if used.get(f, 0) < 2 and per.get(x["app"], 0) < 4 and len(pick) < slots - slots // 5: pick.append(x); used[f] = used.get(f, 0) + 1; per[x["app"]] = per.get(x["app"], 0) + 1
+        if used.get(f, 0) < 2 and per.get(area(x), 0) < 4 and len(pick) < slots - slots // 5: pick.append(x); used[f] = used.get(f, 0) + 1; per[area(x)] = per.get(area(x), 0) + 1
     rest = [x for x in out if x not in pick and x["score"] >= .3]
     for x in rnd.sample(rest, min(slots // 5, len(rest))): pick.append({**x, "why_now": x["why_now"] + " (random slot)"})
     return pick, skipped, fam, len(out)

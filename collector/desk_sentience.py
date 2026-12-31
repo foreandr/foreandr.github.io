@@ -293,15 +293,16 @@ attempt(records)
 FRESH = WORLD.parent / "country"; MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
 def fresh():
     """Monthly and quarterly figures from FRED and the IMF, each against its own past: is it a record, and is the past year's change out of character?"""
-    import zlib; ix = json.loads((FRESH / "index.json").read_text()); good = {"cpi": -1, "jobless": -1, "exports": 1, "wui": -1}; words = {"cpi": "Inflation", "jobless": "Unemployment", "bond": "The government's 10-year borrowing rate", "short": "The three-month interest rate", "exports": "Goods exports", "imports": "Goods imports", "shares": "Share prices", "house": "House prices after inflation", "credit": "Household and business debt", "fx": "The price of a US dollar", "reer": "The currency's strength against trading partners", "reserves": "Foreign reserves", "wui": "Economic uncertainty"}; n = 0; now = time.gmtime(); now = now.tm_year * 12 + now.tm_mon - 1
+    import zlib; ix = json.loads((FRESH / "index.json").read_text()); good = {"cpi": -1, "jobless": -1, "exports": 1, "wui": -1}; words = {"cpi": "Inflation", "jobless": "Unemployment", "bond": "The government's 10-year borrowing rate", "short": "The three-month interest rate", "exports": "Goods exports", "imports": "Goods imports", "shares": "Share prices", "house": "House prices after inflation", "credit": "Household and business debt", "fx": "The price of a US dollar", "reer": "The currency's strength against trading partners", "reserves": "Foreign reserves", "wui": "Economic uncertainty", "rate": "The central bank's interest rate"}; n = 0; now = time.gmtime(); now = now.tm_year * 12 + now.tm_mon - 1
     for c in NAME:
         f = FRESH / "c" / f"{c}.bin"
         if not f.exists(): continue
         for k, (y, m, v) in json.loads(zlib.decompress(f.read_bytes(), -15))["s"].items():
+            if k == "temp" or k not in words: continue
             step = ix["m"][k]["m"]; u = ix["m"][k]["u"]; lag = 12 // step; t0 = y * 12 + m - 1; at = max(i for i, q in enumerate(v) if q is not None); end = t0 + at * step
             if step == 12 or sum(q is not None for q in v) < (60 if step == 1 else 36) or now - end > 9: continue
             n += 1; q = v[at]; past = [p for p in v[:at] if p is not None]; pct = u == "%"; mon = lambda t: f"{MONTHS[t % 12]} {t // 12}"; val = lambda x: num(x, u) if u else f"{x:,.1f}"
-            ch = [(v[i] - v[i - lag] if pct else (v[i] / v[i - lag] - 1) * 100) if i >= lag and v[i] is not None and v[i - lag] not in (None, 0) else None for i in range(at + 1)]; h = [x for x in ch[:-1] if x is not None]; name = words[k]; src = "IMF consumer prices" if k == "cpi" else "FRED, Federal Reserve Bank of St. Louis"
+            ch = [(v[i] - v[i - lag] if pct else (v[i] / v[i - lag] - 1) * 100) if i >= lag and v[i] is not None and v[i - lag] not in (None, 0) else None for i in range(at + 1)]; h = [x for x in ch[:-1] if x is not None]; name = words[k]; src = "IMF consumer prices" if k == "cpi" else "Bank for International Settlements" if k == "rate" else "FRED, Federal Reserve Bank of St. Louis"
             chart = {"k": "line", "x0": round(t0 / 12, 4), "step": step / 12, "u": u, "s": [{"n": The(c), "v": [sig(p, 3) for p in v[:at + 1]], "hi": 1}]}; own = dict(scope="canada" if c == "CA" else "world", iso=c, go={"wdi": "F." + k}); big_ = (.1 if c in big else 0) - (.2 if k == "wui" else 0); g = lambda up: {1: "better", -1: "worse", 0: "trend"}[good.get(k, 0) * (1 if up else -1)]
             if ch[-1] is not None and len(h) >= 40:
                 z = float(oddness(h + [ch[-1]])[-1]); beat = sum(abs(x) < abs(ch[-1]) for x in h) / len(h)
@@ -310,7 +311,44 @@ def fresh():
             if len(past) >= 60 and (q > max(past) or q < min(past)) and k not in ("exports", "imports", "shares", "house", "credit", "reserves"):
                 up = q > max(past); D.add(f"freshrec:{k}:{c}", g(up), The(c), f"{name} in {the(c)} is the {'highest' if up else 'lowest'} since at least {t0 // 12}", f"{val(q)} in {mon(end)}. The previous {'high' if up else 'low'} was {val(max(past) if up else min(past))}.", chart, .4 + big_ + (.12 if c == "CA" else 0), f"Checked against {len(past)} earlier figures.", "The series kept here starts then, so older records are not ruled out.", src, "fresh:" + k, **own)
     D.tested("monthly country figures against their own past", n)
-if FRESH.exists(): attempt(fresh)
+def yearly():
+    """Rights, conflict and disease: who moved most, against every other country."""
+    import zlib; ix = json.loads((FRESH / "index.json").read_text()); K = {"democracy": ("liberal democracy", 5, 1, "V-Dem, via Our World in Data"), "speech": ("freedom of expression", 5, 1, "V-Dem, via Our World in Data"), "corruption": ("clean government", 5, 1, "Transparency International, via Our World in Data"), "happy": ("life satisfaction", 5, 1, "World Happiness Report, via Our World in Data"),
+        "war": ("Deaths in armed conflicts", 1, -1, "Uppsala Conflict Data Program, via Our World in Data"), "measles": ("Measles cases", 1, -1, "World Health Organization"), "cholera": ("Cholera cases", 1, -1, "WHO, via Our World in Data")}; got = {k: {} for k in K}; n = 0
+    for c in NAME:
+        f = FRESH / "c" / f"{c}.bin"
+        if f.exists():
+            for k, (y, m, v) in json.loads(zlib.decompress(f.read_bytes(), -15))["s"].items():
+                if k in K: got[k][c] = (y, v)
+    for k, (name, gap, good, src) in K.items():
+        end = max(collections.Counter(y + len(v) - 1 for y, v in got[k].values()).items(), key=lambda x: x[1])[0]; ch = {}
+        for c, (y, v) in got[k].items():
+            i = end - y
+            if gap <= i < len(v) and v[i] is not None and v[i - gap] is not None and (gap > 1 or max(v[i], v[i - 1]) >= 500): ch[c] = (v[i] - v[i - gap] if gap > 1 else math.log((v[i] + 50) / (v[i - 1] + 50)), v[i - gap], v[i], y, v[:i + 1])
+        n += len(ch); l = sorted(ch, key=lambda c: ch[c][0])
+        if len(l) < 8: continue
+        z = dict(zip(ch, oddness([ch[c][0] for c in ch])))
+        for c in {*l[:3], *l[-3:]}:
+            d, a, b, y, v = ch[c]; up = d > 0
+            if abs(z[c]) < 1.8 or abs(d) < (.12 if k in ("democracy", "speech") else 5 if k == "corruption" else .5): continue
+            place = 1 + (l[::-1] if up else l).index(c); most = "No country" if place == 1 else f"Only {['', '', 'one country', 'two countries'][place]}"; own = dict(scope="canada" if c == "CA" else "world", iso=c, go={"wdi": "F." + k}); f_ = (lambda x: f"{x:.2f}") if k in ("democracy", "speech") else (lambda x: f"{x:.1f}") if k == "happy" else (lambda x: f"{x:,.0f}")
+            h = f"{The(c)} {'gained' if up else 'lost'} ground on {name}: {f_(a)} to {f_(b)} in {gap} years" if gap > 1 else f"{name} in {the(c)} {'jumped' if up else 'fell'} to {f_(b)}, from {f_(a)} the year before"
+            D.add(f"yr:{k}:{c}", "better" if up == (good > 0) else "worse", The(c), h, f"{end - gap} to {end}. {most} moved further {'up' if up else 'down'}.", {"k": "line", "x0": y, "u": "", "s": [{"n": The(c), "v": [sig(p, 3) for p in v], "hi": 1}]}, .42 + min(.25, abs(z[c]) / 30) + (.1 if c in big else 0) + (.12 if c == "CA" else 0), f"Compared with {len(ch)} countries.", "A score built from expert ratings, not a count." if k in ("democracy", "speech", "corruption") else "A survey answer, averaged over three years." if k == "happy" else "Reporting is patchy, and a jump can be better counting.", src, "yr:" + k, **own)
+    D.tested("rights, conflict and disease figures across countries", n)
+def prices():
+    """World prices and the climate, each against its own past twenty years."""
+    G = json.loads((FRESH / "index.json").read_text())["world"]; MO = "January February March April May June July August September October November December".split()
+    for k, (name, u, y, m, v, src) in G.items():
+        D.tested("world prices and climate series", 1); t = y * 12 + m - 1 + len(v) - 1; when = f"{MO[t % 12]} {t // 12}"; q = v[-1]; past = [p for p in v[:-1] if p is not None]; year = v[-13] if len(v) > 12 else None; n = re.sub(r"\s*\([^)]*\)", "", name)
+        if None in (q, year) or k in ("CO2",): continue
+        chg = (q / year - 1) * 100 if k != "HEAT" else 0; h = [abs(v[i] / v[i - 12] - 1) * 100 for i in range(12, len(v) - 1) if v[i] and v[i - 12]] if k != "HEAT" else []; top = q > max(past); val = num(q, u) if u else f"{q:,.4g}"
+        if top or h and abs(chg) > 25 and sum(x < abs(chg) for x in h) / len(h) > .9: D.add(f"price:{k}", "record" if top else "trend", "The world", f"{n} is at its highest in at least {len(v) // 12} years" if top else f"{n} is {'up' if chg > 0 else 'down'} {abs(chg):.0f}% in a year", f"{val} in {when}." + (f" It was {num(year, u) if u else format(year, ',.4g')} a year earlier." if k != "HEAT" else ""), {"k": "line", "x0": round(y + (m - 1) / 12, 4), "step": 1 / 12, "u": u, "s": [{"n": n, "v": v, "hi": 1}]}, .55 if top else .5, f"Checked against {len(past)} earlier months.", "One month can be revised.", src, "price", scope="world")
+def contracts():
+    """Added from desk_contracts.py, which reads every federal contract."""
+    j = json.loads((OUT / "contracts.json").read_text()); [D.tested(k, v) for k, v in j["tested"].items()]
+    for f in j["f"]: D.all[f["id"]] = {"topic": j["topics"].get(f["id"], "buy"), "how": "", "w": "", "src": "", **f}
+if FRESH.exists(): attempt(fresh); attempt(yearly); attempt(prices)
+if (OUT / "contracts.json").exists(): attempt(contracts)
 def slide():
     for code, name in [("NY.GDP.PCAP.CD", "GDP per person"), ("SP.DYN.LE00.IN", "life expectancy"), ("SP.DYN.IMRT.IN", "infant deaths"), ("MAD.PC", "GDP per person, with prices evened out")]:
         x, y0, n, r = W[code]; end = max(y for _, y in newest(code).values()); a, b = end - y0, end - 25 - y0; cs = [c for c in r if c in NAME and r[c][a] is not None and r[c][b] is not None]
@@ -384,7 +422,7 @@ attempt(junk)
 # ============ out ============
 print("total", len(D.all), D.counts); D.stamp(old("sentience")); F = list(D.all.values()); S = lambda *s: [f for f in F if f["scope"] in s]
 def keep(items, n): return D.ranked(items, n)
-tor = keep(S("toronto"), 140); can = keep(S("canada"), 50); wor = keep([f for f in S("world") if f.get("iso") in big or not f.get("iso")], 90)
+tor = keep(S("toronto"), 140); can = keep(S("canada"), 70); wor = keep([f for f in S("world") if f.get("iso") in big or not f.get("iso")], 110)
 have = {f["id"] for f in tor + can + wor}; hoodmore = [f for f in F if f.get("hood") and f["id"] not in have]
 dump(OUT / "sentience.json", D.file(tor + can + wor, hoods=H, hoodIds=HID, names={c: n for c, n in NAME.items()}))
 for c in NAME:
