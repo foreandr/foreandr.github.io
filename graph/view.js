@@ -40,7 +40,7 @@ const NODE_V = SHARED + `
 layout(location=0) in vec2 corner; layout(location=1) in vec3 pos; layout(location=2) in float size; layout(location=3) in vec4 tint; layout(location=4) in float boost; layout(location=5) in float born; layout(location=6) in float gone;
 out vec2 vAt; out vec3 vCol; out float vPx, vA;
 void main() {
-  vec3 e = eye(pos); float on = 1. - gone, px = uReal > 0. ? size * uLens / uDpr / e.z : on * size * uSize * uGrow * mix(1., pow(clamp(size / 36., .05, 1.), 1.9), uFar) * clamp(uDist / e.z, .3, 3.2);
+  vec3 e = eye(pos); float on = 1. - gone, px = uReal > 0. ? size * uLens / uDpr / e.z : on * size * uSize * uGrow * mix(1., pow(clamp(size / 36., .05, 1.), .8), uFar) * clamp(uDist / e.z, .3, 3.2);
   vPx = px; vAt = corner * (px + 1.5); vCol = mix(tint.rgb, heat(boost), uPaint); vA = uAlpha * on * (1. - .85 * fog(e.z));
   gl_Position = (e.z < uDist * .02 || born > uYear || on < .01) ? vec4(2., 2., 2., 1.) : place(e, vAt * uDpr);
   gl_Position.z -= .007 * gl_Position.w;               // people sit in front of the lines that end on them
@@ -79,7 +79,7 @@ void main() { float end = min(vT, 1. - vT) * vLen, a = vCol.a * mix(1., mix(.1, 
   }
   if (a < .003) discard; outCol = vec4(vCol.rgb * a, min(1., a) * .6); }`;
 
-export function view({ meta, square, gl: canvas, names, tip, status }) {
+export function view({ meta, ties: degree, square, gl: canvas, names, tip, status }) {
   const gl = canvas.getContext("webgl2", { antialias: false, alpha: false, powerPreference: "high-performance" });
   if (!gl) throw new Error("WebGL 2 is off");
   const pen = names.getContext("2d");
@@ -172,19 +172,21 @@ export function view({ meta, square, gl: canvas, names, tip, status }) {
     return out;
   }
   const drop = made => { if (made) { gl.deleteVertexArray(made.vao); gl.deleteBuffer(made.buffer); } };
-  // Who goes first when there isn't room for every show. Each topic gets its share of the dots, biggest shows first, and small topics get a few extra, so the map keeps its shape with any number of them.
+  // Who goes first when there isn't room for every show. Each topic gets its share of the dots, best connected first, and small topics get a few extra, so the map keeps its shape with any number of them.
   {
     const turn = areas.map(() => 0), many = areas.map(() => 0);
     for (const show of shows) if (show.p >= 0) many[show.area] = (many[show.area] ?? 0) + 1;
-    shows.filter(show => show.p >= 0).sort((a, b) => a.p - b.p).map(show => { const i = turn[show.area] = (turn[show.area] ?? 0) + 1; return [i / (many[show.area] || 1) ** .8 - (show.fight ? 9 : 0), show]; }).sort((a, b) => a[0] - b[0] || a[1].p - b[1].p).forEach(([, show], i) => { show.rank = i; });
+    shows.filter(show => show.p >= 0).sort((a, b) => (degree?.[b.p] ?? 0) - (degree?.[a.p] ?? 0) || a.p - b.p).map(show => { const i = turn[show.area] = (turn[show.area] ?? 0) + 1; return [i / (many[show.area] || 1) ** .8 - (show.fight ? 9 : 0), show]; }).sort((a, b) => a[0] - b[0] || a[1].p - b[1].p).forEach(([, show], i) => { show.rank = i; });
   }
   const ranked = shows.filter(show => show.p >= 0 && !show.fight).sort((a, b) => a.rank - b.rank), rankOf = new Map(shows.filter(show => show.p >= 0).map(show => [show.p, show.rank]));
-  const showSize = show => 11 + 2.7 * Math.sqrt(Math.sqrt(show.people + 1));
+  // A circle's area follows how many different people someone is linked to: four times the connections, twice as wide.
+  const tied = id => degree?.[id] ?? 0, sizeOf = id => 2 + 1.05 * Math.sqrt(Math.max(1, tied(id)));
+  const showSize = show => sizeOf(show.p);
   const labels = [...areas].filter(area => area.name).sort((a, b) => (b.hue >= 0) - (a.hue >= 0) || b.n - a.n);
   const shade = new Map();
   const vast = Math.max(1, meta.w / 72000);                  // a bigger map is seen from closer in, relative to its size
   let away = 0;                                              // how far out we are, 0 to 1, on a map with hundreds of shows: the small ones shrink to points and the big ones stand out
-  const radius = (size, deep) => size * grow * (1 + away * (clamp(size / 36, .05, 1) ** 1.9 - 1)) * clamp(dist / deep, .3, 3.2);
+  const radius = (size, deep) => size * grow * (1 + away * (clamp(size / 36, .05, 1) ** .8 - 1)) * clamp(dist / deep, .3, 3.2);
   const crowd = clamp(Math.sqrt(34 / shows.length), .42, 1);      // 1 with a few dozen shows, less with hundreds: smaller dots and fewer lines from far out
   const roadList = (() => {                                 // each show's strongest ties, so far out it's a map and not a hairball
     const by = new Map(shows.map(show => [show.p, show])), count = new Map(), out = [], top = crowd < .6 ? 1 : 3;
@@ -318,7 +320,7 @@ export function view({ meta, square, gl: canvas, names, tip, status }) {
     for (const [id, label, x, y, z, home, count, on, boost, born, ties] of rows) {
       if (rings_.has(id)) continue;
       const host = hostOf.get(id);
-      const person = { id, rank: host ? rankOf.get(id) : 0, name: label, p: [x, y, z], home, count, on, boost, born, host, size: host ? showSize(host) : 2.6 + 1.5 * Math.log2(count) + 1.1 * Math.min(6, on - 1), width: 0 };
+      const person = { id, rank: host ? rankOf.get(id) : 0, name: label, p: [x, y, z], home, count, on, boost, born, host, size: sizeOf(id), width: 0 };
       people.push(person);
       for (let i = 0; i < ties.length; i += 8) if (!rings_.has(ties[i])) links.push({ a: person, id: ties[i], p: person.p, q: [ties[i + 1], ties[i + 2], ties[i + 3]], n: ties[i + 4], boost: ties[i + 5], home: ties[i + 6], born: ties[i + 7] });
     }
@@ -398,7 +400,8 @@ export function view({ meta, square, gl: canvas, names, tip, status }) {
     if (people.length < most * .5 && dig > .45 && shown.length < 170 && z < .5 && !asked) { dig = Math.max(.45, dig * .8); setTimeout(again, 90); }
     else if (people.length >= most && dig < 1) dig = Math.min(1, dig * 1.2);
     Object.assign(scene, { shows: shows_, people, links, roads: ways, due: false, when: now, at: { ...cam, W, H } });
-    dots.set([...people].reverse()); discs.set(shows_.slice(0, 500)); ties.set(links); roads.set(ways);
+    dots.set([...people].sort((a, b) => b.size - a.size));       // small circles lie on top of big ones
+    discs.set(shows_.slice(0, 500)); ties.set(links); roads.set(ways);
   }
   function moved_() {                                        // far enough from where things were last handed out?
     const was = scene.at;
@@ -427,7 +430,7 @@ export function view({ meta, square, gl: canvas, names, tip, status }) {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     const far = smooth(.34, .75, cam.dist / fit()), quiet = chosen ? .1 : 1;
-    grow = (1 - .42 * far) * (W < 700 ? .72 : 1); away = crowd < .6 ? smooth(.03, .34, cam.dist / fit() * vast) : 0;
+    grow = (1 - .54 * far) * (W < 700 ? .72 : 1); away = crowd < .6 ? smooth(.03, .34, cam.dist / fit() * vast) : 0;
     const use = kind => {
       gl.useProgram(kind.made);
       const at = kind.at;
@@ -594,7 +597,7 @@ export function view({ meta, square, gl: canvas, names, tip, status }) {
       const [x, y, deep] = project(person.p);
       if (deep < dist * .05) return;
       const d = Math.hypot(x - sx, y - sy) - radius(person.size, deep);
-      if (d < score - (d < 0 ? 0 : .01) && (d >= 0 || !best || deep < best.deep || score >= 0)) { score = Math.max(d, -1); best = { person, p: person.p, deep }; }
+      if (d < 0 ? score >= 0 || (cam.deep > .5 ? deep < best.deep : person.size < best.person.size) : d < score - .01) { score = Math.max(d, -1); best = { person, p: person.p, deep }; }
     };
     if (glow) for (const p of glow.people) if (!rings_.has(p.id)) test(p);
     if (!best && !lit) scene.people.forEach(test);
@@ -651,7 +654,7 @@ export function view({ meta, square, gl: canvas, names, tip, status }) {
     canvas.classList.toggle("hit", !!over);
     if (!over) { tip.hidden = true; return; }
     const title = document.createElement("b"), rest = [];
-    if (dot) { const p = dot.person; title.textContent = p.name; rest.push(p.id >= meta.people ? "Chess player" : p.host ? `${p.host.name}, ${p.host.guests.toLocaleString("en-CA")} guests` : `${p.count === 1 ? "Once" : p.count + " times"} on ${p.on === 1 ? shows[p.home].name : p.on + " shows"}`, boostText(p.boost)); }
+    if (dot) { const p = dot.person; title.textContent = p.name; rest.push(p.id >= meta.people ? "Chess player" : p.host ? `${p.host.name}, ${p.host.guests.toLocaleString("en-CA")} guests` : `${p.count === 1 ? "Once" : p.count + " times"} on ${p.on === 1 ? shows[p.home].name : p.on + " shows"}`, tied(p.id) ? tied(p.id).toLocaleString("en-CA") + (tied(p.id) === 1 ? " connection" : " connections") : "", boostText(p.boost)); }
     else if (link.road) { title.textContent = link.a.host + " and " + link.b.host; rest.push(`${link.shared} guests in common`, link.together ? times(link.together) : ""); }
     else { title.textContent = link.a.name + " and " + (link.name ?? known(link.id) ?? "someone off screen"); rest.push(link.kind === "chess" ? link.n.toLocaleString("en-CA") + (link.n === 1 ? " chess game" : " chess games") : times(link.n), boostText(link.boost)); }
     tip.replaceChildren(title, ...rest.filter(Boolean).flatMap((text, i) => i ? [document.createElement("br"), text] : [text]));
@@ -787,7 +790,7 @@ export function view({ meta, square, gl: canvas, names, tip, status }) {
       if (glow) { drop(glow.nodes); drop(glow.lines); }
       chosen = [people, links];
       links = links.filter(([a, b]) => !rings_.has(people[a][0]) && !rings_.has(people[b][0]));
-      const made = people.map(([id, name, p, home, count, swell = 1]) => { const host = shows.find(show => show.p === id); return { id, name, p, home, count, host, on: 1, boost: 0, born: 0, width: 0, size: (host ? showSize(host) : 4 + 1.5 * Math.log2(count || 1)) * swell }; });
+      const made = people.map(([id, name, p, home, count, swell = 1]) => { const host = shows.find(show => show.p === id); return { id, name, p, home, count, host, on: 1, boost: 0, born: 0, width: 0, size: (id < meta.people ? sizeOf(id) + .8 : 4 + 1.5 * Math.log2(count || 1)) * swell }; });
       const ties = links.map(([a, b, n, boost, kind]) => ({ a: made[a], id: made[b].id, name: made[b].name, p: made[a].p, q: made[b].p, n, boost, kind, home: made[b].home, born: 0 }));
       made[0].size += 3;
       const thin = clamp(Math.sqrt(260 / ties.length), .3, 1);      // thousands of lines from one circle would be a solid blob

@@ -35,6 +35,9 @@ export function store(folder, meta) {
     return reply.status === 206 ? reply.arrayBuffer() : (await whole[name]).slice(from, to);
   }
 
+  /** How many different people each person is linked to. */
+  const degrees = async () => new Uint16Array((await inflate(await (await ask("degree.bin")).arrayBuffer())).buffer);
+
   const index = () => keep("index", async () => {
     const [blocks, d, x, y, sizes] = (await columns("index.bin")).map(ints), at = starts(sizes), squares = new Map();
     d.forEach((depth, i) => squares.set(depth + "_" + x[i] + "_" + y[i], [at[i], at[i + 1]]));
@@ -117,5 +120,5 @@ export function store(folder, meta) {
     let k = 0;
     return Array.from(sizes, n => { const row = []; for (let id = 0, i = 0; i < n; i++, k++) row.push(id += ids[k], counts[k]); return row; });
   }
-  return { square, person, find, links, key: plain, warm: () => keys().catch(() => {}) };
+  return { degrees, square, person, find, links, key: plain, warm: () => keys().catch(() => {}) };
 }

@@ -6,7 +6,8 @@ people.bin  deflated: everyone's name, place on the map, home show and which vid
 videos.bin  videos in deflated blocks of 64, so a page can ask for just the bytes it needs
 tiles.bin   the map's squares, each deflated on its own
 links.bin   deflated: who is linked to whom and how often, for six degrees
-index.bin   deflated: where each block and square starts"""
+index.bin   deflated: where each block and square starts
+degree.bin  deflated: how many different people each person is linked to, two bytes each. The size of their circle."""
 import collections, json, shutil, sys, zlib
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
@@ -64,12 +65,25 @@ def pack(G):
         tile = list(pool.map(lambda entry: deflate(entry[1].read_bytes()), T))
     (G / "people.bin").write_bytes(people); (G / "links.bin").write_bytes(link); (G / "videos.bin").write_bytes(b"".join(vid)); (G / "tiles.bin").write_bytes(b"".join(tile))
     (G / "index.bin").write_bytes(columns([ints(map(len, vid)), ints(t[0][0] for t in T), ints(t[0][1] for t in T), ints(t[0][2] for t in T), ints(map(len, tile))]))
+    degrees(G)
     if "--check" in sys.argv: check(G, P, links, T)
     m = json.loads((G / "meta.json").read_text(encoding="utf-8")); m.pop("big", None); m.pop("per", None); m["block"] = BLOCK
     for d in ("p", "s", "t"): shutil.rmtree(G / d, ignore_errors=True)
     (G / "links.json").unlink()
     m["bytes"] = sum(f.stat().st_size for f in G.glob("*.bin")); (G / "meta.json").write_text(json.dumps(m, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     for f in sorted(G.iterdir()): print(f.name, f.stat().st_size)
+
+def degrees(G):
+    """Counts everyone's links. Promotions like the UFC aren't drawn, so a link to one doesn't count."""
+    G = Path(G); n, ids, _ = split((G / "links.bin").read_bytes()); ids = read(ids); n = list(read(n)); d = [0] * max(len(n), json.loads((G / "meta.json").read_text(encoding="utf-8"))["people"])
+    stage = {s["p"] for s in json.loads((G / "meta.json").read_text(encoding="utf-8"))["shows"] if s.get("fight")}
+    for i, k in enumerate(n):
+        p = 0
+        for _ in range(k):
+            p += next(ids)
+            if p not in stage: d[i] += 1
+            if i not in stage: d[p] += 1
+    (G / "degree.bin").write_bytes(deflate(b"".join(min(x, 65535).to_bytes(2, "little") for x in d))); return d
 
 def people(G):
     """{id: {"n": name, "at": place, "h": home show, "v": [[id, title, views, day, minutes, boost, show, others], ...]}}, for the scripts that read the graph."""

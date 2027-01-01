@@ -1,7 +1,7 @@
 // Colloquy. The map is cut into squares, and each depth splits a square in four. Only the squares
 // on screen and big enough to read are fetched, drawn and kept, so the size of the whole graph doesn't matter.
-import { store } from "./store.js?v=3";
-import { view } from "./view.js?v=17";
+import { store } from "./store.js?v=4";
+import { view } from "./view.js?v=18";
 import { panels } from "./panel.js?v=13";
 import { chessLayer } from "./chess.js";
 
@@ -12,10 +12,11 @@ async function start() {
   const reply = await fetch(DATA + "meta.json", { cache: "no-cache" });
   if (!reply.ok) throw new Error("meta.json " + reply.status);
   const meta = await reply.json(), data = store(DATA, meta), { key } = data;
+  const ties = await data.degrees().catch(() => null);          // the size of everyone's circle
   const chess = meta.chess ? chessLayer({ meta, find: data.find, key, url: DATA + "chess.json" }) : null;
   const person = id => chess?.person(id) ?? data.person(id);
   const find = async name => [...await data.find(name), ...(chess?.find(name) ?? [])];
-  const map = view({ meta, square: data.square, gl: $("gl"), names: $("names"), tip: $("tip"), status: $("status") });
+  const map = view({ meta, ties, square: data.square, gl: $("gl"), names: $("names"), tip: $("tip"), status: $("status") });
   const panel = panels({ meta, person, find, links: data.links, map, chess, body: $("body") });
   map.onPick = hit => {
     unfold();
