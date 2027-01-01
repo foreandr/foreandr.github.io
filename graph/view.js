@@ -30,19 +30,20 @@ function painter(areas) {
 
 const SHARED = `#version 300 es
 precision highp float;
-uniform vec3 uCam, uRight, uDown, uFwd; uniform vec2 uHalf, uMid; uniform float uLens, uDeep, uDist, uAlpha, uYear, uPaint, uDpr, uFog, uSize, uLong, uGrow, uTime, uFlow, uBend, uFar;
+uniform vec3 uCam, uRight, uDown, uFwd; uniform vec2 uHalf, uMid; uniform float uLens, uDeep, uDist, uAlpha, uYear, uPaint, uDpr, uFog, uSize, uLong, uGrow, uTime, uFlow, uBend, uFar, uKeep, uReal;
 vec3 eye(vec3 p) { vec3 d = vec3(p.xy, p.z * uDeep) - uCam; return vec3(dot(d, uRight), dot(d, uDown), dot(d, uFwd)); }
 vec4 place(vec3 e, vec2 off) { vec2 s = (e.xy * uLens / e.z + off + uMid) / uHalf; return vec4(s.x * e.z, -s.y * e.z, (e.z - uDist * .5) * e.z / (e.z + uDist * 4.), e.z); }
 vec3 heat(float b) { if (b <= 0.) return vec3(.36, .39, .45); float t = clamp(log2(b) / 1.8, -1., 1.); vec3 mid = vec3(.46, .48, .53); return t < 0. ? mix(mid, vec3(.22, .56, 1.), -t) : mix(mid, vec3(1., .48, .16), t); }
+float kept(float rank) { return uKeep > 0. ? 1. - smoothstep(uKeep * .8, uKeep, rank) : 1.; }
 float fog(float z) { return uFog * smoothstep(uDist * 1.05, uDist * 3.2, z); }
 `;
 const NODE_V = SHARED + `
-layout(location=0) in vec2 corner; layout(location=1) in vec3 pos; layout(location=2) in float size; layout(location=3) in vec4 tint; layout(location=4) in float boost; layout(location=5) in float born;
+layout(location=0) in vec2 corner; layout(location=1) in vec3 pos; layout(location=2) in float size; layout(location=3) in vec4 tint; layout(location=4) in float boost; layout(location=5) in float born; layout(location=6) in float rank;
 out vec2 vAt; out vec3 vCol; out float vPx, vA;
 void main() {
-  vec3 e = eye(pos); float px = size * uSize * uGrow * mix(1., pow(clamp(size / 36., .05, 1.), 1.9), uFar) * clamp(uDist / e.z, .3, 3.2);
-  vPx = px; vAt = corner * (px + 1.5); vCol = mix(tint.rgb, heat(boost), uPaint); vA = uAlpha * (1. - .85 * fog(e.z));
-  gl_Position = (e.z < uDist * .02 || born > uYear) ? vec4(2., 2., 2., 1.) : place(e, vAt * uDpr);
+  vec3 e = eye(pos); float on = kept(rank), px = uReal > 0. ? size * uLens / uDpr / e.z : on * size * uSize * uGrow * mix(1., pow(clamp(size / 36., .05, 1.), 1.9), uFar) * clamp(uDist / e.z, .3, 3.2);
+  vPx = px; vAt = corner * (px + 1.5); vCol = mix(tint.rgb, heat(boost), uPaint); vA = uAlpha * on * (1. - .85 * fog(e.z));
+  gl_Position = (e.z < uDist * .02 || born > uYear || on < .01) ? vec4(2., 2., 2., 1.) : place(e, vAt * uDpr);
   gl_Position.z -= .007 * gl_Position.w;               // people sit in front of the lines that end on them
 }`;
 const NODE_F = `#version 300 es
@@ -55,19 +56,19 @@ void main() {
   vec3 c = mix(vCol, vec3(1.), .28 * smoothstep(vPx, 0., length(vAt + vPx * .3))) * mix(1., .86, smoothstep(vPx * .4, vPx, d));
   outCol = vec4(c * a * vA, a * vA);
 }`;
-const BEND = .11, STEPS = 18;
+const BEND = .11, STEPS = 12;
 const LINE_V = SHARED + `
-layout(location=0) in vec2 corner; layout(location=1) in vec3 a; layout(location=2) in vec3 b; layout(location=3) in float width; layout(location=4) in vec4 tint; layout(location=5) in vec4 tint2; layout(location=6) in float boost; layout(location=7) in float born;
+layout(location=0) in vec2 corner; layout(location=1) in vec3 a; layout(location=2) in vec3 b; layout(location=3) in float width; layout(location=4) in vec4 tint; layout(location=5) in vec4 tint2; layout(location=6) in float boost; layout(location=7) in float born; layout(location=8) in float rank;
 out vec4 vCol; out float vSide, vW, vT; flat out float vLen, vSeed;
 vec3 curve(float t) { vec2 d = b.xy - a.xy; vec3 c = vec3((a.xy + b.xy) * .5 + vec2(-d.y, d.x) * uBend, (a.z + b.z) * .5); return mix(mix(a, c, t), mix(c, b, t), t); }
 void main() {
-  float near = uDist * .04; vec3 p = eye(a), q = eye(b), e = eye(curve(corner.x)), f = eye(curve(corner.x + .02));
-  if (p.z < near || q.z < near || e.z < near || f.z < near || born > uYear) { gl_Position = vec4(2., 2., 2., 1.); return; }
+  float near = uDist * .04, on = kept(rank); vec3 p = eye(a), q = eye(b), e = eye(curve(corner.x)), f = eye(curve(corner.x + .02));
+  if (p.z < near || q.z < near || e.z < near || f.z < near || born > uYear || on < .01) { gl_Position = vec4(2., 2., 2., 1.); return; }
   vec2 dir = f.xy / f.z - e.xy / e.z; float len = length(dir); dir = len > 1e-7 ? dir / len : vec2(1., 0.);
   vSeed = fract(sin(dot(a.xy + b.yx, vec2(12.9898, 78.233))) * 43758.5453);
   vLen = distance(p.xy / p.z, q.xy / q.z) * uLens / uDpr; vT = corner.x; vW = width * .5; vSide = corner.y * (vW + 1.);
   float strong = uPaint > .5 && boost > 0. ? .4 + .8 * min(1., abs(log2(boost)) / 1.3) : 1.;
-  vCol = vec4(mix(mix(tint.rgb, tint2.rgb, smoothstep(.1, .9, corner.x)), heat(boost), uPaint), tint.a * strong * uAlpha * (1. - .9 * fog(e.z)));
+  vCol = vec4(mix(mix(tint.rgb, tint2.rgb, smoothstep(.1, .9, corner.x)), heat(boost), uPaint), tint.a * strong * on * uAlpha * (1. - .9 * fog(e.z)));
   gl_Position = place(e, vec2(-dir.y, dir.x) * vSide * uDpr);
 }`;
 const LINE_F = `#version 300 es
@@ -118,7 +119,8 @@ export function view({ meta, square, gl: canvas, names, tip, status }) {
   const api = { onPick: () => {}, shows, areas };
 
   // ---- programs and buffers
-  let nodes, lines, shrink, widen, final, stars, rings, target = null, clock = 0, orbit = true, quad, strip, plain, tiles = new Map(), roads, glow = null;
+  let nodes, lines, shrink, widen, final, stars, rings, target = null, clock = 0, orbit = true, quad, strip, plain, tiles = new Map(), roads, glow = null, cells = null, ringKey = "", wash;
+  let keep = 400, goal = 400, ease = 1, more = 1, share = 1;      // how many shows are up, how many we're heading for, how hard this computer finds it, the slider, and the part of the lines that's drawn
   function program(vertex, fragment) {
     const made = gl.createProgram();
     for (const [type, text] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
@@ -133,9 +135,9 @@ export function view({ meta, square, gl: canvas, names, tip, status }) {
     for (let i = gl.getProgramParameter(made, gl.ACTIVE_UNIFORMS) - 1; i >= 0; i--) { const name = gl.getActiveUniform(made, i).name; at[name] = gl.getUniformLocation(made, name); }
     return { made, at };
   }
-  // Each batch is one buffer: nodes are 7 numbers, lines 11. A colour is packed into the space of one number.
+  // Each batch is one buffer: nodes are 8 numbers, lines 12, and the last one is a rank. A colour is packed into the space of one number.
   function batch(rows, shape) {
-    const step = shape.reduce((sum, n) => sum + n, 0), data = new Float32Array(rows.length * step), bytes = new Uint8Array(data.buffer), line = shape.length > 5, paints = line ? [7, 8] : [4];
+    const step = shape.reduce((sum, n) => sum + n, 0), data = new Float32Array(rows.length * step), bytes = new Uint8Array(data.buffer), line = shape === LINE, paints = line ? [7, 8] : [4];
     rows.forEach((row, i) => row.forEach((value, k) => { if (paints.includes(k)) bytes.set(value, (i * step + k) * 4); else data[i * step + k] = value; }));
     const vao = gl.createVertexArray(), buffer = gl.createBuffer();
     gl.bindVertexArray(vao);
@@ -155,8 +157,16 @@ export function view({ meta, square, gl: canvas, names, tip, status }) {
     gl.bindVertexArray(null);
     return { vao, buffer, count: rows.length, corners: line ? STEPS * 2 + 2 : 4 };
   }
-  const NODE = [3, 1, 1, 1, 1], LINE = [3, 3, 1, 1, 1, 1, 1];
+  const NODE = [3, 1, 1, 1, 1, 1], LINE = [3, 3, 1, 1, 1, 1, 1, 1];
   const drop = made => { if (made) { gl.deleteVertexArray(made.vao); gl.deleteBuffer(made.buffer); } };
+  // Who goes first when there isn't room for every show. Each topic gets its share of the dots, biggest shows first, and small topics get a few extra, so the map keeps its shape with any number of them.
+  {
+    const turn = areas.map(() => 0), many = areas.map(() => 0);
+    for (const show of shows) if (show.p >= 0) many[show.area] = (many[show.area] ?? 0) + 1;
+    shows.filter(show => show.p >= 0).sort((a, b) => a.p - b.p).map(show => { const i = turn[show.area] = (turn[show.area] ?? 0) + 1; return [i / (many[show.area] || 1) ** .8 - (show.fight ? 9 : 0), show]; }).sort((a, b) => a[0] - b[0] || a[1].p - b[1].p).forEach(([, show], i) => { show.rank = i; });
+  }
+  const ranked = shows.filter(show => show.p >= 0 && !show.fight).sort((a, b) => a.rank - b.rank), rankOf = new Map(shows.filter(show => show.p >= 0).map(show => [show.p, show.rank]));
+  const below = (list, top) => { let a = 0, b = list.length; while (a < b) { const m = a + b >> 1; if (list[m].rank < top) a = m + 1; else b = m; } return a; };      // how many of a sorted list are under a rank
   const showSize = show => 11 + 2.7 * Math.sqrt(Math.sqrt(show.people + 1));
   const labels = [...areas].filter(area => area.name).sort((a, b) => (b.hue >= 0) - (a.hue >= 0) || b.n - a.n);
   const shade = new Map();
@@ -170,9 +180,9 @@ export function view({ meta, square, gl: canvas, names, tip, status }) {
       const x = by.get(a), y = by.get(b);
       if (!x || !y || x.fight || y.fight || (count.get(a) ?? 0) >= top && (count.get(b) ?? 0) >= top) continue;
       count.set(a, (count.get(a) ?? 0) + 1); count.set(b, (count.get(b) ?? 0) + 1);
-      out.push({ road: true, a: x, b: y, p: x.at, q: y.at, shared, together });
+      out.push({ road: true, a: x, b: y, p: x.at, q: y.at, shared, together, rank: Math.max(x.rank, y.rank) });
     }
-    return out;
+    return out.sort((x, y) => x.rank - y.rank);
   })();
   function build() {
     nodes = program(NODE_V, NODE_F); lines = program(LINE_V, LINE_F);
@@ -189,19 +199,26 @@ export function view({ meta, square, gl: canvas, names, tip, status }) {
     gl.bindBuffer(gl.ARRAY_BUFFER, strip);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(Array.from({ length: STEPS + 1 }, (_, i) => [i / STEPS, -1, i / STEPS, 1]).flat()), gl.STATIC_DRAW);
     const most = Math.max(...roadList.map(road => road.shared + 3 * road.together), 1);
-    roads = batch(roadList.map(r => [...r.p, ...r.q, (1 + 3.4 * Math.sqrt((r.shared + 3 * r.together) / most)) * (crowd < 1 ? .62 : 1), [...r.a.rgb, 120], [...r.b.rgb, 0], 0, 0]), LINE);
-    tiles = new Map();
+    roads = batch(roadList.map(r => [...r.p, ...r.q, (1 + 3.4 * Math.sqrt((r.shared + 3 * r.together) / most)) * (crowd < 1 ? .62 : 1), [...r.a.rgb, 120], [...r.b.rgb, 0], 0, 0, r.rank]), LINE);
+    tiles = new Map(); cells = null; ringKey = ""; rings = null;
+    wash = batch(areas.filter(area => area.hue >= 0).map(area => [area.x, area.y, 0, area.r * 1.25, [...area.rgb, 255], 0, 0]), NODE);
     let seed = 7;
     const chance = () => (seed = seed * 16807 % 2147483647) / 2147483647, middle = [meta.left + meta.side / 2, meta.top + meta.side / 2];
     stars = batch(Array.from({ length: 1400 }, () => {
       const up = chance() * 2 - 1, turn = chance() * 6.283, far = meta.side * (1.7 + 1.6 * chance()), flat = Math.sqrt(1 - up * up), light = 90 + 150 * chance() ** 3;
       return [middle[0] + far * flat * Math.cos(turn), middle[1] + far * flat * Math.sin(turn), far * up, 2 + 4 * chance() ** 6, [light * .86, light * .92, light, 255], 0, 0];
     }), NODE);
-    rings = batch(shows.filter(s => s.p >= 0 && !s.fight).flatMap((s, n) => [0, 1, 2].flatMap(ring => {      // three tilted circles, like a gyroscope
+  }
+  /** Circles around the shows in the middle of the 3D view. Only a few dozen, made again when those change. */
+  function circle() {
+    const some = ranked.filter(s => s.rank < keep && s.seen).sort((a, b) => a.off - b.off).slice(0, 36).sort((a, b) => a.p - b.p), key = some.map(s => s.p).join();
+    if (key === ringKey) return;
+    ringKey = key; drop(rings);
+    rings = batch(some.flatMap(s => { const n = s.p; return [0, 1, 2].flatMap(ring => {      // three tilted circles, like a gyroscope
       const tilt = [.2, 1.25, 2.2][ring] + n, lean = [.35, 1.15, 1.35][ring], R = s.r * 1.1, around = 72;
       const at = i => { const t = i / around * 6.2832, x = Math.cos(t) * R, y = Math.sin(t) * R; return [s.at[0] + x * Math.cos(tilt) - y * Math.cos(lean) * Math.sin(tilt), s.at[1] + x * Math.sin(tilt) + y * Math.cos(lean) * Math.cos(tilt), s.at[2] + y * Math.sin(lean)]; };
       return Array.from({ length: around }, (_, i) => [...at(i), ...at(i + 1), 1.1, [...s.rgb, ring ? 34 : 80], [...s.rgb, 0], 0, 0]);
-    })), LINE);
+    }); }), LINE);
   }
   // The picture is drawn off screen, its bright parts are shrunk, blurred and added back, and that goes on the page.
   function surface(w, h, multi) {
@@ -346,15 +363,46 @@ export function view({ meta, square, gl: canvas, names, tip, status }) {
     for (const [id, label, x, y, z, home, count, on, boost, born, ties] of rows) {
       if (rings_.has(id)) continue;
       const host = hostOf.get(id);
-      const person = { id, name: label, p: [x, y, z], home, count, on, boost, born, host, size: host ? showSize(host) : 2.6 + 1.5 * Math.log2(count) + 1.1 * Math.min(6, on - 1), width: 0 };
+      const person = { id, rank: host ? rankOf.get(id) : 0, name: label, p: [x, y, z], home, count, on, boost, born, host, size: host ? showSize(host) : 2.6 + 1.5 * Math.log2(count) + 1.1 * Math.min(6, on - 1), width: 0 };
       people.push(person);
       for (let i = 0; i < ties.length; i += 8) if (!rings_.has(ties[i])) links.push({ a: person, id: ties[i], p: person.p, q: [ties[i + 1], ties[i + 2], ties[i + 3]], n: ties[i + 4], boost: ties[i + 5], home: ties[i + 6], born: ties[i + 7] });
     }
+    if (name === "0_0_0") { split(people, links); return { name, kids, heights, people: [], links: [], used: stamp, alpha: 0 }; }
+    links.sort((a, b) => b.n - a.n);
     return {
       name, kids, heights, people, links, used: stamp, alpha: 0,
       nodes: batch(people.map(p => [...p.p, p.size, [...tone(p.p, p.home, p.id), 255], p.boost, p.born]), NODE),
       lines: batch(links.map(l => [...l.p, ...l.q, .8 + .75 * Math.log2(l.n), [...tone(l.p, l.a.home, l.a.id), Math.min(170, 54 + 32 * Math.log2(l.n))], [...tone(l.q, l.home, l.id), 0], l.boost, l.born]), LINE),
     };
+  }
+  /** Every show, in a grid of cells, best ranked first. A line between two shows belongs to the lower ranked of them, so it comes up with the second of its ends. */
+  function split(people, links) {
+    const by = new Map(), ACROSS = 12, size = meta.side / ACROSS, cell = p => { const x = clamp(Math.floor((p[0] - meta.left) / size), 0, ACROSS - 1), y = clamp(Math.floor((p[1] - meta.top) / size), 0, ACROSS - 1), k = y * ACROSS + x; if (!by.has(k)) by.set(k, { people: [], links: [], low: 0, high: 0, x: meta.left + (x + .5) * size, y: meta.top + (y + .5) * size }); return by.get(k); };
+    const order = (a, b) => a.rank - b.rank;
+    for (const person of people) { const c = cell(person.p); c.people.push(person); c.low = Math.min(c.low, person.p[2]); c.high = Math.max(c.high, person.p[2]); }
+    for (const link of links) { const other = rankOf.get(link.id) ?? 0, late = other > link.a.rank; link.rank = late ? other : link.a.rank; cell(late ? link.q : link.p).links.push(link); }
+    for (const c of cells ?? []) { drop(c.nodes); drop(c.lines); drop(c.discs); }
+    cells = [...by.values()].map(c => {
+      c.people.sort(order); c.links.sort(order);
+      return { ...c, name: "cell", alpha: 1, reach: size * .71,
+        nodes: batch(c.people.map(p => [...p.p, p.size, [...tone(p.p, p.home, p.id), 255], p.boost, p.born, p.rank]), NODE),
+        discs: batch(c.people.map(p => [...p.p, p.host.r * 1.12, [...p.host.rgb, 255], 0, 0, p.rank]), NODE),
+        lines: batch(c.links.map(l => [...l.p, ...l.q, .8 + .75 * Math.log2(l.n), [...tone(l.p, l.a.home, l.a.id), Math.min(170, 54 + 32 * Math.log2(l.n))], [...tone(l.q, l.home, l.id), 0], l.boost, l.born, l.rank]), LINE) };
+    });
+  }
+  /** How many shows to draw: as many as the screen can hold where you're looking. Zoomed out that's a few hundred of the biggest, and the rest come in as you get closer. */
+  function crowdFor() {
+    const close = 1 - smooth(.12, .9, cam.dist / fit()), room = clamp(W * H / 1.75e6, .3, 1.6), most = Math.round((1250 + 50 * close) * room * more * ease);
+    let n = 0, top = ranked.length + 1;
+    for (const show of ranked) {
+      const [x, y, deep] = project(show.at);
+      show.seen = deep > dist * .05 && x > -40 && x < W + 40 && y > -40 && y < H + 40;
+      show.off = Math.hypot(x - mid.x, y - mid.y);
+      if (show.seen && ++n === most) top = show.rank + 1;
+    }
+    goal = n <= most ? shows.length * 1.3 : top * 1.1;
+    const next = still.matches || Math.abs(goal - keep) < 3 ? goal : Math.exp(Math.log(keep) + (Math.log(goal) - Math.log(keep)) * .22);
+    if (next !== keep) { keep = next; dirty = true; }
   }
   function want(name) {
     if (tiles.has(name) || asked >= 10 || (retry.get(name) ?? 0) > stamp) return;
@@ -389,6 +437,18 @@ export function view({ meta, square, gl: canvas, names, tip, status }) {
     }
     api.asked = shown.length;
     if (shown.length > 220) shown = shown.map((t, i) => [t, i]).sort((a, b) => b[0].alpha - a[0].alpha || a[0].name.length - b[0].name.length || (a[0].name < b[0].name ? -1 : 1)).slice(0, 220).map(x => x[0]);      // same ones every time, or squares would blink
+    crowdFor();
+    const root = shown.findIndex(tile => tile.name === "0_0_0");
+    if (root >= 0) shown.splice(root, 1, ...(cells ?? []).filter(c => {
+      const cx = c.x - eye[0], cy = c.y - eye[1], cz = (c.low + c.high) / 2 * cam.deep - eye[2], R = Math.hypot(c.reach, (c.high - c.low) / 2 * cam.deep) + 400, depth = cx * fwd[0] + cy * fwd[1] + cz * fwd[2];
+      if (depth < -R) return false;
+      const sx = cx * right[0] + cy * right[1] + cz * right[2], sy = cx * down[0] + cy * down[1] + cz * down[2];
+      return !sides.some(([ax, ay, az]) => sx * ax + sy * ay + depth * az < -R);
+    }));
+    let lines_ = 0;
+    for (const tile of shown) { tile.up = tile.name === "cell" ? below(tile.people, keep) : tile.people.length; tile.ties = tile.name === "cell" ? below(tile.links, keep) : tile.links.length; lines_ += tile.ties; }
+    share = Math.min(1, (2200 + 2600 * (1 - smooth(.05, .5, cam.dist / fit()))) * more * ease / Math.max(1, lines_));
+    for (const tile of shown) tile.ties = Math.ceil(tile.ties * share);
     missing.sort((a, b) => b[0] - a[0]);
     for (const [, name] of missing) want(name);
     if (tiles.size > 420) {                                  // let go of squares nobody has looked at for the longest
@@ -398,8 +458,12 @@ export function view({ meta, square, gl: canvas, names, tip, status }) {
   }
 
   // ---- drawing
-  let discs = null;
+  let coarse = false, sharp = false, fineness = 1;           // on a computer that can't keep up, the picture is drawn a little coarser while it moves and sharp again when it stops
   function draw() {
+    coarse = coarse ? ease < .7 : ease < .45;
+    fineness = dpr * (coarse && !sharp ? .7 : 1);
+    const wide = Math.round(W * fineness), high = Math.round(H * fineness);
+    if (canvas.width !== wide || canvas.height !== high) { canvas.width = wide; canvas.height = high; }
     aim();
     const room = free();
     mid.x = W / 2 + room.x; mid.y = H / 2 + room.y;
@@ -419,37 +483,36 @@ export function view({ meta, square, gl: canvas, names, tip, status }) {
       const at = kind.at;
       gl.uniform3fv(at.uCam, eye); gl.uniform3fv(at.uRight, right); gl.uniform3fv(at.uDown, down); gl.uniform3fv(at.uFwd, fwd);
       gl.uniform2f(at.uHalf, canvas.width / 2, canvas.height / 2);
-      gl.uniform1f(at.uLens, lens * dpr); gl.uniform1f(at.uDeep, cam.deep); gl.uniform1f(at.uDist, dist); gl.uniform1f(at.uYear, limit); gl.uniform1f(at.uPaint, paint); gl.uniform1f(at.uDpr, dpr); gl.uniform1f(at.uFog, cam.deep);
-      gl.uniform2f(at.uMid, room.x * dpr, room.y * dpr);
-      gl.uniform1f(at.uAlpha, 1); gl.uniform1f(at.uSize, grow); gl.uniform1f(at.uGrow, 1); gl.uniform1f(at.uLong, 1); gl.uniform1f(at.uTime, clock); gl.uniform1f(at.uFlow, 0); gl.uniform1f(at.uBend, BEND); gl.uniform1f(at.uFar, away);
+      gl.uniform1f(at.uLens, lens * fineness); gl.uniform1f(at.uDeep, cam.deep); gl.uniform1f(at.uDist, dist); gl.uniform1f(at.uYear, limit); gl.uniform1f(at.uPaint, paint); gl.uniform1f(at.uDpr, fineness); gl.uniform1f(at.uFog, cam.deep);
+      gl.uniform2f(at.uMid, room.x * fineness, room.y * fineness);
+      gl.uniform1f(at.uAlpha, 1); gl.uniform1f(at.uSize, grow); gl.uniform1f(at.uGrow, 1); gl.uniform1f(at.uLong, 1); gl.uniform1f(at.uTime, clock); gl.uniform1f(at.uFlow, 0); gl.uniform1f(at.uBend, BEND); gl.uniform1f(at.uFar, away); gl.uniform1f(at.uKeep, keep); gl.uniform1f(at.uReal, 0);
       return at;
     };
-    const put = (made, at, alpha) => { if (!made?.count || alpha < .01) return; gl.uniform1f(at.uAlpha, alpha); gl.bindVertexArray(made.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, made.corners, made.count); };
+    const put = (made, at, alpha, count = made?.count) => { if (!count || alpha < .01) return; gl.uniform1f(at.uAlpha, alpha); gl.bindVertexArray(made.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, made.corners, count); };
 
     if (cam.deep > .02) { const at = use(nodes); gl.disable(gl.DEPTH_TEST); gl.uniform1f(at.uFog, 0); gl.uniform1f(at.uPaint, 0); gl.uniform1f(at.uSize, 1); gl.uniform1f(at.uFar, 0); put(stars, at, cam.deep); }
     // each show's glow, then the light around people, both added on top of the dark
-    drop(discs);
     let at = use(nodes);
     gl.disable(gl.DEPTH_TEST);
+    gl.uniform1f(at.uPaint, 0); gl.uniform1f(at.uReal, 1);
+    gl.uniform1f(at.uSoft, 1); put(wash, at, (chosen ? .15 : .6) * far * (1 - cam.deep));       // a wash of colour where a topic is, so it holds together with fewer dots
     gl.uniform1f(at.uSoft, 2);
-    discs = batch(shows.filter(s => s.p >= 0 && !s.fight).map(s => { const deep = project(s.at)[2]; return deep < dist * .05 ? [0, 0, 0, 0, [0, 0, 0, 0], 0, 1e5] : [...s.at, s.r * 1.12 * lens / deep / clamp(dist / deep, .3, 3.2) / grow, [...s.rgb, 255], 0, 0]; }), NODE);
-    gl.uniform1f(at.uPaint, 0); gl.uniform1f(at.uFar, 0);
-    put(discs, at, chosen ? .4 : .55 + .45 * far);
+    for (const tile of shown) if (tile.discs) put(tile.discs, at, chosen ? .4 : .55 + .45 * far, tile.up);
     const halos = () => {
       const at = use(nodes);
       gl.uniform1f(at.uSoft, 1);
       gl.uniform1f(at.uGrow, 3.4);
-      for (const tile of shown) put(tile.nodes, at, tile.alpha * (chosen ? .12 : (.8 - .35 * cam.deep) * (1 - .35 * away)));
+      for (const tile of shown) put(tile.nodes, at, tile.alpha * (chosen ? .12 : (.8 - .35 * cam.deep) * (1 - .35 * away)), tile.up);
       if (glow) put(glow.nodes, at, .9 * clamp(260 / glow.links.length, .06, 1));
     };
 
     const linesAll = () => {
       const at = use(lines);
       gl.uniform1f(at.uLong, 0);
-      if (cam.deep > .02) { gl.uniform1f(at.uPaint, 0); gl.uniform1f(at.uBend, 0); put(rings, at, cam.deep * (chosen ? .35 : 1)); gl.uniform1f(at.uBend, BEND); gl.uniform1f(at.uPaint, paint); }
-      gl.uniform1f(at.uFlow, still.matches ? 0 : 1); put(roads, at, far * quiet * (1 - .55 * away) * (limit < meta.years[1] ? .35 : 1)); gl.uniform1f(at.uLong, 1);
+      if (cam.deep > .02) { gl.uniform1f(at.uPaint, 0); gl.uniform1f(at.uBend, 0); circle(); put(rings, at, cam.deep * (chosen ? .35 : 1)); gl.uniform1f(at.uBend, BEND); gl.uniform1f(at.uPaint, paint); }
+      gl.uniform1f(at.uFlow, still.matches ? 0 : 1); put(roads, at, far * quiet * (1 - .55 * away) * (limit < meta.years[1] ? .35 : 1), below(roadList, keep)); gl.uniform1f(at.uLong, 1);
       gl.uniform1f(at.uFlow, still.matches ? 0 : .3 * cam.deep);
-      for (const tile of shown) put(tile.lines, at, tile.alpha * quiet * (1 - .72 * away * (1 - far)) * (1 - (.72 + .22 * (crowd < 1)) * far) * (1 - .4 * cam.deep));
+      for (const tile of shown) put(tile.lines, at, tile.alpha * quiet * (1 - .72 * away * (1 - far)) * (1 - (.72 + .22 * (crowd < 1)) * far) * (1 - .4 * cam.deep), tile.ties);
       if (glow) { gl.disable(gl.DEPTH_TEST); gl.uniform1f(at.uFlow, still.matches ? 0 : glow.links.length > 60 ? .25 : 1); gl.uniform1f(at.uLong, glow.links.length > 40 ? .6 : 0); put(glow.lines, at, 1); }
     };
     const nodesAll = () => {
@@ -458,7 +521,7 @@ export function view({ meta, square, gl: canvas, names, tip, status }) {
       for (let i = shown.length - 1; i >= 0; i--) {
         const alpha = shown[i].alpha * (chosen ? .22 : 1);
         gl.depthMask(alpha > .6);                            // faint people don't hide the lines behind them
-        put(shown[i].nodes, at, alpha);
+        put(shown[i].nodes, at, alpha, shown[i].up);
       }
       gl.depthMask(true);
       if (glow) put(glow.nodes, at, 1);
@@ -479,9 +542,9 @@ export function view({ meta, square, gl: canvas, names, tip, status }) {
     gl.bindVertexArray(null);
     finish();
     label(far);
-    const seen = shown.reduce((sum, tile) => sum + (tile.alpha > .05 ? tile.people.length : 0), 0);
+    const seen = shown.reduce((sum, tile) => sum + (tile.alpha > .05 ? tile.up : 0), 0);
     status.textContent = `Drawing ${seen.toLocaleString("en-CA")} of ${meta.people.toLocaleString("en-CA")} people`;
-    api.stats = { seen, squares: shown.length, kept: tiles.size, links: shown.reduce((sum, tile) => sum + tile.links.length, 0) };
+    api.stats = { seen, squares: shown.length, kept: tiles.size, links: shown.reduce((sum, tile) => sum + tile.ties, 0), keep: Math.round(keep), ease };
   }
 
   // ---- names, drawn over the map, most important first, skipping any that would overlap
@@ -494,13 +557,15 @@ export function view({ meta, square, gl: canvas, names, tip, status }) {
     const now = performance.now(), step = still.matches ? 1 : clamp((now - named.last) / 170, .05, 1), took = [], seen = new Set();
     named.last = now;
     const list = [];
-    for (const tile of shown) if (tile.alpha > .45) for (const person of tile.people) if (person.born <= limit) list.push([person, tile.alpha]);
+    for (const tile of shown) if (tile.alpha > .45) for (let i = 0; i < tile.up; i++) { const person = tile.people[i]; if (person.born <= limit && person.rank < keep * .9) list.push([person, tile.alpha]); }
     list.sort((a, b) => a[0].id - b[0].id);
     const near = 1 - smooth(.4, .56, cam.dist / fit());      // from far out there are only topics; people's names come in as you get closer
     const special = glow ? glow.people.slice(0, 40) : [];
     const pass = [...special.map(p => [p, 1, true]), ...(near > .02 ? list.map(([p, a]) => [p, (chosen ? a * .3 : a) * near, false]) : [])].filter(([p]) => !p.host?.brand && !p.host?.fight);
     const most = Math.round((W < 700 ? 20 : 42) + (W < 700 ? 14 : 48) * smooth(.3, .06, cam.dist / fit() * vast)), around = away > .3, dots = [];
-    if (around) for (const show of shows) {                   // from far out a name never covers another show
+    if (around) for (const show of ranked) {
+      if (show.rank >= keep) break;
+      if (!show.seen) continue;                   // from far out a name never covers another show
       const [x, y, deep] = project(show.at), r = radius(showSize(show), deep) - 1;
       if (show.p >= 0 && deep > dist * .05 && r > 4.5) dots.push([x - r, y - r, x + r, y + r]);
     }
@@ -589,7 +654,7 @@ export function view({ meta, square, gl: canvas, names, tip, status }) {
       if (d < score - (d < 0 ? 0 : .01) && (d >= 0 || !best || deep < best.deep || score >= 0)) { score = Math.max(d, -1); best = { person, p: person.p, deep }; }
     };
     if (glow) for (const p of glow.people) if (!rings_.has(p.id)) test(p);
-    if (!best && !lit) for (const tile of shown) if (tile.alpha > .3) tile.people.forEach(test);
+    if (!best && !lit) for (const tile of shown) if (tile.alpha > .3) for (let i = 0; i < tile.up; i++) if (tile.people[i].rank < keep * .92) test(tile.people[i]);
     return best;
   }
   function nearLine(sx, sy, reach = 6) {
@@ -609,11 +674,11 @@ export function view({ meta, square, gl: canvas, names, tip, status }) {
     };
     if (glow) glow.links.forEach(test);
     if (best) return best;
-    if (cam.dist / fit() > .5) roadList.forEach(test);
-    if (!best && !chosen) for (const tile of shown) if (tile.alpha > .4) tile.links.forEach(test);
+    if (cam.dist / fit() > .5) for (let i = 0, n = below(roadList, keep); i < n; i++) test(roadList[i]);
+    if (!best && !chosen) for (const tile of shown) if (tile.alpha > .4) for (let i = 0; i < tile.ties; i++) test(tile.links[i]);
     return best;
   }
-  const known = id => { for (const tile of shown) for (const person of tile.people) if (person.id === id) return person.name; return shows.find(show => show.p === id)?.host; };
+  const known = id => { const host = hostOf.get(id)?.host; if (host) return host; for (const tile of shown) for (const person of tile.people) if (person.id === id) return person.name; };
   const times = n => n === 1 ? "Together once" : "Together " + n.toLocaleString("en-CA") + " times";
   const boostText = b => !b ? "" : b >= 1.1 ? b.toFixed(1) + "× the usual views" : b <= .9 ? Math.round(100 - 100 * b) + "% fewer views than usual" : "about the usual views";
   let over = null;
@@ -708,7 +773,16 @@ export function view({ meta, square, gl: canvas, names, tip, status }) {
 
   // ---- the loop only runs while something is changing
   let running = false, last = 0;
+  let slow = 0, calm = 0, before = 0, linger = 0;          // it keeps ticking a moment after the last change, to time the frames
+  function pace(gap) {                                       // frames that keep coming late mean fewer dots and lines, and they come back when there's time to spare
+    if (gap > 400 || api.steady) return;                    // steady: for tests
+    slow = gap > 30 ? slow + 1 : Math.max(0, slow - .5); calm = gap < 19 ? calm + 1 : 0;
+    if (slow > 5 && ease > .3) { ease = Math.max(.3, ease * .8); slow = 0; }
+    else if (calm > 90 && ease < 1) { ease = Math.min(1, ease * 1.12); calm = 45; }
+  }
   function frame(now) {
+    if (before) pace(now - before);
+    before = now;
     const gap = Math.min(50, now - last || 16);
     last = now;
     if (keys.size) { let x = 0, y = 0; for (const code of keys) { x += MOVE[code][0]; y += MOVE[code][1]; } if (x || y) slide(x * gap * .95, y * gap * .95); }
@@ -716,8 +790,9 @@ export function view({ meta, square, gl: canvas, names, tip, status }) {
     const alive = !still.matches && !document.hidden && (is3 || chosen);
     if (alive) { clock = (clock + gap / 1000) % 3600; dirty = true; if (is3 && orbit && !flight && !down_.size && !keys.size && !over) cam.yaw += gap * .00006; }
     if (pending && !down_.size) { if (dirty) aim(); hover(...pending); pending = null; }
-    if (dirty && !gl.isContextLost()) { dirty = false; draw(); }
-    if (dirty || alive || keys.size || flight || pending) requestAnimationFrame(frame); else running = false;
+    if (dirty && !gl.isContextLost()) { dirty = false; sharp = false; linger = now + 250; draw(); }
+    else if (coarse && !sharp && !alive && now >= linger && !gl.isContextLost()) { sharp = true; draw(); }
+    if (dirty || alive || keys.size || flight || pending || now < linger) requestAnimationFrame(frame); else { running = false; before = 0; }
   }
   function wake() { if (!running) { running = true; last = performance.now(); requestAnimationFrame(frame); } }
   const mark = touch;
@@ -726,13 +801,13 @@ export function view({ meta, square, gl: canvas, names, tip, status }) {
 
   function size() {
     W = innerWidth; H = innerHeight; dpr = Math.min(2, devicePixelRatio || 1);
-    for (const layer of [canvas, names]) { layer.width = Math.round(W * dpr); layer.height = Math.round(H * dpr); }
+    names.width = Math.round(W * dpr); names.height = Math.round(H * dpr);
     aim(); mark(); wake();
   }
   addEventListener("resize", size);
   document.addEventListener("visibilitychange", () => { mark(); wake(); });
   canvas.addEventListener("webglcontextlost", event => event.preventDefault());
-  canvas.addEventListener("webglcontextrestored", () => { build(); discs = null; target = null; const was = chosen; chosen = glow = null; if (was) api.light(...was); mark(); wake(); });
+  canvas.addEventListener("webglcontextrestored", () => { build(); target = null; const was = chosen; chosen = glow = null; if (was) api.light(...was); mark(); wake(); });
   build();
   size();
   cam.dist = fit();
@@ -749,7 +824,7 @@ export function view({ meta, square, gl: canvas, names, tip, status }) {
     deep(on) { is3 = on; aim(); if (on) cam.z = nearest(mid.x, mid.y, 260)?.p[2] ?? 0; const wide = cam.dist > fit() * .7; if (on && wide) cam.z = 0; fly(on ? { deep: 1, ...(wide ? { x: meta.left + meta.side / 2, y: meta.top + meta.side / 2, z: 0, dist: fit() * 1.22 } : {}), pitch: .8, yaw: cam.yaw || .35 } : { deep: 0, pitch: 0, yaw: 0 }, 1100); wake(); },
     paint(which) { paint = which; mark(); wake(); },
     year(value) { limit = value; mark(); wake(); },
-    detail(value) { fine = 420 - 320 * value; mark(); wake(); },
+    detail(value) { fine = 420 - 320 * value; more = 4 ** (value * 2 - 1); mark(); wake(); },
     /** The opening shot: one show, close enough to see its guests, with its neighbours at the edges. */
     open(name) {
       const show = shows.find(s => s.host === name) ?? shows.reduce((a, b) => a.r > b.r ? a : b), dist = clamp(reach(show.r * 1.12), ...range());
