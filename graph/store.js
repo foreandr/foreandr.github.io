@@ -98,7 +98,8 @@ export function store(folder, meta) {
   const LETTERS = { ł: "l", ø: "o", đ: "d", ß: "ss", æ: "ae", œ: "oe", ı: "i", ð: "d", þ: "th" };
   const plain = name => name.toLowerCase().replace(/[łøđßæœıðþ]/g, c => LETTERS[c]).normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ").trim();
   const keys = () => keep("keys", async () => (await people()).names.map(name => " " + plain(name).replace(/ +/g, " ")));
-  const titles = () => keep("titles", async () => meta.shows.filter(show => show.p >= 0 && !show.fight && plain(show.name) !== plain(show.host)).map(show => [show.p, show.name, " " + plain(show.name + " " + (show.handle || "").replace(/([a-z])(?=[A-Z])/g, "$1 ")).replace(/ +/g, " "), plain(show.name).replace(/^the | podcast$/g, "")]));
+  const apart = name => name.replace(/([a-z])(?=[A-Z])/g, "$1 ");
+  const titles = () => keep("titles", async () => meta.shows.filter(show => show.p >= 0 && !show.fight).map(show => [show.p, plain(show.name) !== plain(show.host) && show.name, " " + plain(show.name + " " + apart(show.name) + " " + apart(show.handle || "")).replace(/ +/g, " "), plain(show.name).replace(/^the | podcast$/g, "")]));
   /** People whose own name, or their show's name, has a word starting with each word typed, most videos first: [id, name, x, y, z, home, videos, the show if that's what matched] */
   async function find(typed) {
     const words = plain(typed).split(/\s+/).filter(Boolean).map(word => " " + word);
@@ -106,7 +107,7 @@ export function store(folder, meta) {
     const list = await keys(), all = await people(), hits = [];
     list.forEach((name, i) => { if (words.every(word => name.includes(word))) hits.push(i); });
     const own = new Set(hits), by = new Map(), whole = plain(typed).replace(/^the | podcast$/g, ""), first = new Set();
-    for (const [i, name, letters, short] of await titles()) if (words.every(word => letters.includes(word))) { if (!own.has(i)) { hits.push(i); by.set(i, name); } if (short === whole) { first.add(i); by.set(i, name); } }
+    for (const [i, name, letters, short] of await titles()) if (words.every(word => letters.includes(word))) { if (!own.has(i)) { hits.push(i); own.add(i); if (name) by.set(i, name); } if (short === whole) { first.add(i); if (name) by.set(i, name); } }
     return hits.sort((a, b) => first.has(b) - first.has(a) || all.n[b] - all.n[a]).map(i => [i, all.names[i], all.x[i] / 10, all.y[i] / 10, all.z[i] / 10, all.home[i], all.n[i], by.get(i)]);
   }
 
