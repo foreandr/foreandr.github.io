@@ -1,6 +1,6 @@
 @font-face { font-family: Geist; src: url(geist.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: Geist; src: url(geist-ext.woff2) format("woff2"); font-weight: 100 900; font-display: swap; unicode-range: U+0100-02BA, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB; }
-:root { color-scheme: dark; --bg: #090b10; --card: #11141bd9; --ink: #f2f4f8; --muted: #9aa3b2; --accent: #8fb4ff; --line: #ffffff17; --surface: #ffffff0f; --lift: #ffffff1c; --panel: 23rem; --round: 14px; font-family: Geist, system-ui, sans-serif; color: var(--ink); background: var(--bg); }
+:root { color-scheme: dark; --bg: #090b10; --card: #11141bfb; --ink: #f2f4f8; --muted: #9aa3b2; --accent: #8fb4ff; --line: #ffffff17; --surface: #ffffff0f; --lift: #ffffff1c; --panel: 23rem; --round: 14px; font-family: Geist, system-ui, sans-serif; color: var(--ink); background: var(--bg); }
 *, *::before, *::after { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; }
 [hidden] { display: none !important; }
@@ -13,7 +13,7 @@ button, input { font: inherit; color: inherit; }
 button { cursor: pointer; }
 :is(a, button, input, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 h1, h2, h3 { font-weight: 600; margin: 0; letter-spacing: -.02em; }
-#panel, .tool, #q, #hits, .switch.top, #fold { background: var(--card); border: 1px solid var(--line); backdrop-filter: blur(18px) saturate(1.3); -webkit-backdrop-filter: blur(18px) saturate(1.3); }
+#panel, .tool, #q, #hits, .switch.top, #fold { background: var(--card); border: 1px solid var(--line); }
 
 #bar { position: fixed; inset: 0 0 auto 0; display: flex; align-items: flex-start; gap: .6rem; padding: 1rem; pointer-events: none; }
 #bar > * { pointer-events: auto; }
