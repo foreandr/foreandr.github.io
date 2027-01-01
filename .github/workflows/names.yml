@@ -1,0 +1,32 @@
+name: Colloquy names (temporary)
+# One-off: reads the names out of video titles for a Colloquy rebuild. The branch is deleted afterwards.
+on:
+  push:
+    branches: [colloquy-names]
+permissions:
+  contents: write
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 18
+      matrix:
+        part: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: |
+          pip install -q torch==2.16.0 --index-url https://download.pytorch.org/whl/cpu || pip install -q torch
+          pip install -q gliner==0.2.31 transformers==5.27.1 sentencepiece protobuf tiktoken
+          mkdir out && python -W ignore names.py in/${{ matrix.part }}.json.gz out/${{ matrix.part }}.json.gz
+      - run: |
+          cd out && git init -q -b colloquy-names-out-${{ matrix.part }}
+          git config user.name 'github-actions[bot]' && git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A && git commit -qm names
+          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)" push -qf "https://github.com/$GITHUB_REPOSITORY" HEAD
+        env:
+          TOKEN: ${{ github.token }}
