@@ -1,0 +1,75 @@
+{
+ "posts": [
+  {
+   "x": "2138387642391601300",
+   "id": "hood:ASSAULT:160",
+   "topic": "hood:ASSAULT",
+   "family": "hood",
+   "score": 1.0,
+   "text": "Assault in Mimico-Queensway rose, and one place, filed under jails and detention centres, accounts for 89% of reports\n\n1,014 reports in 2025. It averaged 580 a year from 2022 to 2024.\n\nSource: Toronto Police, neighbourhood crime rates",
+   "at": 1798666318,
+   "seen": [
+    {
+     "t": 1798666442,
+     "views": 1,
+     "likes": 0,
+     "reposts": 0,
+     "replies": 0,
+     "saves": 0,
+     "profile": 0
+    }
+   ],
+   "deleted": 1798682267
+  },
+  {
+   "x": "2138741253722493167",
+   "id": "dash:Percentage who are Self-Employed (Toront",
+   "topic": "dash:Percentage who are Self-Employed (Toront",
+   "family": "dash",
+   "score": 0.893,
+   "text": "Toronto: self-employment is at a record low\n\nAveraged over the past year: 13.6%, against 14.5% a year before. Newest figure: 14.3% in September 2026. Records here start in 2007.\n\nSource: City of Toronto, dashboard key indicators",
+   "at": 1798750625,
+   "seen": [
+    {
+     "t": 1798769402,
+     "views": 0,
+     "likes": 0,
+     "reposts": 0,
+     "replies": 0,
+     "saves": 0,
+     "profile": 0
+    },
+    {
+     "t": 1798804331,
+     "views": 0,
+     "likes": 0,
+     "reposts": 0,
+     "replies": 0,
+     "saves": 0,
+     "profile": 0
+    },
+    {
+     "t": 1798835507,
+     "views": 0,
+     "likes": 0,
+     "reposts": 0,
+     "replies": 0,
+     "saves": 0,
+     "profile": 0
+    }
+   ],
+   "deleted": 1798856016
+  },
+  {
+   "x": "2139110085787795497",
+   "id": "cma:grow:Toronto",
+   "topic": "cma:grow",
+   "family": "cma",
+   "score": 0.87,
+   "text": "Toronto has the 2nd lowest population growth of Canada's 41 biggest cities\n\n-0.01% in 2025. The middle city had 1.1%. Ten years earlier Toronto was 19th lowest.\n\nSource: Statistics Canada, table 17-10-0148",
+   "at": 1798838562,
+   "seen": [],
+   "deleted": 1798856016
+  }
+ ]
+}
