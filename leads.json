@@ -1,0 +1,545 @@
+{
+ "made": "2027-01-01T20:48Z",
+ "tests": 477,
+ "missed": [],
+ "source": "Toronto Police Service open data",
+ "leads": [
+  {
+   "kind": "place",
+   "crime": "ASSAULT",
+   "what": null,
+   "years": [
+    2021,
+    2022,
+    2023,
+    2024,
+    2025,
+    2026
+   ],
+   "counts": [
+    0,
+    2,
+    4,
+    4,
+    13,
+    116
+   ],
+   "city": [
+    19287,
+    21562,
+    24536,
+    25216,
+    24069,
+    17883
+   ],
+   "expected": 8.3,
+   "times": 13.94,
+   "chance": 1.9994524873163394e-85,
+   "query": {
+    "file": "Assault",
+    "where": "LOCATION_TYPE='None'"
+   }
+  },
+  {
+   "kind": "place",
+   "crime": "ROBBERY",
+   "what": null,
+   "years": [
+    2021,
+    2022,
+    2023,
+    2024,
+    2025,
+    2026
+   ],
+   "counts": [
+    23,
+    3,
+    0,
+    0,
+    2,
+    32
+   ],
+   "city": [
+    2285,
+    2931,
+    3140,
+    3179,
+    2566,
+    1883
+   ],
+   "expected": 2.4,
+   "times": 13.33,
+   "chance": 2.6032404020609823e-22,
+   "query": {
+    "file": "Robbery",
+    "where": "LOCATION_TYPE='None'"
+   }
+  },
+  {
+   "kind": "spot",
+   "crime": "THEFTOVER",
+   "what": "Other Commercial / Corporate Places (For Profit, Warehouse, Corp. Bldg",
+   "years": [
+    2021,
+    2022,
+    2023,
+    2024,
+    2025,
+    2026
+   ],
+   "counts": [
+    0,
+    0,
+    0,
+    1,
+    1,
+    26
+   ],
+   "city": [
+    1093,
+    1459,
+    1746,
+    1885,
+    1903,
+    1481
+   ],
+   "expected": 2.5,
+   "times": 10.23,
+   "chance": 3.498189656582391e-15,
+   "at": [
+    43.71675,
+    -79.24579
+   ],
+   "query": {
+    "file": "Theft_Over",
+    "where": "LONG_WGS84 BETWEEN -79.2457921191926 AND -79.2457901191926 AND LAT_WGS84 BETWEEN 43.71675130010597 AND 43.716753300105964"
+   },
+   "places": [
+    [
+     "Other Commercial / Corporate Places (For Profit, Warehouse, Corp. Bldg",
+     26
+    ]
+   ],
+   "offences": [
+    [
+     "Theft Over",
+     26
+    ]
+   ],
+   "hood": "Cliffcrest (123)",
+   "months": [
+    [
+     "August",
+     26
+    ]
+   ]
+  },
+  {
+   "kind": "place",
+   "crime": "THEFTOVER",
+   "what": null,
+   "years": [
+    2021,
+    2022,
+    2023,
+    2024,
+    2025,
+    2026
+   ],
+   "counts": [
+    1,
+    0,
+    4,
+    1,
+    5,
+    31
+   ],
+   "city": [
+    1093,
+    1459,
+    1746,
+    1885,
+    1903,
+    1481
+   ],
+   "expected": 3.4,
+   "times": 9.15,
+   "chance": 5.897405063778444e-17,
+   "query": {
+    "file": "Theft_Over",
+    "where": "LOCATION_TYPE='None'"
+   }
+  },
+  {
+   "kind": "place",
+   "crime": "THEFTFROMMV",
+   "what": null,
+   "years": [
+    2021,
+    2022,
+    2023,
+    2024,
+    2025,
+    2026
+   ],
+   "counts": [
+    0,
+    0,
+    0,
+    0,
+    6,
+    31
+   ],
+   "city": [
+    8224,
+    9398,
+    8683,
+    7688,
+    6783,
+    5693
+   ],
+   "expected": 3.8,
+   "times": 8.07,
+   "chance": 1.8422582265044445e-15,
+   "query": {
+    "file": "Theft_From_Motor_Vehicle",
+    "where": "LOCATION_TYPE='None'"
+   }
+  },
+  {
+   "kind": "place",
+   "crime": "ASSAULT",
+   "what": "Ttc Admin Or Support Facility",
+   "years": [
+    2021,
+    2022,
+    2023,
+    2024,
+    2025,
+    2026
+   ],
+   "counts": [
+    3,
+    6,
+    11,
+    13,
+    33,
+    82
+   ],
+   "city": [
+    19287,
+    21562,
+    24536,
+    25216,
+    24069,
+    17883
+   ],
+   "expected": 21.1,
+   "times": 3.88,
+   "chance": 3.8109226912294285e-21,
+   "query": {
+    "file": "Assault",
+    "where": "LOCATION_TYPE='Ttc Admin Or Support Facility'"
+   }
+  },
+  {
+   "kind": "place",
+   "crime": "BREAKENTER",
+   "what": null,
+   "years": [
+    2021,
+    2022,
+    2023,
+    2024,
+    2025,
+    2026
+   ],
+   "counts": [
+    0,
+    0,
+    9,
+    28,
+    1,
+    67
+   ],
+   "city": [
+    5725,
+    6089,
+    7649,
+    6854,
+    6118,
+    4400
+   ],
+   "expected": 17.9,
+   "times": 3.74,
+   "chance": 2.752432383310427e-16,
+   "query": {
+    "file": "Break_and_Enter",
+    "where": "LOCATION_TYPE='None'"
+   }
+  },
+  {
+   "kind": "spot",
+   "crime": "ASSAULT",
+   "what": "Police / Courts (Parole Board, Probation Office)",
+   "years": [
+    2021,
+    2022,
+    2023,
+    2024,
+    2025,
+    2026
+   ],
+   "counts": [
+    5,
+    6,
+    27,
+    22,
+    34,
+    55
+   ],
+   "city": [
+    19287,
+    21562,
+    24536,
+    25216,
+    24069,
+    17883
+   ],
+   "expected": 21.8,
+   "times": 2.53,
+   "chance": 8.064485186345455e-07,
+   "at": [
+    43.65336,
+    -79.38642
+   ],
+   "query": {
+    "file": "Assault",
+    "where": "LONG_WGS84 BETWEEN -79.38642434175439 AND -79.3864223417544 AND LAT_WGS84 BETWEEN 43.653358992463694 AND 43.65336099246369"
+   },
+   "places": [
+    [
+     "Police / Courts (Parole Board, Probation Office)",
+     39
+    ],
+    [
+     "Streets, Roads, Highways (Bicycle Path, Private Road)",
+     9
+    ],
+    [
+     "Other Non Commercial / Corporate Places (Non-Profit, Gov'T, Firehall)",
+     3
+    ],
+    [
+     "Apartment (Rooming House, Condo)",
+     1
+    ]
+   ],
+   "offences": [
+    [
+     "Assault Peace Officer",
+     24
+    ],
+    [
+     "Assault",
+     14
+    ],
+    [
+     "Assault - Resist/ Prevent Seiz",
+     9
+    ],
+    [
+     "Assault Peace Officer Wpn/Cbh",
+     3
+    ]
+   ],
+   "hood": "Yonge-Bay Corridor (170)",
+   "months": [
+    [
+     "August",
+     16
+    ],
+    [
+     "June",
+     9
+    ],
+    [
+     "July",
+     7
+    ],
+    [
+     "February",
+     6
+    ]
+   ]
+  },
+  {
+   "kind": "spot",
+   "crime": "ASSAULT",
+   "what": "Streets, Roads, Highways (Bicycle Path, Private Road)",
+   "years": [
+    2021,
+    2022,
+    2023,
+    2024,
+    2025,
+    2026
+   ],
+   "counts": [
+    33,
+    6,
+    18,
+    11,
+    22,
+    36
+   ],
+   "city": [
+    19287,
+    21562,
+    24536,
+    25216,
+    24069,
+    17883
+   ],
+   "expected": 14.1,
+   "times": 2.56,
+   "chance": 0.0003522211962386289,
+   "at": [
+    43.65935,
+    -79.38078
+   ],
+   "query": {
+    "file": "Assault",
+    "where": "LONG_WGS84 BETWEEN -79.38078274748355 AND -79.38078074748356 AND LAT_WGS84 BETWEEN 43.6593537984586 AND 43.6593557984586"
+   },
+   "places": [
+    [
+     "Streets, Roads, Highways (Bicycle Path, Private Road)",
+     16
+    ],
+    [
+     "Apartment (Rooming House, Condo)",
+     7
+    ],
+    [
+     "Homeless Shelter / Mission",
+     6
+    ],
+    [
+     "Universities / Colleges",
+     4
+    ]
+   ],
+   "offences": [
+    [
+     "Assault",
+     21
+    ],
+    [
+     "Assault With Weapon",
+     8
+    ],
+    [
+     "Assault Peace Officer",
+     5
+    ],
+    [
+     "Assault Bodily Harm",
+     2
+    ]
+   ],
+   "hood": "Downtown Yonge East (168)",
+   "months": [
+    [
+     "June",
+     11
+    ],
+    [
+     "February",
+     9
+    ],
+    [
+     "January",
+     5
+    ],
+    [
+     "September",
+     4
+    ]
+   ]
+  },
+  {
+   "kind": "place",
+   "crime": "BIKETHEFT",
+   "what": "Bar / Restaurant",
+   "years": [
+    2021,
+    2022,
+    2023,
+    2024,
+    2025,
+    2026
+   ],
+   "counts": [
+    93,
+    98,
+    106,
+    85,
+    122,
+    141
+   ],
+   "city": [
+    3186,
+    2985,
+    2987,
+    2720,
+    2131,
+    1527
+   ],
+   "expected": 82.2,
+   "times": 1.72,
+   "chance": 1.170363853200375e-06,
+   "query": {
+    "file": "Bicycle_Thefts",
+    "where": "LOCATION_TYPE='Bar / Restaurant'"
+   }
+  },
+  {
+   "kind": "place",
+   "crime": "BIKETHEFT",
+   "what": "Open Areas (Lakes, Parks, Rivers)",
+   "years": [
+    2021,
+    2022,
+    2023,
+    2024,
+    2025,
+    2026
+   ],
+   "counts": [
+    61,
+    43,
+    36,
+    72,
+    82,
+    94
+   ],
+   "city": [
+    3186,
+    2985,
+    2987,
+    2720,
+    2131,
+    1527
+   ],
+   "expected": 52.5,
+   "times": 1.79,
+   "chance": 7.457026067739807e-05,
+   "query": {
+    "file": "Bicycle_Thefts",
+    "where": "LOCATION_TYPE='Open Areas (Lakes, Parks, Rivers)'"
+   }
+  }
+ ]
+}
